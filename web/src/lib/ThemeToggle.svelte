@@ -46,8 +46,8 @@
 	aria-pressed={dark}
 	aria-label={dark ? 'Use Light Mode' : 'Use Dark Mode'}
 	class={dark
-		? 'border-[#d08a4a]! bg-[#141821]! text-[#f6eadc]! hover:bg-[#1b2130]!'
-		: 'border-[#d08a4a]! bg-[#f6eadc]! text-[#7a4518]! hover:bg-[#ecd3b6]!'}
+		? 'border-primary-400! bg-night! text-primary-100! hover:bg-canopy!'
+		: 'border-primary-400! bg-primary-100! text-primary-700! hover:bg-primary-200!'}
 	onclick={toggle}
 >
 	{#if dark}

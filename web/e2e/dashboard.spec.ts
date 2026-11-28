@@ -141,10 +141,44 @@ test.describe('dashboard', () => {
 		await openGuild(page);
 		await page.getByRole('link', { name: 'Profile' }).click();
 		await expect(page.getByText('squirrelbot', { exact: true })).toBeVisible();
+		const form = page.locator('form');
+		await expect(form).toHaveAttribute('method', 'post');
+		await expect(form).toHaveAttribute('enctype', 'multipart/form-data');
 		await page.getByLabel('Display name').fill('Canopy Guide');
 		await page.getByRole('button', { name: 'Save Profile' }).click();
 		await expect(page.getByText('Saved.')).toBeVisible();
 		await expect(page.getByLabel('Display name')).toHaveValue('Canopy Guide');
+
+		const png = Buffer.from(
+			'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+			'base64'
+		);
+		const avatar = page.locator('input[name="avatar"]');
+		await avatar.setInputFiles({
+			name: 'avatar.png',
+			mimeType: 'image/png',
+			buffer: png
+		});
+		await expect(avatar).toHaveValue(/avatar\.png/);
+		const posted = new Promise<{ type: string; body: string }>((resolve) => {
+			page.route('**/api/guilds/*/profile', async (route) => {
+				const req = route.request();
+				if (req.method() !== 'POST') {
+					await route.continue();
+					return;
+				}
+				resolve({
+					type: req.headers()['content-type'] ?? '',
+					body: req.postDataBuffer()?.toString('latin1') ?? ''
+				});
+				await route.continue();
+			});
+		});
+		await form.evaluate((node) => (node as HTMLFormElement).submit());
+		const request = await posted;
+		expect(request.type).toContain('multipart/form-data');
+		expect(request.body).toContain('name="avatar"');
+		expect(request.body).toContain('avatar.png');
 	});
 
 	test('saves welcome settings', async ({ page }) => {
