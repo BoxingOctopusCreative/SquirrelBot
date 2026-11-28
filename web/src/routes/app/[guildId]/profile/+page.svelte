@@ -79,7 +79,13 @@
 	</P>
 </PageIntro>
 <Card size="xl" class="flex-col p-5">
-	<form class="grid gap-4" onsubmit={save}>
+	<form
+		class="grid gap-4"
+		method="post"
+		enctype="multipart/form-data"
+		action={`/api/guilds/${data.bundle.guild.id}/profile`}
+		onsubmit={save}
+	>
 		<div class="flex items-center gap-4">
 			{#if shown}
 				<img class="h-16 w-16 rounded-full object-cover" src={shown} alt="Avatar for this server" />

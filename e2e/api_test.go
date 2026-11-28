@@ -386,6 +386,12 @@ func TestDashboardJourney(t *testing.T) {
 	if asMap(t, body)["nick"] != "Canopy Guide" {
 		t.Fatalf("saved profile %s", body)
 	}
+	profileSaved := string(body)
+	status, body = postProfile(t, "Canopy Guide")
+	must(t, status, body, http.StatusOK)
+	if string(body) != profileSaved {
+		t.Fatalf("posted profile %s, want %s", body, profileSaved)
+	}
 
 	status, body = call(t, http.MethodPost, "/api/guilds/"+harness.GuildID+"/commands", map[string]any{
 		"name": "hello", "response": "function(", "roleIds": []string{},
@@ -736,6 +742,29 @@ func putProfile(t *testing.T, nick string) (int, []byte) {
 		t.Fatal(err)
 	}
 	req := request(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/profile", nil, stack.Cookie)
+	req.Body = io.NopCloser(&buf)
+	req.ContentLength = int64(buf.Len())
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	res := do(t, req)
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.StatusCode, body
+}
+
+func postProfile(t *testing.T, nick string) (int, []byte) {
+	t.Helper()
+	var buf bytes.Buffer
+	form := multipart.NewWriter(&buf)
+	if err := form.WriteField("nick", nick); err != nil {
+		t.Fatal(err)
+	}
+	if err := form.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req := request(t, http.MethodPost, "/api/guilds/"+harness.GuildID+"/profile", nil, stack.Cookie)
 	req.Body = io.NopCloser(&buf)
 	req.ContentLength = int64(buf.Len())
 	req.Header.Set("Content-Type", form.FormDataContentType())

@@ -22,7 +22,7 @@
 		<div class="login-actions">
 			<div class="login-buttons">
 				<div class="login-choice">
-					<Button href="/auth/discord" class="gap-2 bg-[#5865f2] text-white hover:bg-[#4752c4] focus-within:ring-[#5865f2] dark:bg-[#5865f2] dark:text-white dark:hover:bg-[#4752c4] dark:focus-within:ring-[#5865f2]">
+					<Button href="/auth/discord" class="gap-2 bg-discord text-white hover:bg-discord-hover focus-within:ring-discord dark:bg-discord dark:text-white dark:hover:bg-discord-hover dark:focus-within:ring-discord">
 						<svg class="size-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
 							<path
 								fill="currentColor"

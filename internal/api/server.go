@@ -117,6 +117,7 @@ func (s *Server) routes() {
 	guild.Get("/", s.bundle)
 	guild.Get("/profile", s.guildProfile)
 	guild.Put("/profile", s.putGuildProfile)
+	guild.Post("/profile", s.putGuildProfile)
 	guild.Patch("/", s.patchSettings)
 	guild.Get("/cases", s.cases)
 	guild.Get("/announcements", s.announcements)

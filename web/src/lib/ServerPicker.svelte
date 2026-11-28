@@ -99,15 +99,15 @@
 		max-width: 16rem;
 		min-height: 2.75rem;
 		padding: 0.35rem 0.8rem 0.35rem 0.45rem;
-		border: 1px solid var(--line);
+		border: 1px solid var(--color-line);
 		border-radius: 999px;
-		background: var(--canopy);
-		color: var(--lichen);
+		background: var(--color-canopy);
+		color: var(--color-lichen);
 		font-weight: 600;
 		cursor: pointer;
 	}
 	.trigger[aria-expanded='true'] {
-		border-color: var(--copper);
+		border-color: var(--color-copper);
 	}
 	img,
 	.mark {
@@ -118,7 +118,7 @@
 		object-fit: cover;
 	}
 	.mark {
-		background: var(--panel);
+		background: var(--color-panel);
 	}
 	.name {
 		overflow: hidden;
@@ -134,11 +134,11 @@
 		width: max(100%, 16rem);
 		max-width: 20rem;
 		overflow: hidden;
-		border: 1px solid var(--line);
+		border: 1px solid var(--color-line);
 		border-radius: 0.7rem;
-		background: var(--canopy);
-		color: var(--lichen);
-		box-shadow: 0 10px 28px rgb(0 0 0 / 18%);
+		background: var(--color-canopy);
+		color: var(--color-lichen);
+		box-shadow: var(--shadow-menu);
 	}
 	.servers {
 		display: grid;
@@ -162,13 +162,13 @@
 	.add:hover,
 	.item:focus-visible,
 	.add:focus-visible {
-		background: color-mix(in srgb, var(--copper) 16%, transparent);
+		background: color-mix(in srgb, var(--color-copper) 16%, transparent);
 	}
 	.item.current {
-		background: color-mix(in srgb, var(--copper) 22%, transparent);
+		background: color-mix(in srgb, var(--color-copper) 22%, transparent);
 	}
 	.add {
-		border-top: 1px solid var(--line);
+		border-top: 1px solid var(--color-line);
 		border-radius: 0;
 		padding: 0.7rem 0.9rem;
 	}

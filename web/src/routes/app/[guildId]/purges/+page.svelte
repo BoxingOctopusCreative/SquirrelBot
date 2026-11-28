@@ -282,7 +282,7 @@
 <style>
 	.cron-rule {
 		border: 0;
-		border-top: 1px solid var(--line);
+		border-top: 1px solid var(--color-line);
 		margin: 0;
 		width: 100%;
 	}
@@ -290,20 +290,20 @@
 		display: grid;
 		gap: 0.45rem;
 		padding: 0.9rem 1rem;
-		border: 1px solid var(--line);
+		border: 1px solid var(--color-line);
 		border-radius: 0.6rem;
-		background: color-mix(in srgb, black 8%, transparent);
-		color: var(--mist);
+		background: color-mix(in srgb, var(--color-night) 8%, transparent);
+		color: var(--color-mist);
 		font-size: 0.9rem;
 		font-weight: 400;
 	}
 	.cron-help h2 {
 		margin: 0;
-		color: var(--lichen);
+		color: var(--color-lichen);
 		font-size: 1.05rem;
 	}
 	.cron-help code {
-		font-family: var(--mono);
+		font-family: var(--font-mono);
 		font-size: 0.85em;
 	}
 	.cron-help dl {
