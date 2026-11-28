@@ -48,12 +48,12 @@ func (s *Server) savePurge(c *fiber.Ctx) error {
 	var body struct {
 		ChannelID string `json:"channelId"`
 		Preset    string `json:"preset"`
-		Minutes   *int   `json:"minutes"`
+		Cron      string `json:"cron"`
 	}
 	if err := c.BodyParser(&body); err != nil {
 		return fail(c, fiber.StatusBadRequest, "Could not read that request.")
 	}
-	interval, err := domain.ParsePurgeInterval(body.Preset, body.Minutes)
+	interval, err := domain.ParsePurgeInterval(body.Preset, body.Cron)
 	if err != nil {
 		return fail(c, fiber.StatusBadRequest, err.Error())
 	}
@@ -65,7 +65,7 @@ func (s *Server) savePurge(c *fiber.Ctx) error {
 	if err != nil || channel.GuildID != guildID || !domain.PurgeChannelAllowed(int(channel.Type)) {
 		return fail(c, fiber.StatusBadRequest, "Choose a text channel.")
 	}
-	saved, err := s.store.SaveChannelPurge(c.UserContext(), guildID, body.ChannelID, interval.Preset, interval.Seconds)
+	saved, err := s.store.SaveChannelPurge(c.UserContext(), guildID, body.ChannelID, interval.Preset, interval.Cron, interval.Seconds)
 	if err != nil {
 		s.log.Error("save purge", "err", err)
 		return fail(c, fiber.StatusInternalServerError, "Could not save that schedule.")
@@ -111,6 +111,7 @@ func viewPurge(item store.ChannelPurge, enabled bool) fiber.Map {
 	return fiber.Map{
 		"channelId":       item.ChannelID,
 		"preset":          item.Preset,
+		"cron":            item.Cron,
 		"intervalSeconds": item.IntervalSeconds,
 		"state":           state,
 		"nextRunAt":       next,

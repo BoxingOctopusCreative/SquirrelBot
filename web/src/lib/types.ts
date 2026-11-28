@@ -47,6 +47,7 @@ export type Channel = { id: string; name: string; type: number };
 export type ChannelPurge = {
 	channelId: string;
 	preset: string;
+	cron: string;
 	intervalSeconds: number;
 	state: 'paused' | 'scheduled' | 'running' | 'missing';
 	nextRunAt?: string | null;

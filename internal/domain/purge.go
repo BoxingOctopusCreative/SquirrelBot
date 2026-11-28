@@ -2,11 +2,12 @@ package domain
 
 import (
 	"errors"
+	"strings"
 	"time"
 )
 
 const (
-	PurgeMinMinutes = 15
+	PurgeMinMinutes = 1
 	PurgeMaxMinutes = 43200
 	// PurgeMaxAge stays inside Discord's 14 day bulk-delete limit.
 	// Manual /purge uses this same window.
@@ -30,9 +31,10 @@ var purgePresets = []struct {
 	{"7d", 7 * 24 * 3600},
 }
 
-// PurgeInterval is one saved length. An empty Preset is a custom duration.
+// PurgeInterval is one saved length. An empty Preset with a Cron is a custom schedule.
 type PurgeInterval struct {
 	Preset  string
+	Cron    string
 	Seconds int
 }
 
@@ -46,13 +48,15 @@ func PurgeChannelAllowed(channelType int) bool {
 	return channelType == purgeGuildText || channelType == purgeGuildNews
 }
 
-// ParsePurgeInterval accepts either a preset key or a custom minute count, not both.
-func ParsePurgeInterval(preset string, minutes *int) (PurgeInterval, error) {
-	if preset != "" && minutes != nil {
-		return PurgeInterval{}, errors.New("Choose a common interval or a custom length.")
+// ParsePurgeInterval accepts either a preset key or a five-field cron schedule, not both.
+func ParsePurgeInterval(preset, cron string) (PurgeInterval, error) {
+	preset = strings.TrimSpace(preset)
+	cron = strings.Join(strings.Fields(cron), " ")
+	if preset != "" && cron != "" {
+		return PurgeInterval{}, errors.New("Choose a common interval or a custom schedule.")
 	}
-	if preset == "" && minutes == nil {
-		return PurgeInterval{}, errors.New("Choose a common interval or a custom length.")
+	if preset == "" && cron == "" {
+		return PurgeInterval{}, errors.New("Choose a common interval or a custom schedule.")
 	}
 	if preset != "" {
 		for _, item := range purgePresets {
@@ -60,10 +64,35 @@ func ParsePurgeInterval(preset string, minutes *int) (PurgeInterval, error) {
 				return PurgeInterval{Preset: item.Key, Seconds: item.Seconds}, nil
 			}
 		}
-		return PurgeInterval{}, errors.New("Choose a common interval or a custom length.")
+		return PurgeInterval{}, errors.New("Choose a common interval or a custom schedule.")
 	}
-	if *minutes < PurgeMinMinutes || *minutes > PurgeMaxMinutes {
-		return PurgeInterval{}, errors.New("Custom intervals are from 15 minutes to 30 days.")
+	spec, err := parseCron(cron)
+	if err != nil {
+		return PurgeInterval{}, err
 	}
-	return PurgeInterval{Seconds: *minutes * 60}, nil
+	minGap, _, err := spec.gaps()
+	if err != nil {
+		return PurgeInterval{}, err
+	}
+	seconds := int(minGap / time.Second)
+	if seconds < PurgeMinMinutes*60 || seconds > PurgeMaxMinutes*60 {
+		return PurgeInterval{}, errCronRange
+	}
+	return PurgeInterval{Cron: cron, Seconds: seconds}, nil
+}
+
+// NextPurgeRun is the next time a saved schedule should wipe.
+// A cron schedule uses UTC. A preset uses its fixed length.
+func NextPurgeRun(preset, cron string, seconds int, from time.Time) time.Time {
+	if strings.TrimSpace(cron) != "" {
+		if spec, err := parseCron(cron); err == nil {
+			if next, ok := spec.next(from); ok {
+				return next
+			}
+		}
+	}
+	if seconds < PurgeMinMinutes*60 {
+		seconds = PurgeMinMinutes * 60
+	}
+	return from.UTC().Add(time.Duration(seconds) * time.Second)
 }

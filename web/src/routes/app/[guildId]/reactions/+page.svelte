@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { A, Button, Card, Checkbox, Input, P } from 'flowbite-svelte';
+	import { A, Button, Card, Checkbox, P } from 'flowbite-svelte';
 	import { refreshAll } from '$app/navigation';
 	import { untrack } from 'svelte';
 	import { sendJSON } from '#lib/api';
 	import ChannelSelect from '#lib/ChannelSelect.svelte';
 	import CreateChannel from '#lib/CreateChannel.svelte';
 	import CreateRole from '#lib/CreateRole.svelte';
+	import EmojiField from '#lib/EmojiField.svelte';
 	import Field from '#lib/Field.svelte';
 	import Notice from '#lib/Notice.svelte';
 	import PageIntro from '#lib/PageIntro.svelte';
@@ -100,7 +101,7 @@
 <PageIntro kicker="Roles" title="Reaction Roles">
 	<P>
 		Pick the channel where members choose roles. Click a reaction to get the role. Remove the reaction to drop it.
-		For a custom emoji, use name:id. SquirrelBot posts the message.
+		SquirrelBot posts the message.
 	</P>
 </PageIntro>
 <Card size="xl" class="mb-6 flex-col gap-4 p-5">
@@ -116,7 +117,9 @@
 		<Field label="Roles channel" hint="SquirrelBot posts one message in this channel.">
 			<ChannelSelect channels={data.bundle.channels} bind:value={channelId} emptyLabel="Choose a channel" />
 		</Field>
-		<Field label="Emoji"><Input bind:value={emoji} required /></Field>
+		<Field label="Emoji" hint="Type :rofl: or :flag_ca:, or open the picker. A server emoji is name:id.">
+			<EmojiField bind:value={emoji} emojis={data.bundle.emojis ?? []} serverName={data.bundle.guild.name} required />
+		</Field>
 		<Field label="Role" hint="Pick a role, or create one.">
 			<RoleSelect roles={data.bundle.roles} bind:value={roleId} allowEmpty={false} />
 		</Field>

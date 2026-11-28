@@ -1,12 +1,11 @@
 <script lang="ts">
-	import { Button, Card, Checkbox, P } from 'flowbite-svelte';
+	import { Button, Card, Checkbox, Input, P } from 'flowbite-svelte';
 	import { untrack } from 'svelte';
 	import { sendJSON, when } from '#lib/api';
 	import ChannelSelect from '#lib/ChannelSelect.svelte';
 	import ChoiceSelect from '#lib/ChoiceSelect.svelte';
 	import Field from '#lib/Field.svelte';
 	import Notice from '#lib/Notice.svelte';
-	import NumberInput from '#lib/NumberInput.svelte';
 	import PageIntro from '#lib/PageIntro.svelte';
 	import type { Bundle, ChannelPurge } from '#lib/types';
 
@@ -16,10 +15,10 @@
 	let schedules = $state<ChannelPurge[]>(untrack(() => data.schedules));
 	let channelId = $state(untrack(() => data.bundle.channels[0]?.id ?? ''));
 	let preset = $state('1h');
-	let minutes = $state(90);
+	let cron = $state('*/15 * * * *');
 	let editId = $state('');
 	let editPreset = $state('1h');
-	let editMinutes = $state(90);
+	let editCron = $state('*/15 * * * *');
 	let toggleNotice = $state('');
 	let notice = $state('');
 	let editNotice = $state('');
@@ -46,7 +45,9 @@
 
 	function intervalLabel(item: ChannelPurge): string {
 		if (item.preset && presetLabels[item.preset]) return presetLabels[item.preset];
-		return `${Math.round(item.intervalSeconds / 60)} minutes`;
+		if (item.cron) return item.cron;
+		const minutes = Math.round(item.intervalSeconds / 60);
+		return minutes === 1 ? '1 minute' : `${minutes} minutes`;
 	}
 
 	function channelName(id: string): string {
@@ -79,9 +80,10 @@
 		editNoticeId = '';
 		if (item.preset && presetLabels[item.preset]) {
 			editPreset = item.preset;
+			editCron = '*/15 * * * *';
 		} else {
 			editPreset = 'custom';
-			editMinutes = Math.round(item.intervalSeconds / 60);
+			editCron = item.cron;
 		}
 	}
 
@@ -91,7 +93,7 @@
 		try {
 			const body =
 				preset === 'custom'
-					? { channelId, minutes: Number(minutes) }
+					? { channelId, cron }
 					: { channelId, preset };
 			await sendJSON(`/api/guilds/${data.bundle.guild.id}/purges`, 'POST', body);
 			await reload();
@@ -109,7 +111,7 @@
 		try {
 			const body =
 				editPreset === 'custom'
-					? { channelId: editId, minutes: Number(editMinutes) }
+					? { channelId: editId, cron: editCron }
 					: { channelId: editId, preset: editPreset };
 			await sendJSON(`/api/guilds/${data.bundle.guild.id}/purges`, 'POST', body);
 			const saved = editId;
@@ -169,14 +171,27 @@
 			<ChoiceSelect options={intervals} bind:value={preset} />
 		</Field>
 		{#if preset === 'custom'}
-			<Field label="Minutes" hint="From 15 minutes through 30 days.">
-				<NumberInput bind:value={minutes} min={15} max={43200} required />
+			<Field label="Cron schedule">
+				<Input
+					bind:value={cron}
+					maxlength={256}
+					required
+					placeholder="*/15 * * * *"
+					spellcheck="false"
+					autocapitalize="off"
+					autocomplete="off"
+					class="font-mono"
+				/>
 			</Field>
 		{/if}
 		<div class="flex flex-wrap items-center gap-3">
 			<Button type="submit" disabled={busy || channelId === ''}>Save Schedule</Button>
 			<Notice text={notice} />
 		</div>
+		{#if preset === 'custom'}
+			<hr class="cron-rule" />
+			{@render cronGlossary()}
+		{/if}
 	</form>
 </Card>
 
@@ -211,14 +226,27 @@
 								<ChoiceSelect options={intervals} bind:value={editPreset} />
 							</Field>
 							{#if editPreset === 'custom'}
-								<Field label="Minutes" hint="From 15 minutes through 30 days.">
-									<NumberInput bind:value={editMinutes} min={15} max={43200} required />
+								<Field label="Cron schedule">
+									<Input
+										bind:value={editCron}
+										maxlength={256}
+										required
+										placeholder="*/15 * * * *"
+										spellcheck="false"
+										autocapitalize="off"
+										autocomplete="off"
+										class="font-mono"
+									/>
 								</Field>
 							{/if}
 							<div class="flex flex-wrap items-center gap-3">
 								<Button size="sm" type="submit" disabled={editBusy}>Update Schedule</Button>
 								<Button color="alternative" size="sm" type="button" onclick={() => (editId = '')}>Cancel</Button>
 							</div>
+							{#if editPreset === 'custom'}
+								<hr class="cron-rule" />
+								{@render cronGlossary()}
+							{/if}
 						</form>
 					{/if}
 					<div class="flex flex-wrap items-center gap-2">
@@ -233,3 +261,62 @@
 		{/each}
 	</ul>
 {/if}
+
+{#snippet cronGlossary()}
+	<section class="cron-help">
+		<h2>Cron Format Help</h2>
+		<p>Five fields, in order: minute, hour, day of month, month, day of week. Hours are UTC.</p>
+		<dl>
+			<div><dt><code>*</code></dt><dd>any value</dd></div>
+			<div><dt><code>,</code></dt><dd>a list, such as 1,15</dd></div>
+			<div><dt><code>-</code></dt><dd>a range, such as 1-5</dd></div>
+			<div><dt><code>/</code></dt><dd>a step, such as */15</dd></div>
+		</dl>
+		<p>Minutes are 0-59. Hours are 0-23. Days of the month are 1-31. Months are 1-12 or JAN-DEC. Days of the week are 0-7 or SUN-SAT. Both 0 and 7 are Sunday.</p>
+		<p>If you set both the day of the month and the day of the week, the schedule runs when either one matches.</p>
+		<p>The shortest schedule is once a minute (<code>* * * * *</code>). A schedule also has to run at least once every 30 days.</p>
+		<p><code>*/15 * * * *</code> every 15 minutes. <code>0 9 * * 1-5</code> weekdays at 09:00 UTC.</p>
+	</section>
+{/snippet}
+
+<style>
+	.cron-rule {
+		border: 0;
+		border-top: 1px solid var(--line);
+		margin: 0;
+		width: 100%;
+	}
+	.cron-help {
+		display: grid;
+		gap: 0.45rem;
+		padding: 0.9rem 1rem;
+		border: 1px solid var(--line);
+		border-radius: 0.6rem;
+		background: color-mix(in srgb, black 8%, transparent);
+		color: var(--mist);
+		font-size: 0.9rem;
+		font-weight: 400;
+	}
+	.cron-help h2 {
+		margin: 0;
+		color: var(--lichen);
+		font-size: 1.05rem;
+	}
+	.cron-help code {
+		font-family: var(--mono);
+		font-size: 0.85em;
+	}
+	.cron-help dl {
+		margin: 0;
+		display: grid;
+		gap: 0.2rem;
+	}
+	.cron-help dl div {
+		display: grid;
+		grid-template-columns: 2.5rem 1fr;
+		gap: 0.35rem;
+	}
+	.cron-help dd {
+		margin: 0;
+	}
+</style>

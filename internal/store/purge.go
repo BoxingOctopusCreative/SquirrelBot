@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/BoxingOctopus/squirrelbot/internal/domain"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -12,6 +13,7 @@ type ChannelPurge struct {
 	GuildID         string
 	ChannelID       string
 	Preset          string
+	Cron            string
 	IntervalSeconds int
 	NextRunAt       *time.Time
 	Status          string
@@ -25,13 +27,13 @@ type ChannelPurge struct {
 	Error           string
 }
 
-const purgeSelect = `guild_id, channel_id, preset, interval_seconds, next_run_at, status, generation,
+const purgeSelect = `guild_id, channel_id, preset, cron, interval_seconds, next_run_at, status, generation,
 	cursor_id, removed_count, skipped_count, last_run_at, last_removed, last_skipped, error`
 
 func scanPurge(row scanner) (ChannelPurge, error) {
 	var item ChannelPurge
 	err := row.Scan(
-		&item.GuildID, &item.ChannelID, &item.Preset, &item.IntervalSeconds, &item.NextRunAt, &item.Status, &item.Generation,
+		&item.GuildID, &item.ChannelID, &item.Preset, &item.Cron, &item.IntervalSeconds, &item.NextRunAt, &item.Status, &item.Generation,
 		&item.CursorID, &item.RemovedCount, &item.SkippedCount, &item.LastRunAt, &item.LastRemoved, &item.LastSkipped, &item.Error,
 	)
 	return item, err
@@ -63,14 +65,16 @@ func (s *Store) GetChannelPurge(ctx context.Context, guildID, channelID string) 
 	return item, err
 }
 
-func (s *Store) SaveChannelPurge(ctx context.Context, guildID, channelID, preset string, seconds int) (ChannelPurge, error) {
+func (s *Store) SaveChannelPurge(ctx context.Context, guildID, channelID, preset, cron string, seconds int) (ChannelPurge, error) {
+	next := domain.NextPurgeRun(preset, cron, seconds, time.Now())
 	row := s.pool.QueryRow(ctx, `
-		INSERT INTO channel_purges (guild_id, channel_id, preset, interval_seconds, next_run_at, status, generation)
-		VALUES ($1, $2, $3, $4::int, now() + ($4::int * interval '1 second'), 'scheduled', 1)
+		INSERT INTO channel_purges (guild_id, channel_id, preset, cron, interval_seconds, next_run_at, status, generation)
+		VALUES ($1, $2, $3, $4, $5::int, $6, 'scheduled', 1)
 		ON CONFLICT (guild_id, channel_id) DO UPDATE SET
 			preset = EXCLUDED.preset,
+			cron = EXCLUDED.cron,
 			interval_seconds = EXCLUDED.interval_seconds,
-			next_run_at = now() + (EXCLUDED.interval_seconds * interval '1 second'),
+			next_run_at = EXCLUDED.next_run_at,
 			status = 'scheduled',
 			generation = channel_purges.generation + 1,
 			cursor_id = '',
@@ -79,7 +83,7 @@ func (s *Store) SaveChannelPurge(ctx context.Context, guildID, channelID, preset
 			error = '',
 			updated_at = now()
 		RETURNING `+purgeSelect,
-		guildID, channelID, preset, seconds)
+		guildID, channelID, preset, cron, seconds, next)
 	return scanPurge(row)
 }
 
@@ -108,11 +112,43 @@ func (s *Store) SetPurgeEnabled(ctx context.Context, guildID string, on bool) er
 		return ErrNotFound
 	}
 	if on {
-		if _, err := tx.Exec(ctx, `
-			UPDATE channel_purges
-			SET next_run_at = now() + (interval_seconds * interval '1 second'), updated_at = now()
-			WHERE guild_id = $1 AND status = 'scheduled'`, guildID); err != nil {
+		rows, err := tx.Query(ctx, `
+			SELECT channel_id, preset, cron, interval_seconds
+			FROM channel_purges
+			WHERE guild_id = $1 AND status = 'scheduled'`, guildID)
+		if err != nil {
 			return err
+		}
+		type due struct {
+			channelID string
+			preset    string
+			cron      string
+			seconds   int
+		}
+		var items []due
+		for rows.Next() {
+			var item due
+			if err := rows.Scan(&item.channelID, &item.preset, &item.cron, &item.seconds); err != nil {
+				rows.Close()
+				return err
+			}
+			items = append(items, item)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return err
+		}
+		rows.Close()
+		now := time.Now()
+		for _, item := range items {
+			next := domain.NextPurgeRun(item.preset, item.cron, item.seconds, now)
+			if _, err := tx.Exec(ctx, `
+				UPDATE channel_purges
+				SET next_run_at = $3, updated_at = now()
+				WHERE guild_id = $1 AND channel_id = $2 AND status = 'scheduled'`,
+				guildID, item.channelID, next); err != nil {
+				return err
+			}
 		}
 	}
 	return tx.Commit(ctx)
@@ -170,7 +206,12 @@ func (s *Store) SavePurgeProgress(ctx context.Context, guildID, channelID string
 }
 
 func (s *Store) FinishPurge(ctx context.Context, guildID, channelID string, generation int64, removed, skipped int) error {
-	_, err := s.pool.Exec(ctx, `
+	item, err := s.GetChannelPurge(ctx, guildID, channelID)
+	if err != nil {
+		return err
+	}
+	next := domain.NextPurgeRun(item.Preset, item.Cron, item.IntervalSeconds, time.Now())
+	_, err = s.pool.Exec(ctx, `
 		UPDATE channel_purges SET
 			status = 'scheduled',
 			cursor_id = '',
@@ -180,15 +221,20 @@ func (s *Store) FinishPurge(ctx context.Context, guildID, channelID string, gene
 			last_removed = $4,
 			last_skipped = $5,
 			error = '',
-			next_run_at = now() + (interval_seconds * interval '1 second'),
+			next_run_at = $6,
 			updated_at = now()
 		WHERE guild_id = $1 AND channel_id = $2 AND generation = $3 AND status = 'running'`,
-		guildID, channelID, generation, removed, skipped)
+		guildID, channelID, generation, removed, skipped, next)
 	return err
 }
 
 func (s *Store) FailPurge(ctx context.Context, guildID, channelID string, generation int64, removed, skipped int, reason string) error {
-	_, err := s.pool.Exec(ctx, `
+	item, err := s.GetChannelPurge(ctx, guildID, channelID)
+	if err != nil {
+		return err
+	}
+	next := domain.NextPurgeRun(item.Preset, item.Cron, item.IntervalSeconds, time.Now())
+	_, err = s.pool.Exec(ctx, `
 		UPDATE channel_purges SET
 			status = 'scheduled',
 			cursor_id = '',
@@ -198,10 +244,10 @@ func (s *Store) FailPurge(ctx context.Context, guildID, channelID string, genera
 			last_removed = $4,
 			last_skipped = $5,
 			error = $6,
-			next_run_at = now() + (interval_seconds * interval '1 second'),
+			next_run_at = $7,
 			updated_at = now()
 		WHERE guild_id = $1 AND channel_id = $2 AND generation = $3 AND status = 'running'`,
-		guildID, channelID, generation, removed, skipped, reason)
+		guildID, channelID, generation, removed, skipped, reason, next)
 	return err
 }
 
