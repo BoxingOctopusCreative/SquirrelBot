@@ -1,10 +1,17 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { Button, Footer, Navbar, NavBrand, Avatar } from 'flowbite-svelte';
 	import type { Snippet } from 'svelte';
+	import ServerPicker from '#lib/ServerPicker.svelte';
 	import ThemeToggle from '#lib/ThemeToggle.svelte';
-	import type { Me } from '#lib/types';
+	import type { GuildSummary, Me } from '#lib/types';
 
-	let { data, children }: { data: { me: Me }; children: Snippet } = $props();
+	let { data, children }: { data: { me: Me; guilds: GuildSummary[] }; children: Snippet } = $props();
+
+	let overviewHref = $derived.by(() => {
+		const id = page.params.guildId || data.guilds[0]?.id;
+		return id ? `/app/${id}` : '/app';
+	});
 
 	async function logout() {
 		await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' });
@@ -15,14 +22,14 @@
 <div class="flex h-dvh flex-col overflow-hidden">
 	<div class="shrink-0">
 		<Navbar fluid class="border-b border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
-			<NavBrand href="/app">
+			<NavBrand href={overviewHref}>
 				<img src="/squirrelbot_brandkit_wide.svg" alt="SquirrelBot" class="-my-2.5 h-[calc(3.75rem+2px)] w-auto" />
 			</NavBrand>
 			<div class="flex flex-wrap items-center gap-2">
 				{#if data.me.avatarUrl}<Avatar src={data.me.avatarUrl} alt="" size="sm" />{/if}
 				<span class="text-sm text-gray-600 dark:text-gray-300">{data.me.username}</span>
 				<ThemeToggle />
-				<Button href="/auth/discord/invite">Add a Server</Button>
+				<ServerPicker guilds={data.guilds} guildId={page.params.guildId ?? ''} />
 				<Button color="alternative" type="button" onclick={logout}>Sign Out</Button>
 			</div>
 		</Navbar>

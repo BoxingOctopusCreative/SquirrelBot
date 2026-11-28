@@ -48,17 +48,27 @@ test.describe('dashboard', () => {
 
 	test('lists the server and opens every section', async ({ page }) => {
 		await page.goto('/app');
-		const addServer = page.getByRole('link', { name: 'Add a Server' });
-		await expect(addServer).toHaveAttribute('href', '/auth/discord/invite');
+		await expect(page.getByRole('link', { name: 'SquirrelBot' })).toHaveAttribute('href', /^\/app\/\d+$/);
+		const picker = page.getByRole('button', { name: 'Server Picker' });
 		await expect(page.getByRole('link', { name: 'Canopy' })).toBeVisible();
 		await expect(page.getByText('Acorn')).toBeVisible();
 		const username = await page.getByText('Acorn', { exact: true }).boundingBox();
-		const addBox = await addServer.boundingBox();
+		const pickerBox = await picker.boundingBox();
 		const themeButton = page.getByRole('button', { name: /Use (Light|Dark) Mode/ });
 		const theme = await themeButton.boundingBox();
-		expect(username && addBox && theme).toBeTruthy();
+		const signOut = await page.getByRole('button', { name: 'Sign Out' }).boundingBox();
+		expect(username && pickerBox && theme && signOut).toBeTruthy();
 		expect(username!.x).toBeLessThan(theme!.x);
-		expect(theme!.x + theme!.width).toBeLessThanOrEqual(addBox!.x + 8);
+		expect(theme!.x + theme!.width).toBeLessThanOrEqual(pickerBox!.x + 8);
+		expect(pickerBox!.x + pickerBox!.width).toBeLessThanOrEqual(signOut!.x + 8);
+		await picker.click();
+		const menu = page.getByRole('menu', { name: 'Server Picker' });
+		await expect(menu.getByRole('menuitem', { name: 'Canopy' })).toBeVisible();
+		const addServer = menu.getByRole('menuitem', { name: 'Add a Server' });
+		await expect(addServer).toHaveAttribute('href', '/auth/discord/invite');
+		await expect(menu.getByRole('menuitem').last()).toHaveText('Add a Server');
+		await page.keyboard.press('Escape');
+		await expect(menu).toBeHidden();
 		const before = await themeButton.evaluate((el) => ({
 			bg: getComputedStyle(el).backgroundColor,
 			sun: el.querySelector('circle') !== null
@@ -103,6 +113,8 @@ test.describe('dashboard', () => {
 			await nav.getByRole('link', { name: link }).click();
 			await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
 		}
+		await page.getByRole('link', { name: 'SquirrelBot' }).click();
+		await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 	});
 
 	test('saves dashboard access roles', async ({ page }) => {
@@ -147,9 +159,6 @@ test.describe('dashboard', () => {
 		await page.getByLabel('Custom command prefix').fill('?');
 		await expect(page.getByLabel('Welcome on')).toBeChecked();
 		const saveWelcome = page.getByRole('button', { name: 'Save Welcome' });
-		const addServer = page.getByRole('link', { name: 'Add a Server' });
-		const saveColor = await saveWelcome.evaluate((el) => getComputedStyle(el).backgroundColor);
-		await expect(addServer).toHaveCSS('background-color', saveColor);
 		await saveWelcome.click();
 		await expect(page.getByText('Saved.')).toBeVisible();
 		await page.reload();
@@ -354,7 +363,24 @@ test.describe('dashboard', () => {
 		await page.getByPlaceholder('Role name').fill('Helpers');
 		await page.getByRole('button', { name: 'Create Role' }).click();
 		await expect(page.getByText('Created Helpers.')).toBeVisible();
-		await page.getByLabel('Emoji').fill('🔥');
+		const emojiField = page.getByRole('combobox', { name: 'Emoji' });
+		await page.getByRole('button', { name: 'Emoji Picker' }).click();
+		const picker = page.getByRole('dialog', { name: 'Emoji Picker' });
+		await picker.getByRole('textbox', { name: 'Search emojis' }).fill('rofl');
+		await picker.getByRole('button', { name: 'rofl', exact: true }).click();
+		await expect(picker).toBeHidden();
+		await expect(emojiField).toHaveValue('🤣');
+		await emojiField.fill(':flag_ca:');
+		await expect(emojiField).toHaveValue('🇨🇦');
+		await page.mouse.move(0, 0);
+		await emojiField.fill(':joy');
+		await expect(page.getByRole('option', { name: ':joy:' })).toBeVisible();
+		await emojiField.press('Enter');
+		await expect(emojiField).toHaveValue('😂');
+		await emojiField.fill(':ac');
+		await page.getByRole('option', { name: ':acorn:' }).click();
+		await expect(emojiField).toHaveValue(/^acorn:\d{17,20}$/);
+		await emojiField.fill('🔥');
 		await page.getByRole('button', { name: 'Add Reaction Role' }).click();
 		await expect(page.getByText('Saved. The bot posted the reaction.')).toBeVisible();
 		await expect(page.getByText(/🔥/)).toBeVisible();
@@ -393,6 +419,13 @@ test.describe('dashboard', () => {
 		await expect(row.getByText('4 hours')).toBeVisible();
 		await expect(createForm.getByLabel('Interval')).toHaveValue('1h');
 		await expect(createForm.locator('option:checked').first()).toHaveText('#general');
+		await createForm.getByLabel('Channel').selectOption({ label: '#announcements' });
+		await createForm.getByLabel('Interval').selectOption({ label: 'Custom' });
+		await expect(createForm.getByText('The shortest schedule is once a minute')).toBeVisible();
+		await createForm.getByLabel('Cron schedule').fill('* * * * *');
+		await createForm.getByRole('button', { name: 'Save Schedule' }).click();
+		await expect(page.getByText('Saved. Schedule updated.')).toBeVisible();
+		await expect(page.locator('li').filter({ hasText: '#announcements' }).getByText('* * * * *')).toBeVisible();
 		await expect(row.getByRole('button', { name: 'Remove' })).toBeVisible();
 	});
 

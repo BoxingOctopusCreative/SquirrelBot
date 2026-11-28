@@ -655,29 +655,29 @@ func TestTimedPurgeAPI(t *testing.T) {
 		t.Fatal("saving a schedule deleted a message")
 	}
 
-	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": channelID, "minutes": 10}, stack.Cookie)
+	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": channelID, "cron": "* * * * * *"}, stack.Cookie)
 	if status != http.StatusBadRequest {
-		t.Fatalf("10 minutes %d %s", status, body)
+		t.Fatalf("six fields %d %s", status, body)
 	}
-	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": channelID, "minutes": 44640}, stack.Cookie)
+	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": channelID, "cron": "0 0 1 1 *"}, stack.Cookie)
 	if status != http.StatusBadRequest {
-		t.Fatalf("31 days %d %s", status, body)
+		t.Fatalf("once a year %d %s", status, body)
 	}
 	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
 	must(t, status, body, http.StatusOK)
 	if asMap(t, body)["schedules"].([]any)[0].(map[string]any)["preset"] != "1h" {
-		t.Fatalf("rejected minute values changed the schedule %s", body)
+		t.Fatalf("rejected cron values changed the schedule %s", body)
 	}
 
-	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": otherID, "minutes": 90}, stack.Cookie)
+	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": otherID, "cron": "* * * * *"}, stack.Cookie)
 	must(t, status, body, http.StatusOK)
-	if asMap(t, body)["preset"] != "" || asMap(t, body)["intervalSeconds"] != float64(5400) {
-		t.Fatalf("90 minutes %s", body)
+	if asMap(t, body)["preset"] != "" || asMap(t, body)["cron"] != "* * * * *" || asMap(t, body)["intervalSeconds"] != float64(60) {
+		t.Fatalf("every minute %s", body)
 	}
-	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": otherID, "minutes": 60}, stack.Cookie)
+	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": otherID, "cron": "0 * * * *"}, stack.Cookie)
 	must(t, status, body, http.StatusOK)
-	if asMap(t, body)["preset"] != "" || asMap(t, body)["intervalSeconds"] != float64(3600) {
-		t.Fatalf("60 minutes %s", body)
+	if asMap(t, body)["preset"] != "" || asMap(t, body)["cron"] != "0 * * * *" || asMap(t, body)["intervalSeconds"] != float64(3600) {
+		t.Fatalf("hourly cron %s", body)
 	}
 	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
 	must(t, status, body, http.StatusOK)

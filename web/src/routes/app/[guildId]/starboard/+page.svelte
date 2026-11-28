@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { Button, Card, Checkbox, Input, P } from 'flowbite-svelte';
+	import { Button, Card, Checkbox, P } from 'flowbite-svelte';
 	import { untrack } from 'svelte';
 	import { sendJSON } from '#lib/api';
 	import ChannelSelect from '#lib/ChannelSelect.svelte';
 	import CreateChannel from '#lib/CreateChannel.svelte';
+	import EmojiField from '#lib/EmojiField.svelte';
 	import Field from '#lib/Field.svelte';
 	import IdMultiSelect from '#lib/IdMultiSelect.svelte';
 	import Notice from '#lib/Notice.svelte';
@@ -20,24 +21,6 @@
 	})));
 	let notice = $state('');
 	let busy = $state(false);
-	let emojis = $derived(data.bundle.emojis ?? []);
-	let serverEmoji = $derived.by(() => {
-		if (board.emoji === '⭐') return '⭐';
-		const match = emojis.find((emoji) => `${emoji.name}:${emoji.id}` === board.emoji);
-		return match ? `${match.name}:${match.id}` : '';
-	});
-	let emojiIcon = $derived.by(() => {
-		const [name, id] = board.emoji.split(':');
-		if (name && /^\d{17,20}$/.test(id ?? '')) {
-			return `https://cdn.discordapp.com/emojis/${id}.png`;
-		}
-		return '';
-	});
-	let emojiItems = $derived([
-		{ value: '', name: 'Other' },
-		{ value: '⭐', name: '⭐' },
-		...emojis.map((emoji) => ({ value: `${emoji.name}:${emoji.id}`, name: `:${emoji.name}:` }))
-	]);
 
 	async function save() {
 		busy = true;
@@ -65,25 +48,8 @@
 	<form class="grid gap-4" onsubmit={(event) => { event.preventDefault(); save(); }}>
 		<Checkbox bind:checked={board.enabled}>Starboard on</Checkbox>
 		{#if !board.enabled}<P>Turn this on to post starred messages in the starboard channel.</P>{/if}
-		<Field label="Emoji" hint="One emoji, such as ⭐ or 🔥. Leave it blank to use ⭐. A server emoji is name:id.">
-			<span class="flex items-center gap-2">
-				<Input bind:value={board.emoji} maxlength={64} />
-				{#if emojiIcon}<img class="h-7 w-7 object-contain" src={emojiIcon} alt="" />{/if}
-			</span>
-		</Field>
-		<Field label="Pick an emoji" hint="A server emoji fills the field above. You can still type a different one.">
-			<select
-				class="block w-full rounded-lg border border-gray-300 bg-gray-50 px-2.5 py-2.5 text-sm text-gray-900 focus:border-primary-500 focus:ring-primary-500 focus:outline-hidden dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:focus:border-primary-500 dark:focus:ring-primary-500"
-				value={serverEmoji}
-				onchange={(event) => {
-					const value = event.currentTarget.value;
-					if (value) board.emoji = value;
-				}}
-			>
-				{#each emojiItems as item (item.value)}
-					<option value={item.value}>{item.name}</option>
-				{/each}
-			</select>
+		<Field label="Emoji" hint="Type :rofl: or :flag_ca:, or open the picker. Leave it blank to use ⭐. A server emoji is name:id.">
+			<EmojiField bind:value={board.emoji} emojis={data.bundle.emojis ?? []} serverName={data.bundle.guild.name} />
 		</Field>
 		<Field label="Starboard channel" hint="A channel you create here stays visible to members.">
 			<ChannelSelect channels={data.bundle.channels} bind:value={board.channelId} />

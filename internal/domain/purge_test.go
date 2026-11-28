@@ -6,38 +6,62 @@ import (
 )
 
 func TestParsePurgeInterval(t *testing.T) {
-	hour, err := ParsePurgeInterval("1h", nil)
-	if err != nil || hour.Preset != "1h" || hour.Seconds != 3600 {
+	hour, err := ParsePurgeInterval("1h", "")
+	if err != nil || hour.Preset != "1h" || hour.Cron != "" || hour.Seconds != 3600 {
 		t.Fatalf("1h: %+v %v", hour, err)
 	}
 	for _, key := range []string{"4h", "12h", "24h", "7d"} {
-		got, err := ParsePurgeInterval(key, nil)
+		got, err := ParsePurgeInterval(key, "")
 		if err != nil || got.Preset != key || got.Seconds <= 0 {
 			t.Fatalf("%s: %+v %v", key, got, err)
 		}
 	}
-	custom, err := ParsePurgeInterval("", intPtr(90))
-	if err != nil || custom.Preset != "" || custom.Seconds != 90*60 {
-		t.Fatalf("90 minutes: %+v %v", custom, err)
+	everyMinute, err := ParsePurgeInterval("", "* * * * *")
+	if err != nil || everyMinute.Preset != "" || everyMinute.Cron != "* * * * *" || everyMinute.Seconds != 60 {
+		t.Fatalf("every minute: %+v %v", everyMinute, err)
 	}
-	same, err := ParsePurgeInterval("", intPtr(60))
-	if err != nil || same.Preset != "" || same.Seconds != 3600 {
-		t.Fatalf("60 minutes stays custom: %+v %v", same, err)
+	hourly, err := ParsePurgeInterval("", "0 * * * *")
+	if err != nil || hourly.Preset != "" || hourly.Seconds != 3600 {
+		t.Fatalf("hourly cron stays custom: %+v %v", hourly, err)
 	}
-	if _, err := ParsePurgeInterval("1h", intPtr(60)); err == nil {
-		t.Fatal("preset and minutes together should fail")
+	weekdays, err := ParsePurgeInterval("", "0 9 * * MON-FRI")
+	if err != nil || weekdays.Preset != "" || weekdays.Cron != "0 9 * * MON-FRI" || weekdays.Seconds != 24*3600 {
+		t.Fatalf("weekdays: %+v %v", weekdays, err)
 	}
-	if _, err := ParsePurgeInterval("", nil); err == nil {
+	if _, err := ParsePurgeInterval("1h", "0 * * * *"); err == nil {
+		t.Fatal("preset and cron together should fail")
+	}
+	if _, err := ParsePurgeInterval("", ""); err == nil {
 		t.Fatal("empty interval should fail")
 	}
-	if _, err := ParsePurgeInterval("2h", nil); err == nil {
+	if _, err := ParsePurgeInterval("2h", ""); err == nil {
 		t.Fatal("unknown preset should fail")
 	}
-	if _, err := ParsePurgeInterval("", intPtr(10)); err == nil {
-		t.Fatal("10 minutes should fail")
+	if _, err := ParsePurgeInterval("", "* * * * * *"); err == nil {
+		t.Fatal("six fields should fail")
 	}
-	if _, err := ParsePurgeInterval("", intPtr(43201)); err == nil {
-		t.Fatal("over 30 days should fail")
+	if _, err := ParsePurgeInterval("", "0 0 31 2 *"); err == nil {
+		t.Fatal("a day that never happens should fail")
+	}
+	if _, err := ParsePurgeInterval("", "0 0 1 1 *"); err == nil {
+		t.Fatal("once a year should fail")
+	}
+}
+
+func TestNextPurgeRun(t *testing.T) {
+	from := time.Date(2026, 11, 27, 18, 30, 0, 0, time.UTC)
+	if got := NextPurgeRun("", "* * * * *", 60, from); !got.Equal(from.Add(time.Minute)) {
+		t.Fatalf("next minute: %s", got)
+	}
+	if got := NextPurgeRun("", "0 * * * *", 3600, from); !got.Equal(time.Date(2026, 11, 27, 19, 0, 0, 0, time.UTC)) {
+		t.Fatalf("next hour: %s", got)
+	}
+	monday := time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
+	if got := NextPurgeRun("", "0 9 * * 1-5", 86400, from); !got.Equal(monday) {
+		t.Fatalf("next weekday: %s", got)
+	}
+	if got := NextPurgeRun("1h", "", 3600, from); !got.Equal(from.Add(time.Hour)) {
+		t.Fatalf("preset: %s", got)
 	}
 }
 
@@ -67,5 +91,3 @@ func TestPurgeChannelAllowed(t *testing.T) {
 		}
 	}
 }
-
-func intPtr(n int) *int { return &n }
