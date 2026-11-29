@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
@@ -183,32 +184,33 @@ func (b *Bot) publishIntroduction(ctx context.Context, s *discordgo.Session, cfg
 	guard := introGuard(cfg.GuildID)
 	guard.Lock()
 	defer guard.Unlock()
-	cfg, err = b.store.GetIntroductionConfig(ctx, cfg.GuildID)
+	guildID := cfg.GuildID
+	cfg, err = b.store.GetIntroductionConfig(ctx, guildID)
 	if err != nil {
-		return errors.New("Could not post that introduction.")
+		return b.introPostError(store.IntroductionConfig{GuildID: guildID}, err)
 	}
 	if !cfg.Enabled || cfg.ChannelID == "" {
 		return errors.New("Introductions are closed.")
 	}
-	bioMessage, err := s.ChannelMessageSendComplex(cfg.ChannelID, &discordgo.MessageSend{
+	bioMessage, err := postChannelMessage(s, cfg.ChannelID, channelMessageBody{
 		Content: bio, AllowedMentions: &discordgo.MessageAllowedMentions{
 			Parse: []discordgo.AllowedMentionType{}, Users: []string{userID},
 		},
 	})
 	if err != nil {
-		return errors.New("Could not post that introduction.")
+		return b.introPostError(cfg, err)
 	}
 	button, err := b.sendIntroButton(s, cfg.ChannelID)
 	if err != nil {
 		b.deleteOwn(s, cfg.ChannelID, bioMessage.ID)
-		return errors.New("Could not post that introduction.")
+		return b.introPostError(cfg, err)
 	}
 	previousButton := cfg.ButtonMessageID
 	cfg.ButtonMessageID = button.ID
 	if err := b.store.SaveIntroductionConfig(ctx, cfg); err != nil {
 		b.deleteOwn(s, cfg.ChannelID, bioMessage.ID)
 		b.deleteOwn(s, cfg.ChannelID, button.ID)
-		return errors.New("Could not post that introduction.")
+		return b.introPostError(cfg, err)
 	}
 	if previousButton != "" && previousButton != button.ID {
 		b.deleteOwn(s, cfg.ChannelID, previousButton)
@@ -433,7 +435,7 @@ func (b *Bot) introNameTaken(guildID, name, exceptID string) (string, bool) {
 }
 
 func (b *Bot) sendIntroButton(s *discordgo.Session, channelID string) (*discordgo.Message, error) {
-	return s.ChannelMessageSendComplex(channelID, &discordgo.MessageSend{
+	return postChannelMessage(s, channelID, channelMessageBody{
 		Content: "Introduce yourself.",
 		Components: []discordgo.MessageComponent{
 			discordgo.ActionsRow{Components: []discordgo.MessageComponent{
@@ -445,6 +447,41 @@ func (b *Bot) sendIntroButton(s *discordgo.Session, channelID string) (*discordg
 		},
 		AllowedMentions: noMentions,
 	})
+}
+
+// channelMessageBody is the create-message payload. Empty slices stay out of the JSON.
+// discordgo.MessageSend sends embeds, components, and sticker ids as null.
+type channelMessageBody struct {
+	Content         string                             `json:"content,omitempty"`
+	Components      []discordgo.MessageComponent      `json:"components,omitempty"`
+	AllowedMentions *discordgo.MessageAllowedMentions `json:"allowed_mentions,omitempty"`
+}
+
+// postChannelMessage keeps the message id when Discord has already stored the post.
+// discordgo.Message fails to decode some current message bodies, including a member
+// permissions number and a component type it does not know. That error used to be
+// reported after the introduction was already visible.
+func postChannelMessage(s *discordgo.Session, channelID string, body channelMessageBody) (*discordgo.Message, error) {
+	if s == nil {
+		return nil, errors.New("Discord is not connected.")
+	}
+	endpoint := discordgo.EndpointChannelMessages(channelID)
+	response, err := s.RequestWithBucketID("POST", endpoint, body, endpoint)
+	if err != nil {
+		return nil, err
+	}
+	var created struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(response, &created); err != nil || created.ID == "" {
+		return nil, errors.New("Discord did not return the message.")
+	}
+	return &discordgo.Message{ID: created.ID, ChannelID: channelID, Content: body.Content}, nil
+}
+
+func (b *Bot) introPostError(cfg store.IntroductionConfig, err error) error {
+	b.log.Error("introduction post failed", "guild", cfg.GuildID, "channel", cfg.ChannelID, "err", err)
+	return errors.New("Could not post that introduction.")
 }
 
 func (b *Bot) respondIntroContinue(s *discordgo.Session, i *discordgo.InteractionCreate, nonce string) error {
