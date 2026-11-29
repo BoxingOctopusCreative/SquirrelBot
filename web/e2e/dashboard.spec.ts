@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
 const session = {
@@ -96,6 +97,7 @@ test.describe('dashboard', () => {
 			['Timed Channel Purge', 'Timed Channel Purge'],
 			['Logging', 'Logging'],
 			['Welcome', 'Welcome'],
+			['Introductions', 'Introductions'],
 			['Reaction Roles', 'Reaction Roles'],
 			['Starboard', 'Starboard'],
 			['Levels', 'Levels'],
@@ -461,6 +463,53 @@ test.describe('dashboard', () => {
 		await expect(page.getByText('Saved. Schedule updated.')).toBeVisible();
 		await expect(page.locator('li').filter({ hasText: '#announcements' }).getByText('* * * * *')).toBeVisible();
 		await expect(row.getByRole('button', { name: 'Remove' })).toBeVisible();
+	});
+
+	test('saves an introduction template', async ({ page }) => {
+		const template = readFileSync(new URL('../../server-intro-example.md', import.meta.url), 'utf8');
+		await openGuild(page);
+		await page.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: 'Introductions' }).click();
+		await expect(page.getByRole('heading', { name: 'Introductions', exact: true })).toBeVisible();
+		await expect(page).toHaveTitle('Introductions · SquirrelBot');
+		await expect(page.getByText('Markdown sets the formatting. Liquid fills in the words.')).toBeVisible();
+		await expect(page.getByText('posts the field name and asks the member for that name.')).toBeVisible();
+		await expect(page.getByText('mentions the member and is not a question.')).toBeVisible();
+		await expect(page.locator('[data-liquid="example"]')).toContainText('{{ "About Me" | ask: "about" | multiline }}');
+		await expect(page.locator('[data-liquid="example"] .tok-string', { hasText: '"About Me"' })).toBeVisible();
+		await expect(page.locator('[data-liquid="example"] .tok-filter', { hasText: 'multiline' }).first()).toBeVisible();
+		await expect(page.locator('#main')).toHaveClass(/max-w-6xl/);
+		const enabled = page.getByLabel('Introductions on');
+		await enabled.check();
+		await page.getByLabel('Channel name').fill('member-intros');
+		await page.getByLabel('Template').fill(template);
+		await expect(page.locator('.liquid-editor .tok-string', { hasText: '"About Me"' })).toBeVisible();
+		await expect(page.locator('.liquid-editor .tok-variable', { hasText: 'username' })).toBeVisible();
+		const metrics = await page.locator('.liquid-editor').evaluate((editor) => {
+			const pre = editor.querySelector('pre');
+			const area = editor.querySelector('textarea');
+			if (!pre || !area) return null;
+			const ps = getComputedStyle(pre);
+			const as = getComputedStyle(area);
+			return {
+				prePad: ps.padding,
+				areaPad: as.padding,
+				preFont: ps.font,
+				areaFont: as.font,
+				preLine: ps.lineHeight,
+				areaLine: as.lineHeight
+			};
+		});
+		expect(metrics?.prePad).toBe(metrics?.areaPad);
+		expect(metrics?.preFont).toBe(metrics?.areaFont);
+		expect(metrics?.preLine).toBe(metrics?.areaLine);
+		await page.getByRole('button', { name: 'Save Introductions' }).click();
+		await expect(page.getByText('Saved. Introductions updated.')).toBeVisible();
+		await expect(enabled).toBeChecked();
+
+		await page.getByLabel('Template').fill('');
+		await page.getByRole('button', { name: 'Save Introductions' }).click();
+		await expect(page.getByText('Add a template.')).toBeVisible();
+		await expect(enabled).toBeChecked();
 	});
 
 	test('signs out', async ({ page }) => {

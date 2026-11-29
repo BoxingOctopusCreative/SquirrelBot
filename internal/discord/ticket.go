@@ -1000,6 +1000,10 @@ func (b *Bot) submitTicketFromGateway(s *discordgo.Session, interaction *discord
 }
 
 func ticketFormFromEvent(raw []byte) (*discordgo.Interaction, string, map[string]string, bool) {
+	return labeledFormFromEvent(raw, "sb:ticket:")
+}
+
+func labeledFormFromEvent(raw []byte, prefix string) (*discordgo.Interaction, string, map[string]string, bool) {
 	var payload struct {
 		ID        string                    `json:"id"`
 		AppID     string                    `json:"application_id"`
@@ -1017,7 +1021,7 @@ func ticketFormFromEvent(raw []byte) (*discordgo.Interaction, string, map[string
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return nil, "", nil, false
 	}
-	if payload.Type != discordgo.InteractionModalSubmit || !strings.HasPrefix(payload.Data.CustomID, "sb:ticket:") {
+	if payload.Type != discordgo.InteractionModalSubmit || !strings.HasPrefix(payload.Data.CustomID, prefix) {
 		return nil, "", nil, false
 	}
 	if !componentTreeHasType(payload.Data.Components, 18) {

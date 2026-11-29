@@ -168,6 +168,10 @@ func (b *Bot) onGatewayEvent(s *discordgo.Session, event *discordgo.Event) {
 	}
 	if interaction, customID, values, ok := ticketFormFromEvent(event.RawData); ok {
 		b.submitTicketFromGateway(s, interaction, customID, values)
+		return
+	}
+	if interaction, customID, values, ok := introFormFromEvent(event.RawData); ok {
+		b.submitIntroFromGateway(s, interaction, customID, values)
 	}
 }
 

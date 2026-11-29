@@ -10,6 +10,8 @@ web/playwright-report/
 web/blob-report/
 .DS_Store
 *.exe
+*.test
+vendor/
 coverage.out
 *.mdc
 .cursor/

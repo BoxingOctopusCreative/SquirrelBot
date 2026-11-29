@@ -12,6 +12,9 @@ func (b *Bot) onDelete(s *discordgo.Session, event *discordgo.MessageDelete) {
 	if event.GuildID == "" || b.muted.seen(event.ID) {
 		return
 	}
+	if b.restoreIntroButton(event.ChannelID, event.ID) {
+		return
+	}
 	ctx, cancel := contextTimeout()
 	defer cancel()
 	logs, err := b.store.GetLogConfig(ctx, event.GuildID)

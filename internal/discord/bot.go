@@ -126,6 +126,11 @@ func (b *Bot) HandleGatewayEvent(event *discordgo.Event) {
 	b.onGatewayEvent(b.session, event)
 }
 
+// HandleMessageDelete runs the delete handler for one message.
+func (b *Bot) HandleMessageDelete(event *discordgo.MessageDelete) {
+	b.onDelete(b.session, event)
+}
+
 // HandleMessage runs custom commands and automod for one message.
 func (b *Bot) HandleMessage(m *discordgo.MessageCreate) {
 	b.onMessage(b.session, m)
@@ -148,6 +153,7 @@ func (b *Bot) registerCommands(s *discordgo.Session, appID string) error {
 
 func (b *Bot) onReady(s *discordgo.Session, r *discordgo.Ready) {
 	b.ready.Store(true)
+	go b.RestoreIntroButtons(context.Background())
 	if err := s.UpdateWatchStatus(0, "the canopy"); err != nil {
 		b.log.Warn("set status", "err", err)
 	}

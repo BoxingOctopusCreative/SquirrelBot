@@ -44,6 +44,8 @@ func (b *Bot) onInteraction(s *discordgo.Session, i *discordgo.InteractionCreate
 			b.reviewConfession(s, i)
 		case strings.HasPrefix(customID, "sb:ticket:"):
 			b.ticketComponent(s, i)
+		case strings.HasPrefix(customID, "sb:intro:"):
+			b.introComponent(s, i)
 		}
 	case discordgo.InteractionModalSubmit:
 		if i.Data == nil {

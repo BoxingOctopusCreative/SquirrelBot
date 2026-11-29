@@ -25,6 +25,8 @@ var templateEngine = func() *liquid.Engine {
 	engine.StrictVariables()
 	engine.UnregisterTag("include")
 	engine.UnregisterTag("render")
+	engine.RegisterFilter("multiline", func(value any) any { return value })
+	engine.RegisterFilter("ask", func(value any, _ string) any { return value })
 	return engine
 }()
 
