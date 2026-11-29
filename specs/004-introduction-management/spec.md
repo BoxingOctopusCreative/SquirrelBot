@@ -102,8 +102,8 @@ A manager can change the template for future bios, and the button comes back if 
 - **FR-004**: Turning introductions on MUST create one introductions channel for that server when one does not already exist. A blank name MUST create a channel named Introductions.
 - **FR-005**: In that channel, members MUST be able to read messages and use the button. Members MUST NOT be able to post messages. The bot MUST be able to post.
 - **FR-006**: While introductions are on, the channel MUST contain exactly one button message, and that message MUST be the latest message after setup and after every accepted intro.
-- **FR-007**: The button MUST open a popup. The popup MUST ask one required question for each distinct named blank in the saved template, and MUST NOT ask questions the template does not contain.
-- **FR-008**: On a valid submission, the bot MUST post one bio that is the template filled with that member's answers, on that member's behalf.
+- **FR-007**: The button MUST open a popup. The popup MUST ask one required question for each distinct named blank in the saved template, except `{{username}}`, which is the member's Discord username and MUST NOT be a question. The popup MUST NOT ask questions the template does not contain.
+- **FR-008**: On a valid submission, the bot MUST post one bio that is the template filled with that member's answers and, where the template uses it, a mention of that member. Other mentions MUST stay off.
 - **FR-009**: Posting a bio MUST remove the previous button message and MUST post the button again so it is the latest message.
 - **FR-010**: A member MUST have at most one bio in the channel. A later accepted submission from that member MUST remove their earlier bio before the new one is posted.
 - **FR-011**: Cancelling the popup, submitting an empty answer, or submitting a bio that cannot fit in one message MUST post nothing and MUST leave the current button in place.
@@ -118,7 +118,7 @@ A manager can change the template for future bios, and the button comes back if 
 ### Key Entities
 
 - **Introductions setting**: Whether introductions are on, the channel name, the template text, and which channel is the managed one. One setting per server.
-- **Template**: The manager's Markdown and Liquid text. Its named blanks are the popup questions. Filling those blanks produces the bio.
+- **Template**: The manager's Markdown and Liquid text. Its named blanks are the popup questions. A blank is one line unless it uses the `multiline` filter, which does not change the posted bio. Filling those blanks produces the bio.
 - **Introduction**: One member's current bio: who submitted it, the answers, the posted wording, and when it was posted. A member has at most one.
 - **Button message**: The single prompt at the bottom of the channel that opens the popup. There is at most one, and only while introductions are on.
 

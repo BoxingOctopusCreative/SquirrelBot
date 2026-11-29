@@ -8,6 +8,7 @@
 
 	let id = $derived(data.bundle.guild.id);
 	let path = $derived(page.url.pathname.replace(/\/$/, ''));
+	let wide = $derived(path.endsWith('/introductions'));
 
 	const groups = [
 		{
@@ -32,6 +33,7 @@
 			title: 'Members',
 			items: [
 				['/welcome', 'Welcome'],
+				['/introductions', 'Introductions'],
 				['/verification', 'Server Application']
 			]
 		},
@@ -77,7 +79,7 @@
 			{/each}
 		</nav>
 	</Sidebar>
-	<main id="main" class="min-w-0 max-w-4xl flex-1 px-6 py-6" tabindex="-1">
+	<main id="main" class="min-w-0 flex-1 px-6 py-6 {wide ? 'max-w-6xl' : 'max-w-4xl'}" tabindex="-1">
 		{#key id}
 			{@render children()}
 		{/key}

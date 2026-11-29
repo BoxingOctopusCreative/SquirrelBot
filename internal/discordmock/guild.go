@@ -53,13 +53,24 @@ func (s *Server) guildChannels(w http.ResponseWriter, r *http.Request, guildID s
 	}
 	if r.Method == http.MethodPost {
 		var body struct {
-			Name string `json:"name"`
-			Type int    `json:"type"`
+			Name                 string `json:"name"`
+			Type                 int    `json:"type"`
+			PermissionOverwrites []struct {
+				ID    string      `json:"id"`
+				Allow json.Number `json:"allow"`
+				Deny  json.Number `json:"deny"`
+			} `json:"permission_overwrites"`
 		}
 		_ = readJSON(r, &body)
 		id := s.allocID()
+		overwrites := map[string]permBits{}
+		for _, item := range body.PermissionOverwrites {
+			allow, _ := item.Allow.Int64()
+			deny, _ := item.Deny.Int64()
+			overwrites[item.ID] = permBits{allow: allow, deny: deny}
+		}
 		s.mu.Lock()
-		s.channels[id] = &channelState{id: id, guildID: guildID, name: body.Name, kind: body.Type}
+		s.channels[id] = &channelState{id: id, guildID: guildID, name: body.Name, kind: body.Type, overwrites: overwrites}
 		item := s.channels[id].json()
 		s.mu.Unlock()
 		writeJSON(w, http.StatusOK, item)

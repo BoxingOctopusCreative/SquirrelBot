@@ -1,6 +1,7 @@
 package discordmock
 
 import (
+	"encoding/json"
 	"net/http"
 	"time"
 )
@@ -11,14 +12,12 @@ func (s *Server) interactionRoute(w http.ResponseWriter, r *http.Request, parts 
 		return
 	}
 	var body struct {
-		Type int `json:"type"`
-		Data struct {
-			Content string `json:"content"`
-		} `json:"data"`
+		Data json.RawMessage `json:"data"`
 	}
 	_ = readJSON(r, &body)
+	content, title, customIDs := interactionReply(body.Data)
 	s.mu.Lock()
-	s.interactions[parts[0]] = &interactionState{id: parts[0], content: body.Data.Content}
+	s.interactions[parts[0]] = &interactionState{id: parts[0], content: content, title: title, customIDs: customIDs}
 	s.tokensByID[parts[1]] = parts[0]
 	s.mu.Unlock()
 	writeJSON(w, http.StatusNoContent, nil)
@@ -70,4 +69,38 @@ func (s *Server) applicationRoute(w http.ResponseWriter, r *http.Request, parts 
 		return
 	}
 	s.miss(w, r)
+}
+
+func interactionReply(raw json.RawMessage) (string, string, []string) {
+	if len(raw) == 0 {
+		return "", "", nil
+	}
+	var data any
+	if json.Unmarshal(raw, &data) != nil {
+		return "", "", nil
+	}
+	content, title := "", ""
+	if obj, ok := data.(map[string]any); ok {
+		content, _ = obj["content"].(string)
+		title, _ = obj["title"].(string)
+	}
+	var ids []string
+	collectCustomIDs(data, &ids)
+	return content, title, ids
+}
+
+func collectCustomIDs(value any, ids *[]string) {
+	switch item := value.(type) {
+	case map[string]any:
+		if id, ok := item["custom_id"].(string); ok && id != "" {
+			*ids = append(*ids, id)
+		}
+		for _, child := range item {
+			collectCustomIDs(child, ids)
+		}
+	case []any:
+		for _, child := range item {
+			collectCustomIDs(child, ids)
+		}
+	}
 }

@@ -99,8 +99,12 @@ func (s *Server) oneChannel(w http.ResponseWriter, r *http.Request, channelID st
 
 func (s *Server) createMessage(w http.ResponseWriter, r *http.Request, channelID string) {
 	var body struct {
-		Content string `json:"content"`
-		Embeds  []struct {
+		Content         string `json:"content"`
+		AllowedMentions *struct {
+			Parse []string `json:"parse"`
+			Users []string `json:"users"`
+		} `json:"allowed_mentions"`
+		Embeds []struct {
 			Title       string `json:"title"`
 			Description string `json:"description"`
 		} `json:"embeds"`
@@ -126,9 +130,15 @@ func (s *Server) createMessage(w http.ResponseWriter, r *http.Request, channelID
 		}
 	}
 	id := s.allocID()
+	var mentionUsers, mentionParse []string
+	if body.AllowedMentions != nil {
+		mentionUsers = append([]string{}, body.AllowedMentions.Users...)
+		mentionParse = append([]string{}, body.AllowedMentions.Parse...)
+	}
 	s.mu.Lock()
 	s.messages[id] = &messageState{
 		id: id, channelID: channelID, content: text, timestamp: time.Now().UTC(),
+		mentionUsers: mentionUsers, mentionParse: mentionParse,
 	}
 	item := s.messages[id].json()
 	s.mu.Unlock()
@@ -257,7 +267,10 @@ func (s *Server) messageCopies(channelID string) []Message {
 	sort.Slice(items, func(i, j int) bool { return items[i].id > items[j].id })
 	out := make([]Message, 0, len(items))
 	for _, item := range items {
-		out = append(out, Message{ID: item.id, ChannelID: item.channelID, AuthorID: item.authorID, Content: item.content})
+		out = append(out, Message{
+			ID: item.id, ChannelID: item.channelID, AuthorID: item.authorID, Content: item.content,
+			MentionUsers: append([]string{}, item.mentionUsers...), MentionParse: append([]string{}, item.mentionParse...),
+		})
 	}
 	return out
 }

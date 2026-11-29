@@ -52,10 +52,12 @@ type Channel struct {
 
 // Message is a channel message stored by the mock.
 type Message struct {
-	ID        string
-	ChannelID string
-	AuthorID  string
-	Content   string
+	ID           string
+	ChannelID    string
+	AuthorID     string
+	Content      string
+	MentionUsers []string
+	MentionParse []string
 }
 
 // Server answers the Discord REST and OAuth calls the bot and dashboard make.
@@ -105,28 +107,38 @@ type memberState struct {
 }
 
 type channelState struct {
-	id        string
-	guildID   string
-	name      string
-	kind      int
-	rateLimit int
-	forbidden bool
+	id         string
+	guildID    string
+	name       string
+	kind       int
+	rateLimit  int
+	forbidden  bool
+	overwrites map[string]permBits
+}
+
+type permBits struct {
+	allow int64
+	deny  int64
 }
 
 type messageState struct {
-	id        string
-	channelID string
-	authorID  string
-	content   string
-	timestamp time.Time
-	bot       bool
-	pinned    bool
+	id           string
+	channelID    string
+	authorID     string
+	content      string
+	timestamp    time.Time
+	bot          bool
+	pinned       bool
+	mentionUsers []string
+	mentionParse []string
 }
 
 type interactionState struct {
-	id      string
-	content string
-	edits   []string
+	id        string
+	content   string
+	title     string
+	customIDs []string
+	edits     []string
 }
 
 type emojiState struct {
@@ -243,6 +255,29 @@ func (s *Server) AddMessageAt(channelID, authorID, content string, at time.Time,
 	return id
 }
 
+// ChannelByName finds a guild channel by its stored name.
+func (s *Server) ChannelByName(guildID, name string) (string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, channel := range s.channels {
+		if channel.guildID == guildID && channel.name == name {
+			return channel.id, true
+		}
+	}
+	return "", false
+}
+
+// Denies reports whether a channel overwrite denies a permission bit.
+func (s *Server) Denies(channelID, id string, bit int64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	channel := s.channels[channelID]
+	if channel == nil {
+		return false
+	}
+	return channel.overwrites[id].deny&bit != 0
+}
+
 // RemoveChannel drops a channel. Later message reads report it unknown.
 func (s *Server) RemoveChannel(id string) {
 	s.mu.Lock()
@@ -290,6 +325,28 @@ func (s *Server) Messages(channelID string) []Message {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.messageCopies(channelID)
+}
+
+// InteractionCustomIDs returns button and modal ids from the callback.
+func (s *Server) InteractionCustomIDs(id string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	item := s.interactions[id]
+	if item == nil {
+		return nil
+	}
+	return append([]string{}, item.customIDs...)
+}
+
+// InteractionTitle returns the modal title from the callback. A message reply has none.
+func (s *Server) InteractionTitle(id string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	item := s.interactions[id]
+	if item == nil {
+		return ""
+	}
+	return item.title
 }
 
 // InteractionContent returns the latest reply for an interaction.

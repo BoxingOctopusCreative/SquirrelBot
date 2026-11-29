@@ -150,6 +150,8 @@ func (s *Server) routes() {
 	guild.Post("/levels/reset", s.resetLevels)
 	guild.Post("/levels/restore", s.restoreLevels)
 	guild.Put("/confessions", s.putConfessions)
+	guild.Get("/introductions", s.introductions)
+	guild.Put("/introductions", s.putIntroductions)
 	guild.Get("/tickets", s.listTickets)
 	guild.Put("/tickets", s.putTickets)
 	guild.Post("/tickets/panel", s.postTicketPanel)
