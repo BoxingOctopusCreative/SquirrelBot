@@ -43,6 +43,8 @@
 			<span class="legal-sep" aria-hidden="true">|</span>
 			<span class="legal-credit">Licensed under the <a href="https://www.mozilla.org/MPL/2.0/">Mozilla Public License 2.0</a></span>
 			<span class="legal-sep" aria-hidden="true">|</span>
+			<a href="/help">Help</a>
+			<span class="legal-sep" aria-hidden="true">|</span>
 			<a href="/terms">Terms of Service</a>
 			<span class="legal-sep" aria-hidden="true">|</span>
 			<a href="/privacy">Privacy Policy</a>

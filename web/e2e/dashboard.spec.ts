@@ -12,6 +12,7 @@ test.describe('signed out', () => {
 		await page.goto('/');
 		await expect(page.getByRole('link', { name: 'Continue with Discord' })).toHaveAttribute('href', '/auth/discord');
 		await expect(page.getByRole('link', { name: 'Add SquirrelBot to a Server' })).toHaveAttribute('href', '/auth/discord/invite');
+		await expect(page.getByRole('link', { name: 'Help', exact: true })).toHaveAttribute('href', '/help');
 		await expect(page.getByRole('link', { name: 'Terms of Service' })).toHaveAttribute('href', '/terms');
 		await expect(page.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
 		await expect(page.getByText('Sign in to open servers where SquirrelBot is already installed.')).toBeVisible();
@@ -31,6 +32,104 @@ test.describe('signed out', () => {
 	test('a refused sign-in shows the banner', async ({ page }) => {
 		await page.goto('/?error=denied');
 		await expect(page.getByText('Discord did not finish sign-in. Try again.')).toBeVisible();
+	});
+
+	test('help lists every function and jumps from the contents', async ({ page }) => {
+		const requests: string[] = [];
+		page.on('request', (request) => requests.push(new URL(request.url()).pathname));
+		await page.goto('/help');
+		await expect(page.getByRole('heading', { level: 1, name: 'Help' })).toBeVisible();
+		await expect(page.getByText('What SquirrelBot can do on a server.')).toBeVisible();
+		await expect(page.locator('.help-layout h2')).toHaveCount(4);
+		await expect(page.locator('.help-layout h3')).toHaveCount(17);
+		await expect(page.getByRole('heading', { name: 'Overview' })).toHaveCount(0);
+		const text = await page.locator('body').innerText();
+		for (const secret of ['1099847429206', 'DISCORD_TOKEN', 'DISCORD_CLIENT_SECRET', 'SESSION_SECRET']) {
+			expect(text).not.toContain(secret);
+		}
+		expect(requests.filter((path) => path.startsWith('/api') || path.startsWith('/auth'))).toEqual([]);
+
+		const moderation = page.locator('.help-function', { has: page.locator('#moderation') });
+		await expect(moderation).toContainText('/warn');
+		await expect(moderation).toContainText('/purge');
+		await expect(page.locator('.help-function', { has: page.locator('#timed-channel-purge') })).toContainText('separate from /purge');
+		await expect(page.locator('.help-function', { has: page.locator('#levels') })).toContainText('/rank');
+		const commands = page.locator('.help-function', { has: page.locator('#commands') });
+		await expect(commands).toContainText('!');
+		await expect(commands).not.toContainText('/warn');
+
+		const toc = page.getByRole('navigation', { name: 'Table of contents' });
+		const hrefs = await toc.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+		expect(hrefs).toHaveLength(21);
+		for (const href of hrefs) {
+			await toc.locator(`a[href="${href}"]`).click();
+			await expect(page.locator(href ?? '')).toBeInViewport();
+		}
+	});
+
+	test('a shared help heading opens on that heading', async ({ page }) => {
+		const functionIds = [
+			'server-profile',
+			'dashboard-access',
+			'moderation',
+			'automod',
+			'timed-channel-purge',
+			'logging',
+			'admin-firecall-access',
+			'welcome',
+			'introductions',
+			'server-application',
+			'announcements',
+			'reaction-roles',
+			'starboard',
+			'levels',
+			'confessions',
+			'support-tickets',
+			'commands'
+		];
+		for (const id of functionIds) {
+			await page.goto(`/help#${id}`);
+			await expect(page.locator(`#${id}`)).toBeInViewport();
+		}
+		await page.goto('/help#set-moderation');
+		await expect(page.locator('#set-moderation')).toBeInViewport();
+		await page.goto('/terms');
+		await page.goto('/help#not-a-heading');
+		await expect(page.getByRole('heading', { level: 1, name: 'Help' })).toBeInViewport();
+		await page.getByRole('navigation', { name: 'Table of contents' }).locator('a[href="#server-profile"]').click();
+		await expect(page.locator('#server-profile')).toBeInViewport();
+	});
+
+	test('terms still shows its date and links to help', async ({ page }) => {
+		await page.goto('/terms');
+		await expect(page.getByText('Effective November 7, 2026')).toBeVisible();
+		await expect(page.getByRole('navigation', { name: 'Site pages' }).getByRole('link', { name: 'Help' })).toHaveAttribute('href', '/help');
+		await page.goto('/privacy');
+		await expect(page.getByText('sb_session')).toBeVisible();
+	});
+
+	test('help stays usable on a narrow screen and a wide screen', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto('/help');
+		const toc = page.getByRole('navigation', { name: 'Table of contents' });
+		const tocBox = await toc.boundingBox();
+		const setBox = await page.locator('#set-server').boundingBox();
+		expect(tocBox && setBox && tocBox.y < setBox.y).toBeTruthy();
+		const scroll = await page.evaluate(() => ({
+			width: document.documentElement.scrollWidth,
+			client: document.documentElement.clientWidth
+		}));
+		expect(scroll.width).toBeLessThanOrEqual(scroll.client);
+		await toc.locator('a[href="#support-tickets"]').click();
+		await expect(page.locator('#support-tickets')).toBeInViewport();
+
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await page.goto('/help');
+		await page.locator('#starboard').evaluate((heading) => heading.scrollIntoView({ block: 'start' }));
+		await expect(page.getByRole('navigation', { name: 'Table of contents' })).toBeInViewport();
+		await expect(page.locator('a[href="#starboard"]')).toHaveAttribute('aria-current', 'true');
+		await page.locator('#commands').evaluate((heading) => heading.scrollIntoView());
+		await expect(page.getByRole('navigation', { name: 'Table of contents' })).toBeInViewport();
 	});
 
 	test('the dashboard sends an anonymous visitor home', async ({ page }) => {
@@ -510,6 +609,14 @@ test.describe('dashboard', () => {
 		await page.getByRole('button', { name: 'Save Introductions' }).click();
 		await expect(page.getByText('Add a template.')).toBeVisible();
 		await expect(enabled).toBeChecked();
+	});
+
+	test('help in the dashboard footer opens the public page', async ({ page }) => {
+		await page.goto('/app');
+		await page.getByRole('link', { name: 'Help', exact: true }).click();
+		await expect(page).toHaveURL(/\/help$/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Help' })).toBeVisible();
+		await expect(page.locator('#starboard')).toBeVisible();
 	});
 
 	test('signs out', async ({ page }) => {

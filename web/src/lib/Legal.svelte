@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import ThemeToggle from '#lib/ThemeToggle.svelte';
 
-	let { title, children }: { title: string; children: Snippet } = $props();
+	let { title, intro, children }: { title: string; intro?: string; children: Snippet } = $props();
 	let path = $derived(page.url.pathname);
 </script>
 
@@ -12,7 +12,8 @@
 <div class="legal">
 	<header class="topbar">
 		<a class="brand" href="/"><img src="/squirrelbot_brandkit_wide.svg" alt="SquirrelBot" width="240" /></a>
-		<nav class="legal-nav" aria-label="Policies">
+		<nav class="legal-nav" aria-label="Site pages">
+			<a href="/help" aria-current={path === '/help' ? 'page' : undefined}>Help</a>
 			<a href="/terms" aria-current={path === '/terms' ? 'page' : undefined}>Terms</a>
 			<a href="/privacy" aria-current={path === '/privacy' ? 'page' : undefined}>Privacy</a>
 		</nav>
@@ -21,7 +22,11 @@
 	<main id="main" class="main legal-body" tabindex="-1">
 		<p class="kicker">SquirrelBot</p>
 		<h1>{title}</h1>
-		<p class="sub">Effective November 7, 2026. Boxing Octopus publishes SquirrelBot. These pages cover the dashboard and bot at this site.</p>
+		{#if intro}
+			<p class="sub">{intro}</p>
+		{:else}
+			<p class="sub">Effective November 7, 2026. Boxing Octopus publishes SquirrelBot. These pages cover the dashboard and bot at this site.</p>
+		{/if}
 		{@render children()}
 	</main>
 	<footer class="legal-foot">
