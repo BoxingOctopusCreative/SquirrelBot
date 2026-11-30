@@ -452,7 +452,7 @@ func (b *Bot) sendIntroButton(s *discordgo.Session, channelID string) (*discordg
 // channelMessageBody is the create-message payload. Empty slices stay out of the JSON.
 // discordgo.MessageSend sends embeds, components, and sticker ids as null.
 type channelMessageBody struct {
-	Content         string                             `json:"content,omitempty"`
+	Content         string                            `json:"content,omitempty"`
 	Components      []discordgo.MessageComponent      `json:"components,omitempty"`
 	AllowedMentions *discordgo.MessageAllowedMentions `json:"allowed_mentions,omitempty"`
 }
