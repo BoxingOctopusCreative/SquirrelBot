@@ -307,7 +307,21 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .member-menu button[aria-selected='true'] { background: var(--color-panel); }
 
 .legal { min-height: 100vh; display: flex; flex-direction: column; }
-.legal-nav { display: flex; gap: 1rem; }
+.legal-nav { display: flex; gap: 1rem; flex-wrap: wrap; }
+.help-layout { display: flex; flex-direction: column; gap: 1.5rem; }
+.help-sections { min-width: 0; }
+.help-layout h2,
+.help-layout h3 { scroll-margin-top: 1rem; }
+.help-layout h3 { font-size: 1.05rem; margin: 1.1rem 0 0.35rem; }
+.help-toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+.help-toc ol ol { margin: 0.25rem 0 0.75rem 0.9rem; }
+.help-toc a { text-decoration: underline; text-underline-offset: 0.15em; }
+.help-toc a[aria-current='true'] { color: var(--color-lichen); font-weight: 700; }
+@media (min-width: 768px) {
+	.help-layout { display: grid; grid-template-columns: 16rem minmax(0, 1fr); column-gap: 2rem; align-items: start; }
+	.help-toc-col { align-self: stretch; }
+	.help-toc { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: auto; }
+}
 .legal-nav a {
 	display: inline-flex;
 	align-items: center;

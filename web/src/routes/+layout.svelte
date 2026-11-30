@@ -7,6 +7,7 @@
 
 	afterNavigate((navigation) => {
 		if (navigation.type === 'enter') return;
+		if (navigation.to?.url.hash) return;
 		const heading = document.querySelector('main h1');
 		if (!(heading instanceof HTMLElement)) return;
 		heading.tabIndex = -1;
