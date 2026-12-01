@@ -363,7 +363,7 @@ test.describe('dashboard', () => {
 		const panel = page.getByRole('combobox', { name: /Panel channel/ });
 		await panel.selectOption({ label: '#general' });
 		await expect(panel.locator('option:checked')).toHaveText('#general');
-		await page.getByLabel('Name').fill('Help');
+		await page.getByLabel('Name', { exact: true }).fill('Help');
 		await page.getByLabel('Purpose').fill('Tell us what you need.');
 		await page.getByLabel('Category name').fill('tickets');
 		await page.getByRole('button', { name: 'Create Category' }).click();
@@ -390,22 +390,22 @@ test.describe('dashboard', () => {
 	test('reorders ticket channels and refuses a blank name', async ({ page }) => {
 		await openGuild(page);
 		await page.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: 'Support Tickets' }).click();
-		await page.getByLabel('Name').fill('Billing');
+		await page.getByLabel('Name', { exact: true }).fill('Billing');
 		await page.getByLabel('Purpose').fill('Bills and refunds');
 		await page.getByRole('button', { name: 'Add a Ticket Channel' }).click();
-		await page.getByLabel('Name').nth(1).fill('Account help');
+		await page.getByLabel('Name', { exact: true }).nth(1).fill('Account help');
 		await page.getByLabel('Purpose').nth(1).fill('Login and access');
 		await page.getByRole('button', { name: 'Move Up' }).nth(1).click();
 		await page.getByRole('button', { name: 'Save Tickets' }).click();
 		await expect(page.getByText('Saved. Support tickets updated.')).toBeVisible();
 		await page.reload();
-		await expect(page.getByLabel('Name').nth(0)).toHaveValue('Account help');
-		await expect(page.getByLabel('Name').nth(1)).toHaveValue('Billing');
-		await page.getByLabel('Name').nth(0).fill('   ');
+		await expect(page.getByLabel('Name', { exact: true }).nth(0)).toHaveValue('Account help');
+		await expect(page.getByLabel('Name', { exact: true }).nth(1)).toHaveValue('Billing');
+		await page.getByLabel('Name', { exact: true }).nth(0).fill('   ');
 		await page.getByRole('button', { name: 'Save Tickets' }).click();
 		await expect(page.getByText('Name the ticket channel.')).toBeVisible();
 		await page.reload();
-		await expect(page.getByLabel('Name').nth(0)).toHaveValue('Account help');
+		await expect(page.getByLabel('Name', { exact: true }).nth(0)).toHaveValue('Account help');
 	});
 
 	test('shows a named open ticket and leaves an older ticket unlabeled', async ({ page }) => {
