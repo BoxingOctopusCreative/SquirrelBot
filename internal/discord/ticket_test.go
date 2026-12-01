@@ -9,7 +9,7 @@ import (
 )
 
 func TestTicketOpenModalUsesLabels(t *testing.T) {
-	raw, err := json.Marshal(ticketOpenModal().Data.Components)
+	raw, err := json.Marshal(ticketOpenModal(4).Data.Components)
 	if err != nil {
 		t.Fatal(err)
 	}

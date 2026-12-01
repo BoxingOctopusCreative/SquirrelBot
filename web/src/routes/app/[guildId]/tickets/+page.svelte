@@ -9,13 +9,31 @@
 	import Notice from '#lib/Notice.svelte';
 	import PageIntro from '#lib/PageIntro.svelte';
 	import RoleSelect from '#lib/RoleSelect.svelte';
-	import type { Bundle, Ticket, TicketConfig } from '#lib/types';
+	import type { Bundle, Ticket, TicketChannel, TicketConfig } from '#lib/types';
+
+	type LaneDraft = TicketChannel & { key: string };
 
 	let { data }: { data: { bundle: Bundle; open: Ticket[]; closed: Ticket[] } } = $props();
 
-	let cfg = $state<TicketConfig>(untrack(() => ({ ...data.bundle.tickets })));
+	let nextKey = 1;
+	let cfg = $state<TicketConfig>(untrack(() => ({ ...data.bundle.tickets, channels: data.bundle.tickets.channels ?? [] })));
+	let lanes = $state<LaneDraft[]>(untrack(() => laneDrafts(data.bundle.tickets.channels)));
 	let notice = $state('');
 	let busy = $state(false);
+
+	function laneDrafts(channels: TicketChannel[] | undefined): LaneDraft[] {
+		const source = channels && channels.length > 0 ? channels : [blankLane()];
+		return source.map((channel) => ({ ...channel, key: channel.id > 0 ? `lane-${channel.id}` : freshKey() }));
+	}
+
+	function blankLane(): TicketChannel {
+		return { id: 0, name: '', purpose: '', enabled: true, categoryId: '', supportRoleId: '', logChannelId: '' };
+	}
+
+	function freshKey(): string {
+		nextKey += 1;
+		return `new-${nextKey}`;
+	}
 
 	function discordLink(channelId: string): string {
 		return `https://discord.com/channels/${data.bundle.guild.id}/${channelId}`;
@@ -25,16 +43,46 @@
 		return item.claimerName ? `Claimed by ${item.claimerName}` : 'Unclaimed';
 	}
 
+	function moveLane(index: number, delta: number) {
+		const next = index + delta;
+		if (next < 0 || next >= lanes.length) return;
+		const current = lanes[index];
+		lanes[index] = lanes[next];
+		lanes[next] = current;
+	}
+
+	function addLane() {
+		if (lanes.length >= 8) return;
+		lanes.push({ ...blankLane(), key: freshKey() });
+	}
+
+	function removeLane(index: number) {
+		lanes.splice(index, 1);
+	}
+
+	function ticketBody(): TicketConfig {
+		const snap = $state.snapshot(cfg);
+		return {
+			...snap,
+			channels: $state.snapshot(lanes).map((lane) => ({
+				id: lane.id,
+				name: lane.name,
+				purpose: lane.purpose,
+				enabled: lane.enabled,
+				categoryId: lane.categoryId,
+				supportRoleId: lane.supportRoleId,
+				logChannelId: lane.logChannelId
+			}))
+		};
+	}
+
 	async function save(): Promise<boolean> {
 		busy = true;
 		notice = '';
 		try {
-			const saved = await sendJSON<TicketConfig>(
-				`/api/guilds/${data.bundle.guild.id}/tickets`,
-				'PUT',
-				$state.snapshot(cfg)
-			);
-			cfg = { ...saved };
+			const saved = await sendJSON<TicketConfig>(`/api/guilds/${data.bundle.guild.id}/tickets`, 'PUT', ticketBody());
+			cfg = { ...saved, channels: saved.channels ?? [] };
+			lanes = laneDrafts(saved.channels);
 			notice = 'Saved. Support tickets updated.';
 			await refreshAll();
 			return true;
@@ -65,7 +113,7 @@
 <svelte:head><title>Support Tickets · SquirrelBot</title></svelte:head>
 <PageIntro kicker="Help" title="Support Tickets">
 	<P>
-		A member presses Open a ticket on the panel. A form asks for a subject and what they need. SquirrelBot opens a private channel for that member and the support role. Staff claim the ticket, then close it with a reason. Closing saves a transcript here, posts a copy in the transcript channel, and deletes the ticket channel ten seconds later. Reopen before then puts the ticket back.
+		A server can offer more than one ticket channel, and each one has a purpose. A member presses Open a ticket on the panel. A form asks for a subject and what they need. SquirrelBot opens a private channel for that member and the support role. Staff claim the ticket, then close it with a reason. Closing saves a transcript here, posts a copy in the transcript channel, and deletes the ticket channel ten seconds later. Reopen before then puts the ticket back.
 	</P>
 </PageIntro>
 <Card size="xl" class="mb-6 flex-col p-5">
@@ -90,46 +138,68 @@
 				cfg.panelChannelId = channel.id;
 			}}
 		/>
-		<Field label="Ticket category" hint="New tickets are channels under this category. A category holds 50 channels.">
-			<ChannelSelect channels={data.bundle.categories} prefix="" bind:value={cfg.categoryId} />
-		</Field>
-		<CreateChannel
-			guildId={data.bundle.guild.id}
-			purpose="ticket-category"
-			kind="category"
-			label="Category name"
-			after="Save tickets to use it."
-			oncreated={(channel) => {
-				cfg.categoryId = channel.id;
-			}}
-		/>
-		<Field
-			label="Support role"
-			hint="This role can see every ticket, claim it, and close it. The mod role and admin role from Welcome can do that too."
-		>
-			<RoleSelect roles={data.bundle.roles} bind:value={cfg.supportRoleId} />
-		</Field>
-		<Field
-			label="Transcript channel"
-			hint="A copy of each closed ticket is posted here. Leave this empty to keep transcripts only in this dashboard. A channel you create here is hidden from members."
-		>
-			<ChannelSelect channels={data.bundle.channels} bind:value={cfg.logChannelId} />
-		</Field>
-		<CreateChannel
-			guildId={data.bundle.guild.id}
-			purpose="ticket-log"
-			label="Transcript channel name"
-			after="Save tickets to use it."
-			oncreated={(channel) => {
-				cfg.logChannelId = channel.id;
-			}}
-		/>
 		<Field label="Panel title">
 			<Input bind:value={cfg.panelTitle} maxlength={80} required />
 		</Field>
 		<Field label="Panel message">
 			<Textarea bind:value={cfg.panelBody} maxlength={800} required rows={6} />
 		</Field>
+		{#each lanes as lane, index (lane.key)}
+			<Card size="xl" class="flex-col gap-4 border p-4">
+				<Field label="Name">
+					<Input bind:value={lane.name} maxlength={80} required />
+				</Field>
+				<Field label="Purpose">
+					<Textarea bind:value={lane.purpose} maxlength={200} required rows={3} />
+				</Field>
+				<Checkbox bind:checked={lane.enabled}>Ticket channel on</Checkbox>
+				{#if lane.enabled && (!lane.categoryId || !lane.supportRoleId)}
+					<P>Choose a category and a support role before members can open this channel.</P>
+				{/if}
+				<Field label="Ticket category" hint="New tickets are channels under this category. A category holds 50 channels.">
+					<ChannelSelect channels={data.bundle.categories} prefix="" bind:value={lane.categoryId} />
+				</Field>
+				<CreateChannel
+					guildId={data.bundle.guild.id}
+					purpose="ticket-category"
+					kind="category"
+					idSuffix={lane.key}
+					label="Category name"
+					after="Save tickets to use it."
+					oncreated={(channel) => {
+						lane.categoryId = channel.id;
+					}}
+				/>
+				<Field
+					label="Support role"
+					hint="This role can see every ticket, claim it, and close it. The mod role and admin role from Welcome can do that too."
+				>
+					<RoleSelect roles={data.bundle.roles} bind:value={lane.supportRoleId} />
+				</Field>
+				<Field
+					label="Transcript channel"
+					hint="A copy of each closed ticket is posted here. Leave this empty to keep transcripts only in this dashboard. A channel you create here is hidden from members."
+				>
+					<ChannelSelect channels={data.bundle.channels} bind:value={lane.logChannelId} />
+				</Field>
+				<CreateChannel
+					guildId={data.bundle.guild.id}
+					purpose="ticket-log"
+					idSuffix={lane.key}
+					label="Transcript channel name"
+					after="Save tickets to use it."
+					oncreated={(channel) => {
+						lane.logChannelId = channel.id;
+					}}
+				/>
+				<div class="flex flex-wrap gap-2">
+					<Button type="button" color="alternative" disabled={index === 0} onclick={() => moveLane(index, -1)}>Move Up</Button>
+					<Button type="button" color="alternative" disabled={index === lanes.length - 1} onclick={() => moveLane(index, 1)}>Move Down</Button>
+					<Button type="button" color="alternative" onclick={() => removeLane(index)}>Remove</Button>
+				</div>
+			</Card>
+		{/each}
+		<Button type="button" color="alternative" disabled={lanes.length >= 8} onclick={addLane}>Add a Ticket Channel</Button>
 		<div class="flex flex-wrap items-center gap-3">
 			<Button type="submit" disabled={busy}>Save Tickets</Button>
 			<Button type="button" disabled={busy} onclick={postPanel}>Save and Post the Panel</Button>
@@ -146,6 +216,9 @@
 				<Heading tag="h3" class="font-display text-lg font-semibold">Ticket {item.number}: {item.subject}</Heading>
 				<span class="font-mono text-sm text-gray-500">{when(item.createdAt)}</span>
 			</header>
+			{#if item.channelName}
+				<P>{item.channelName}{#if item.channelPurpose}: {item.channelPurpose}{/if}</P>
+			{/if}
 			<P>{item.body}</P>
 			<P class="font-mono text-sm">{item.openerName} · {claimLine(item)} · Open</P>
 			{#if item.channelId}
@@ -165,6 +238,9 @@
 				<Heading tag="h3" class="font-display text-lg font-semibold">Ticket {item.number}: {item.subject}</Heading>
 				<span class="font-mono text-sm text-gray-500">{when(item.closedAt || item.createdAt)}</span>
 			</header>
+			{#if item.channelName}
+				<P>{item.channelName}{#if item.channelPurpose}: {item.channelPurpose}{/if}</P>
+			{/if}
 			<P>{item.body}</P>
 			<P class="font-mono text-sm">
 				{item.openerName} · {item.status === 'deleted' ? 'Channel deleted' : 'Closed'}

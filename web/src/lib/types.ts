@@ -115,15 +115,23 @@ export type ConfessionConfig = {
 	channelId: string;
 };
 
+export type TicketChannel = {
+	id: number;
+	name: string;
+	purpose: string;
+	enabled: boolean;
+	categoryId: string;
+	supportRoleId: string;
+	logChannelId: string;
+};
+
 export type TicketConfig = {
 	guildId: string;
 	enabled: boolean;
 	panelChannelId: string;
-	categoryId: string;
-	supportRoleId: string;
-	logChannelId: string;
 	panelTitle: string;
 	panelBody: string;
+	channels: TicketChannel[];
 };
 
 export type Ticket = {
@@ -141,6 +149,8 @@ export type Ticket = {
 	closedByName: string;
 	closeReason: string;
 	transcript: string;
+	channelName: string;
+	channelPurpose: string;
 	createdAt: string;
 	closedAt?: string;
 };

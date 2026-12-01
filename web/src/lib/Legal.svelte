@@ -25,7 +25,7 @@
 		{#if intro}
 			<p class="sub">{intro}</p>
 		{:else}
-			<p class="sub">Effective November 7, 2026. Boxing Octopus publishes SquirrelBot. These pages cover the dashboard and bot at this site.</p>
+			<p class="sub">Effective December 1, 2026. Boxing Octopus publishes SquirrelBot. These pages cover the dashboard and bot at this site.</p>
 		{/if}
 		{@render children()}
 	</main>

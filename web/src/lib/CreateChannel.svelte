@@ -11,6 +11,7 @@
 		after = '',
 		label = '',
 		kind = 'channel',
+		idSuffix = '',
 		oncreated
 	}: {
 		guildId: string;
@@ -18,13 +19,14 @@
 		after?: string;
 		label?: string;
 		kind?: 'channel' | 'category';
+		idSuffix?: string;
 		oncreated?: (channel: Channel) => void;
 	} = $props();
 
 	let channelName = $state('');
 	let busy = $state(false);
 	let notice = $state('');
-	const inputId = $derived(`channel-${guildId}-${purpose}`);
+	const inputId = $derived(`channel-${guildId}-${purpose}${idSuffix ? `-${idSuffix}` : ''}`);
 	const fieldLabel = $derived(label || (kind === 'category' ? 'Category name' : 'Channel name'));
 
 	async function create() {

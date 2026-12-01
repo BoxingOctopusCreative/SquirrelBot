@@ -798,19 +798,21 @@ func (s *Server) listTickets(c *fiber.Ctx) error {
 
 func (s *Server) putTickets(c *fiber.Ctx) error {
 	var cfg store.TicketConfig
-	if err := c.BodyParser(&cfg); err != nil {
+	if err := c.BodyParser(&cfg); err != nil || cfg.Channels == nil {
 		return fail(c, fiber.StatusBadRequest, "Could not read that request.")
 	}
 	cfg.GuildID = c.Params("guildID")
-	if err := domain.ValidateTicketChannels(cfg.PanelChannelID, cfg.CategoryID, cfg.SupportRoleID, cfg.LogChannelID); err != nil {
+	title, body, err := domain.PrepareTicketPanel(cfg.PanelTitle, cfg.PanelBody)
+	if err != nil {
 		return fail(c, fiber.StatusBadRequest, err.Error())
 	}
-	title, body, err := domain.PrepareTicketPanel(cfg.PanelTitle, cfg.PanelBody)
+	lanes, err := domain.PrepareTicketLanes(cfg.PanelChannelID, ticketLanes(cfg.Channels))
 	if err != nil {
 		return fail(c, fiber.StatusBadRequest, err.Error())
 	}
 	cfg.PanelTitle = title
 	cfg.PanelBody = body
+	cfg.Channels = ticketChannels(lanes)
 	existing, err := s.store.GetTicketConfig(c.UserContext(), cfg.GuildID)
 	if err != nil {
 		return fail(c, fiber.StatusInternalServerError, "Could not save tickets.")
@@ -824,6 +826,9 @@ func (s *Server) putTickets(c *fiber.Ctx) error {
 		cfg.PanelMessageID = ""
 	}
 	if err := s.store.SaveTicketConfig(c.UserContext(), cfg); err != nil {
+		if errors.Is(err, store.ErrTicketChannelUnknown) || errors.Is(err, store.ErrTicketChannelBusy) || err.Error() == "Ticket channel names have to be different." {
+			return fail(c, fiber.StatusBadRequest, err.Error())
+		}
 		return fail(c, fiber.StatusInternalServerError, "Could not save tickets.")
 	}
 	saved, err := s.store.GetTicketConfig(c.UserContext(), cfg.GuildID)
@@ -841,17 +846,40 @@ func (s *Server) postTicketPanel(c *fiber.Ctx) error {
 	if err != nil {
 		return fail(c, fiber.StatusInternalServerError, "Could not load tickets.")
 	}
-	if err := domain.TicketReady(cfg.PanelChannelID, cfg.CategoryID, cfg.SupportRoleID); err != nil {
+	if err := domain.TicketPanelReady(cfg.PanelChannelID, ticketLanes(cfg.Channels)); err != nil {
 		return fail(c, fiber.StatusBadRequest, err.Error())
 	}
 	if err := s.bot.PostTicketPanel(c.Params("guildID")); err != nil {
 		code := fiber.StatusBadGateway
-		if err.Error() == "Choose a category for ticket channels." || err.Error() == "The support role is missing. Pick it again in the dashboard." {
+		switch err.Error() {
+		case "Choose a panel channel.", "Turn on a ticket channel with a category and a support role.", "Choose a category for ticket channels.", "The support role is missing. Pick it again in the dashboard.", "This category is full. Discord allows 50 channels in a category. Close or delete a ticket, then try again.":
 			code = fiber.StatusBadRequest
 		}
 		return fail(c, code, err.Error())
 	}
 	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func ticketLanes(channels []store.TicketChannel) []domain.TicketLane {
+	lanes := make([]domain.TicketLane, len(channels))
+	for i, channel := range channels {
+		lanes[i] = domain.TicketLane{
+			ID: channel.ID, Name: channel.Name, Purpose: channel.Purpose, Enabled: channel.Enabled,
+			CategoryID: channel.CategoryID, SupportRoleID: channel.SupportRoleID, LogChannelID: channel.LogChannelID,
+		}
+	}
+	return lanes
+}
+
+func ticketChannels(lanes []domain.TicketLane) []store.TicketChannel {
+	channels := make([]store.TicketChannel, len(lanes))
+	for i, lane := range lanes {
+		channels[i] = store.TicketChannel{
+			ID: lane.ID, Name: lane.Name, Purpose: lane.Purpose, Enabled: lane.Enabled,
+			CategoryID: lane.CategoryID, SupportRoleID: lane.SupportRoleID, LogChannelID: lane.LogChannelID,
+		}
+	}
+	return channels
 }
 
 func (s *Server) createSetupChannel(c *fiber.Ctx) error {

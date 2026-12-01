@@ -201,10 +201,12 @@ func TestOpenTicketSurvivesMissingPanelChannel(t *testing.T) {
 	categoryID, _ := asMap(t, body)["id"].(string)
 	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/tickets", map[string]any{
 		"panelChannelId": "",
-		"categoryId":     categoryID,
-		"supportRoleId":  harness.ModRoleID,
 		"panelTitle":     "Help",
 		"panelBody":      "Tell us what you need.",
+		"channels": []any{map[string]any{
+			"id": 0, "name": "Help", "purpose": "Tell us what you need.", "enabled": true,
+			"categoryId": categoryID, "supportRoleId": harness.ModRoleID,
+		}},
 	}, stack.Cookie)
 	must(t, status, body, http.StatusOK)
 
@@ -250,11 +252,12 @@ func TestDeleteButtonRemovesClosedTicketChannel(t *testing.T) {
 	categoryID, _ := asMap(t, body)["id"].(string)
 	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/tickets", map[string]any{
 		"panelChannelId": harness.GeneralChannelID,
-		"categoryId":     categoryID,
-		"supportRoleId":  harness.ModRoleID,
-		"logChannelId":   harness.AnnounceChannelID,
 		"panelTitle":     "Help",
 		"panelBody":      "Tell us what you need.",
+		"channels": []any{map[string]any{
+			"id": 0, "name": "Help", "purpose": "Tell us what you need.", "enabled": true,
+			"categoryId": categoryID, "supportRoleId": harness.ModRoleID, "logChannelId": harness.AnnounceChannelID,
+		}},
 	}, stack.Cookie)
 	must(t, status, body, http.StatusOK)
 
@@ -638,6 +641,211 @@ func TestTimedPurgeRuns(t *testing.T) {
 	if len(stack.Discord.Messages(pausedID)) != 1 {
 		t.Fatal("a paused schedule wiped a channel")
 	}
+}
+
+func TestTicketLanes(t *testing.T) {
+	status, body := call(t, http.MethodGet, "/api/guilds/"+harness.GuildID, nil, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	guild := asMap(t, body)["guild"].(map[string]any)
+	guild["modRoleId"] = harness.ModRoleID
+	guild["adminRoleId"] = harness.AdminRoleID
+	status, body = call(t, http.MethodPatch, "/api/guilds/"+harness.GuildID, guild, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+
+	billingCategory := makeCategory(t, "Lane billing")
+	accountCategory := makeCategory(t, "Lane account")
+	fullCategory := makeCategory(t, "Lane full")
+	otherRole := "888888888888888885"
+	stack.Discord.AddRole(harness.GuildID, otherRole, "Other support", 12, false)
+	for n := 0; n < 50; n++ {
+		stack.Discord.AddChildChannel(harness.GuildID, fullCategory, fmt.Sprintf("full-%d", n))
+	}
+
+	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/tickets", map[string]any{
+		"enabled": true, "panelChannelId": harness.GeneralChannelID, "panelTitle": "Help", "panelBody": "Tell us what you need.",
+		"channels": []any{ticketChannel(0, "Help", "Tell us what you need.", billingCategory, harness.MemberRoleID, harness.AnnounceChannelID)},
+	}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	status, body = call(t, http.MethodPost, "/api/guilds/"+harness.GuildID+"/tickets/panel", nil, stack.Cookie)
+	if status != http.StatusNoContent {
+		t.Fatalf("panel %d %s", status, body)
+	}
+	panel := newestPanel(t, harness.GeneralChannelID)
+	if !containsString(panel.Labels, "Open a ticket") || len(panel.CustomIDs) != 1 || !strings.HasPrefix(panel.CustomIDs[0], "sb:ticket:open:") {
+		t.Fatalf("one button %#v", panel)
+	}
+
+	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/tickets", map[string]any{
+		"enabled": true, "panelChannelId": harness.GeneralChannelID, "panelTitle": "Help", "panelBody": "Tell us what you need.",
+		"channels": []any{
+			ticketChannel(0, "Billing", "Bills and refunds", billingCategory, harness.MemberRoleID, harness.AnnounceChannelID),
+			ticketChannel(0, "Account help", "Login and access", accountCategory, otherRole, ""),
+			ticketChannel(0, "Overflow", "This category is full", fullCategory, harness.MemberRoleID, ""),
+		},
+	}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	saved := asMap(t, body)["channels"].([]any)
+	billingID := int64(saved[0].(map[string]any)["id"].(float64))
+	accountID := int64(saved[1].(map[string]any)["id"].(float64))
+	fullID := int64(saved[2].(map[string]any)["id"].(float64))
+	status, body = call(t, http.MethodPost, "/api/guilds/"+harness.GuildID+"/tickets/panel", nil, stack.Cookie)
+	if status != http.StatusNoContent {
+		t.Fatalf("panel %d %s", status, body)
+	}
+	panel = newestPanel(t, harness.GeneralChannelID)
+	if !containsString(panel.Labels, "Billing") || !containsString(panel.Labels, "Account help") || containsString(panel.Labels, "Open a ticket") {
+		t.Fatalf("named buttons %#v", panel)
+	}
+	if !strings.Contains(panel.Content, "Bills and refunds") || !strings.Contains(panel.Content, "Login and access") {
+		t.Fatalf("panel text %q", panel.Content)
+	}
+
+	member := &discordgo.Member{User: &discordgo.User{ID: "444444444444444471", Username: "maple"}, Roles: []string{harness.MemberRoleID}}
+	legacy := componentInteraction(t, domain.TicketCustomID("open", 0), harness.GeneralChannelID, member)
+	stack.Bot.HandleInteraction(legacy)
+	reply, ok := stack.Discord.InteractionContent(legacy.ID)
+	if !ok || reply != "Choose a ticket channel." {
+		t.Fatalf("legacy button %q", reply)
+	}
+	if !containsString(stack.Discord.InteractionCustomIDs(legacy.ID), domain.TicketCustomID("pick", 0)) {
+		t.Fatalf("lane select %v", stack.Discord.InteractionCustomIDs(legacy.ID))
+	}
+
+	openLane(t, member, billingID, "Bill question", "The charge is wrong.")
+	openLane(t, member, accountID, "Login", "I cannot sign in.")
+	again := submitLane(t, member, billingID, "Another bill", "Still wrong.")
+	reply, ok = stack.Discord.InteractionContent(again)
+	if !ok || !strings.Contains(reply, "You already have ticket") || !strings.Contains(reply, "open") {
+		t.Fatalf("second open %q", reply)
+	}
+
+	status, body = call(t, http.MethodGet, "/api/guilds/"+harness.GuildID+"/tickets", nil, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	openItems := asMap(t, body)["open"].([]any)
+	var billingTicket map[string]any
+	for _, item := range openItems {
+		row := item.(map[string]any)
+		if int64(row["id"].(float64)) > 0 && row["channelName"] == "Billing" {
+			billingTicket = row
+		}
+		if row["channelName"] == "" || row["channelPurpose"] == "" {
+			t.Fatalf("unnamed open ticket %s", body)
+		}
+	}
+	if billingTicket == nil {
+		t.Fatalf("billing ticket %s", body)
+	}
+	channelID, _ := billingTicket["channelId"].(string)
+	channel, found := stack.Discord.Channel(channelID)
+	if !found || channel.ParentID != billingCategory {
+		t.Fatalf("parent %v %v", found, channel.ParentID)
+	}
+	view := int64(discordgo.PermissionViewChannel)
+	manage := int64(discordgo.PermissionManageChannels)
+	if !stack.Discord.Allows(channelID, harness.MemberRoleID, view) || !stack.Discord.Allows(channelID, harness.ModRoleID, view) || !stack.Discord.Allows(channelID, harness.AdminRoleID, view) {
+		t.Fatal("support, mod, or admin cannot view the billing ticket")
+	}
+	if !stack.Discord.Denies(channelID, harness.GuildID, view) {
+		t.Fatal("everyone can view the billing ticket")
+	}
+	if stack.Discord.Allows(channelID, otherRole, view) || stack.Discord.Allows(channelID, harness.ModRoleID, manage) {
+		t.Fatal("the other support role can view billing, or a staff role can manage the channel")
+	}
+
+	other := &discordgo.Member{User: &discordgo.User{ID: "444444444444444472", Username: "cedar"}, Roles: []string{otherRole}}
+	ticketID := int64(billingTicket["id"].(float64))
+	claim := componentInteraction(t, domain.TicketCustomID("claim", ticketID), channelID, other)
+	claim.Message = &discordgo.Message{ID: "777777777777777790", ChannelID: channelID}
+	stack.Bot.HandleInteraction(claim)
+	reply, ok = stack.Discord.InteractionContent(claim.ID)
+	if !ok || reply != "You don't have permission to do that." {
+		t.Fatalf("other role claim %q", reply)
+	}
+	mod := &discordgo.Member{User: &discordgo.User{ID: "444444444444444473", Username: "spruce"}, Roles: []string{harness.ModRoleID}}
+	claim = componentInteraction(t, domain.TicketCustomID("claim", ticketID), channelID, mod)
+	claim.Message = &discordgo.Message{ID: "777777777777777790", ChannelID: channelID}
+	stack.Bot.HandleInteraction(claim)
+	reply, ok = stack.Discord.InteractionContent(claim.ID)
+	if !ok || !strings.Contains(reply, "Claimed by") {
+		t.Fatalf("mod claim %q", reply)
+	}
+
+	stack.Bot.HandleInteraction(componentInteraction(t, domain.TicketCustomID("close", ticketID), channelID, mod))
+	closedID, closed := labelModalEvent(t, domain.TicketCustomID("close-form", ticketID), channelID, mod, map[string]string{"reason": "Refunded."})
+	stack.Bot.HandleGatewayEvent(closed)
+	foundTranscript := false
+	for _, message := range stack.Discord.Messages(harness.AnnounceChannelID) {
+		if strings.Contains(message.Content, "Channel: Billing") && strings.Contains(message.Content, "Purpose: Bills and refunds") {
+			foundTranscript = true
+		}
+	}
+	if !foundTranscript {
+		t.Fatal("transcript did not name the ticket channel")
+	}
+	reply, ok = stack.Discord.InteractionContent(closedID)
+	if !ok || !strings.Contains(reply, "will be deleted in 10 seconds") {
+		t.Fatalf("close %q", reply)
+	}
+	reopen := componentInteraction(t, domain.TicketCustomID("reopen", ticketID), channelID, mod)
+	reopen.Message = &discordgo.Message{ID: "777777777777777791", ChannelID: channelID}
+	stack.Bot.HandleInteraction(reopen)
+	if !stack.Discord.Allows(channelID, harness.MemberRoleID, view) || !stack.Discord.Allows(channelID, harness.ModRoleID, view) {
+		t.Fatal("reopen dropped the staff overwrites")
+	}
+
+	fullMember := &discordgo.Member{User: &discordgo.User{ID: "444444444444444474", Username: "pine"}, Roles: []string{harness.MemberRoleID}}
+	fullOpen := submitLane(t, fullMember, fullID, "Nowhere", "The category is full.")
+	reply, ok = stack.Discord.InteractionContent(fullOpen)
+	if !ok || reply != "This category is full. Discord allows 50 channels in a category. Close or delete a ticket, then try again." {
+		t.Fatalf("full category %q", reply)
+	}
+
+	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/tickets", map[string]any{
+		"enabled": true, "panelChannelId": harness.GeneralChannelID, "panelTitle": "Help", "panelBody": "Tell us what you need.",
+		"channels": []any{ticketChannel(billingID, "Billing", "Bills and refunds", billingCategory, harness.MemberRoleID, harness.AnnounceChannelID)},
+	}, stack.Cookie)
+	must(t, status, body, http.StatusBadRequest)
+	if !strings.Contains(string(body), "Close the open tickets on this channel before removing it.") {
+		t.Fatalf("remove open lane %s", body)
+	}
+}
+
+func openLane(t *testing.T, member *discordgo.Member, laneID int64, subject, details string) {
+	t.Helper()
+	id := submitLane(t, member, laneID, subject, details)
+	reply, ok := stack.Discord.InteractionContent(id)
+	if !ok || !strings.Contains(reply, "Opened ticket") {
+		t.Fatalf("open lane %d %q", laneID, reply)
+	}
+}
+
+func submitLane(t *testing.T, member *discordgo.Member, laneID int64, subject, details string) string {
+	t.Helper()
+	id, event := labelModalEvent(t, domain.TicketCustomID("form", laneID), harness.GeneralChannelID, member, map[string]string{
+		"subject": subject, "details": details,
+	})
+	stack.Bot.HandleGatewayEvent(event)
+	return id
+}
+
+func newestPanel(t *testing.T, channelID string) discordmock.Message {
+	t.Helper()
+	for _, message := range stack.Discord.Messages(channelID) {
+		if len(message.CustomIDs) > 0 {
+			return message
+		}
+	}
+	t.Fatal("panel message was not posted")
+	return discordmock.Message{}
+}
+
+func containsString(items []string, want string) bool {
+	for _, item := range items {
+		if item == want {
+			return true
+		}
+	}
+	return false
 }
 
 func scheduleRow(t *testing.T, body []byte, channelID string) map[string]any {

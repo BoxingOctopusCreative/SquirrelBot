@@ -7,23 +7,42 @@ import (
 
 	"github.com/BoxingOctopus/squirrelbot/internal/domain"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const ticketColumns = `id, guild_id, number, opener_id, opener_name, subject, body, status,
 	channel_id, control_message_id, claimer_id, claimer_name, closed_by_id, closed_by_name,
-	close_reason, transcript, created_at, closed_at`
+	close_reason, transcript, created_at, closed_at, ticket_channel_id, channel_name, channel_purpose`
+
+var (
+	// ErrTicketChannelUnknown means a saved lane id is not on this server.
+	ErrTicketChannelUnknown = errors.New("That ticket channel is not on this server.")
+	// ErrTicketChannelBusy means a lane still has an open ticket.
+	ErrTicketChannelBusy = errors.New("Close the open tickets on this channel before removing it.")
+	// ErrTicketAlreadyOpen means this member already has an open ticket on the lane.
+	ErrTicketAlreadyOpen = errors.New("open ticket exists")
+)
 
 // TicketConfig is how one server runs support tickets.
 type TicketConfig struct {
-	GuildID        string `json:"guildId"`
-	Enabled        bool   `json:"enabled"`
-	PanelChannelID string `json:"panelChannelId"`
-	PanelMessageID string `json:"-"`
-	CategoryID     string `json:"categoryId"`
-	SupportRoleID  string `json:"supportRoleId"`
-	LogChannelID   string `json:"logChannelId"`
-	PanelTitle     string `json:"panelTitle"`
-	PanelBody      string `json:"panelBody"`
+	GuildID        string          `json:"guildId"`
+	Enabled        bool            `json:"enabled"`
+	PanelChannelID string          `json:"panelChannelId"`
+	PanelMessageID string          `json:"-"`
+	PanelTitle     string          `json:"panelTitle"`
+	PanelBody      string          `json:"panelBody"`
+	Channels       []TicketChannel `json:"channels"`
+}
+
+// TicketChannel is one named way to ask for help.
+type TicketChannel struct {
+	ID            int64  `json:"id"`
+	Name          string `json:"name"`
+	Purpose       string `json:"purpose"`
+	Enabled       bool   `json:"enabled"`
+	CategoryID    string `json:"categoryId"`
+	SupportRoleID string `json:"supportRoleId"`
+	LogChannelID  string `json:"logChannelId"`
 }
 
 // Ticket is one support request.
@@ -46,21 +65,23 @@ type Ticket struct {
 	Transcript       string     `json:"transcript"`
 	CreatedAt        time.Time  `json:"createdAt"`
 	ClosedAt         *time.Time `json:"closedAt,omitempty"`
+	TicketChannelID  int64      `json:"-"`
+	ChannelName      string     `json:"channelName"`
+	ChannelPurpose   string     `json:"channelPurpose"`
 }
 
 func (s *Store) GetTicketConfig(ctx context.Context, guildID string) (TicketConfig, error) {
-	var cfg TicketConfig
+	cfg := TicketConfig{
+		GuildID: guildID, Enabled: true, PanelTitle: domain.DefaultTicketTitle, PanelBody: domain.DefaultTicketBody,
+		Channels: []TicketChannel{},
+	}
 	err := s.pool.QueryRow(ctx, `
-		SELECT guild_id, enabled, panel_channel_id, panel_message_id, category_id, support_role_id,
-			log_channel_id, panel_title, panel_body
+		SELECT guild_id, enabled, panel_channel_id, panel_message_id, panel_title, panel_body
 		FROM ticket_configs WHERE guild_id = $1`, guildID).Scan(
-		&cfg.GuildID, &cfg.Enabled, &cfg.PanelChannelID, &cfg.PanelMessageID, &cfg.CategoryID, &cfg.SupportRoleID,
-		&cfg.LogChannelID, &cfg.PanelTitle, &cfg.PanelBody,
+		&cfg.GuildID, &cfg.Enabled, &cfg.PanelChannelID, &cfg.PanelMessageID, &cfg.PanelTitle, &cfg.PanelBody,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return TicketConfig{
-			GuildID: guildID, Enabled: true, PanelTitle: domain.DefaultTicketTitle, PanelBody: domain.DefaultTicketBody,
-		}, nil
+		return cfg, nil
 	}
 	if err != nil {
 		return TicketConfig{}, err
@@ -71,28 +92,139 @@ func (s *Store) GetTicketConfig(ctx context.Context, guildID string) (TicketConf
 	if cfg.PanelBody == "" {
 		cfg.PanelBody = domain.DefaultTicketBody
 	}
+	channels, err := s.ticketChannels(ctx, guildID)
+	if err != nil {
+		return TicketConfig{}, err
+	}
+	cfg.Channels = channels
 	return cfg, nil
 }
 
+func (s *Store) ticketChannels(ctx context.Context, guildID string) ([]TicketChannel, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, name, purpose, enabled, category_id, support_role_id, log_channel_id
+		FROM ticket_channels WHERE guild_id = $1 ORDER BY position, id`, guildID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TicketChannel{}
+	for rows.Next() {
+		var item TicketChannel
+		if err := rows.Scan(&item.ID, &item.Name, &item.Purpose, &item.Enabled, &item.CategoryID, &item.SupportRoleID, &item.LogChannelID); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
 func (s *Store) SaveTicketConfig(ctx context.Context, cfg TicketConfig) error {
-	_, err := s.pool.Exec(ctx, `
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `
 		INSERT INTO ticket_configs (
-			guild_id, enabled, panel_channel_id, panel_message_id, category_id, support_role_id,
-			log_channel_id, panel_title, panel_body
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			guild_id, enabled, panel_channel_id, panel_message_id, panel_title, panel_body
+		) VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (guild_id) DO UPDATE SET
 			enabled = EXCLUDED.enabled,
 			panel_channel_id = EXCLUDED.panel_channel_id,
 			panel_message_id = EXCLUDED.panel_message_id,
-			category_id = EXCLUDED.category_id,
-			support_role_id = EXCLUDED.support_role_id,
-			log_channel_id = EXCLUDED.log_channel_id,
 			panel_title = EXCLUDED.panel_title,
 			panel_body = EXCLUDED.panel_body`,
-		cfg.GuildID, cfg.Enabled, cfg.PanelChannelID, cfg.PanelMessageID, cfg.CategoryID, cfg.SupportRoleID,
-		cfg.LogChannelID, cfg.PanelTitle, cfg.PanelBody,
-	)
-	return err
+		cfg.GuildID, cfg.Enabled, cfg.PanelChannelID, cfg.PanelMessageID, cfg.PanelTitle, cfg.PanelBody,
+	); err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, `SELECT id FROM ticket_channels WHERE guild_id = $1`, cfg.GuildID)
+	if err != nil {
+		return err
+	}
+	existing := map[int64]struct{}{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		existing[id] = struct{}{}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	kept := map[int64]struct{}{}
+	for _, lane := range cfg.Channels {
+		if lane.ID == 0 {
+			continue
+		}
+		if _, ok := existing[lane.ID]; !ok {
+			return ErrTicketChannelUnknown
+		}
+		kept[lane.ID] = struct{}{}
+	}
+	for id := range existing {
+		if _, ok := kept[id]; ok {
+			continue
+		}
+		var open int
+		if err := tx.QueryRow(ctx, `
+			SELECT count(*) FROM tickets WHERE guild_id = $1 AND ticket_channel_id = $2 AND status = 'open'`,
+			cfg.GuildID, id).Scan(&open); err != nil {
+			return err
+		}
+		if open > 0 {
+			return ErrTicketChannelBusy
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE tickets SET ticket_channel_id = NULL WHERE guild_id = $1 AND ticket_channel_id = $2`, cfg.GuildID, id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM ticket_channels WHERE id = $1 AND guild_id = $2`, id, cfg.GuildID); err != nil {
+			return err
+		}
+	}
+	for position, lane := range cfg.Channels {
+		if lane.ID == 0 {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO ticket_channels (
+					guild_id, position, name, purpose, enabled, category_id, support_role_id, log_channel_id
+				) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+				cfg.GuildID, position, lane.Name, lane.Purpose, lane.Enabled, lane.CategoryID, lane.SupportRoleID, lane.LogChannelID,
+			); err != nil {
+				if ticketConstraint(err) == "ticket_channels_guild_name" {
+					return errors.New("Ticket channel names have to be different.")
+				}
+				return err
+			}
+			continue
+		}
+		tag, err := tx.Exec(ctx, `
+			UPDATE ticket_channels
+			SET position = $3, name = $4, purpose = $5, enabled = $6, category_id = $7, support_role_id = $8, log_channel_id = $9
+			WHERE id = $1 AND guild_id = $2`,
+			lane.ID, cfg.GuildID, position, lane.Name, lane.Purpose, lane.Enabled, lane.CategoryID, lane.SupportRoleID, lane.LogChannelID,
+		)
+		if err != nil {
+			if ticketConstraint(err) == "ticket_channels_guild_name" {
+				return errors.New("Ticket channel names have to be different.")
+			}
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrTicketChannelUnknown
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		if ticketConstraint(err) == "ticket_channels_guild_name" {
+			return errors.New("Ticket channel names have to be different.")
+		}
+		return err
+	}
+	return nil
 }
 
 func (s *Store) SaveTicketPanelMessage(ctx context.Context, guildID, messageID string) error {
@@ -124,11 +256,15 @@ func (s *Store) SaveTicketPanelLocation(ctx context.Context, guildID, channelID,
 
 func scanTicket(row pgx.Row) (Ticket, error) {
 	var item Ticket
+	var laneID *int64
 	err := row.Scan(
 		&item.ID, &item.GuildID, &item.Number, &item.OpenerID, &item.OpenerName, &item.Subject, &item.Body, &item.Status,
 		&item.ChannelID, &item.ControlMessageID, &item.ClaimerID, &item.ClaimerName, &item.ClosedByID, &item.ClosedByName,
-		&item.CloseReason, &item.Transcript, &item.CreatedAt, &item.ClosedAt,
+		&item.CloseReason, &item.Transcript, &item.CreatedAt, &item.ClosedAt, &laneID, &item.ChannelName, &item.ChannelPurpose,
 	)
+	if laneID != nil {
+		item.TicketChannelID = *laneID
+	}
 	return item, err
 }
 
@@ -139,7 +275,7 @@ func (s *Store) CreateTicket(ctx context.Context, item Ticket) (Ticket, error) {
 		if err == nil {
 			return created, nil
 		}
-		if !isUniqueViolation(err) {
+		if errors.Is(err, ErrTicketAlreadyOpen) || !isUniqueViolation(err) {
 			return Ticket{}, err
 		}
 		last = err
@@ -151,16 +287,26 @@ func (s *Store) CreateTicket(ctx context.Context, item Ticket) (Ticket, error) {
 }
 
 func (s *Store) insertTicket(ctx context.Context, item Ticket) (Ticket, error) {
-	return scanTicket(s.pool.QueryRow(ctx, `
-		INSERT INTO tickets (guild_id, number, opener_id, opener_name, subject, body)
+	var laneID any
+	if item.TicketChannelID > 0 {
+		laneID = item.TicketChannelID
+	}
+	item, err := scanTicket(s.pool.QueryRow(ctx, `
+		INSERT INTO tickets (
+			guild_id, number, opener_id, opener_name, subject, body, ticket_channel_id, channel_name, channel_purpose
+		)
 		VALUES (
 			$1,
 			(SELECT COALESCE(MAX(number), 0) + 1 FROM tickets WHERE guild_id = $1),
-			$2, $3, $4, $5
+			$2, $3, $4, $5, $6, $7, $8
 		)
 		RETURNING `+ticketColumns,
-		item.GuildID, item.OpenerID, item.OpenerName, item.Subject, item.Body,
+		item.GuildID, item.OpenerID, item.OpenerName, item.Subject, item.Body, laneID, item.ChannelName, item.ChannelPurpose,
 	))
+	if ticketConstraint(err) == "tickets_one_open_per_channel" {
+		return Ticket{}, ErrTicketAlreadyOpen
+	}
+	return item, err
 }
 
 func (s *Store) AttachTicketChannel(ctx context.Context, guildID string, id int64, channelID, messageID string) error {
@@ -198,13 +344,13 @@ func (s *Store) GetTicket(ctx context.Context, guildID string, id int64) (Ticket
 	return item, err
 }
 
-func (s *Store) OpenTicketFor(ctx context.Context, guildID, openerID string) (Ticket, error) {
+func (s *Store) OpenTicketForLane(ctx context.Context, guildID, openerID string, laneID int64) (Ticket, error) {
 	item, err := scanTicket(s.pool.QueryRow(ctx, `
 		SELECT `+ticketColumns+`
 		FROM tickets
-		WHERE guild_id = $1 AND opener_id = $2 AND status = 'open'
+		WHERE guild_id = $1 AND opener_id = $2 AND ticket_channel_id = $3 AND status = 'open'
 		ORDER BY number DESC
-		LIMIT 1`, guildID, openerID))
+		LIMIT 1`, guildID, openerID, laneID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Ticket{}, ErrNotFound
 	}
@@ -345,4 +491,12 @@ func (s *Store) queryTickets(ctx context.Context, query, guildID string) ([]Tick
 		items = append(items, item)
 	}
 	return items, rows.Err()
+}
+
+func ticketConstraint(err error) string {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return pgErr.ConstraintName
+	}
+	return ""
 }

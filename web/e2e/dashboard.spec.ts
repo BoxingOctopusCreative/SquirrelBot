@@ -42,6 +42,7 @@ test.describe('signed out', () => {
 		await expect(page.getByText('What SquirrelBot can do on a server.')).toBeVisible();
 		await expect(page.locator('.help-layout h2')).toHaveCount(4);
 		await expect(page.locator('.help-layout h3')).toHaveCount(17);
+		await expect(page.getByText('more than one ticket channel')).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Overview' })).toHaveCount(0);
 		const text = await page.locator('body').innerText();
 		for (const secret of ['1099847429206', 'DISCORD_TOKEN', 'DISCORD_CLIENT_SECRET', 'SESSION_SECRET']) {
@@ -102,10 +103,12 @@ test.describe('signed out', () => {
 
 	test('terms still shows its date and links to help', async ({ page }) => {
 		await page.goto('/terms');
-		await expect(page.getByText('Effective November 7, 2026')).toBeVisible();
+		await expect(page.getByText('Effective December 1, 2026')).toBeVisible();
+		await expect(page.getByText('A member chooses a ticket channel.')).toBeVisible();
 		await expect(page.getByRole('navigation', { name: 'Site pages' }).getByRole('link', { name: 'Help' })).toHaveAttribute('href', '/help');
 		await page.goto('/privacy');
 		await expect(page.getByText('sb_session')).toBeVisible();
+		await expect(page.getByText('purpose captured when it was opened')).toBeVisible();
 	});
 
 	test('help stays usable on a narrow screen and a wide screen', async ({ page }) => {
@@ -360,6 +363,8 @@ test.describe('dashboard', () => {
 		const panel = page.getByRole('combobox', { name: /Panel channel/ });
 		await panel.selectOption({ label: '#general' });
 		await expect(panel.locator('option:checked')).toHaveText('#general');
+		await page.getByLabel('Name').fill('Help');
+		await page.getByLabel('Purpose').fill('Tell us what you need.');
 		await page.getByLabel('Category name').fill('tickets');
 		await page.getByRole('button', { name: 'Create Category' }).click();
 		await expect(page.getByText(/Created the tickets category/)).toBeVisible();
@@ -380,6 +385,90 @@ test.describe('dashboard', () => {
 		await expect(page.getByRole('combobox', { name: /Support role/ })).toHaveValue(/.+/);
 		await expect(page.getByRole('heading', { name: 'Open tickets' })).toBeVisible();
 		await expect(page.getByText('No open tickets.')).toBeVisible();
+	});
+
+	test('reorders ticket channels and refuses a blank name', async ({ page }) => {
+		await openGuild(page);
+		await page.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: 'Support Tickets' }).click();
+		await page.getByLabel('Name').fill('Billing');
+		await page.getByLabel('Purpose').fill('Bills and refunds');
+		await page.getByRole('button', { name: 'Add a Ticket Channel' }).click();
+		await page.getByLabel('Name').nth(1).fill('Account help');
+		await page.getByLabel('Purpose').nth(1).fill('Login and access');
+		await page.getByRole('button', { name: 'Move Up' }).nth(1).click();
+		await page.getByRole('button', { name: 'Save Tickets' }).click();
+		await expect(page.getByText('Saved. Support tickets updated.')).toBeVisible();
+		await page.reload();
+		await expect(page.getByLabel('Name').nth(0)).toHaveValue('Account help');
+		await expect(page.getByLabel('Name').nth(1)).toHaveValue('Billing');
+		await page.getByLabel('Name').nth(0).fill('   ');
+		await page.getByRole('button', { name: 'Save Tickets' }).click();
+		await expect(page.getByText('Name the ticket channel.')).toBeVisible();
+		await page.reload();
+		await expect(page.getByLabel('Name').nth(0)).toHaveValue('Account help');
+	});
+
+	test('shows a named open ticket and leaves an older ticket unlabeled', async ({ page }) => {
+		await page.route('**/api/guilds/*/tickets', async (route) => {
+			if (route.request().method() !== 'GET') {
+				await route.continue();
+				return;
+			}
+			await route.fulfill({
+				json: {
+					open: [
+						{
+							id: 11,
+							number: 4,
+							openerId: '1',
+							openerName: 'Acorn',
+							subject: 'Map pin',
+							body: 'The pin is missing.',
+							status: 'open',
+							channelId: '',
+							claimerId: '',
+							claimerName: '',
+							closedById: '',
+							closedByName: '',
+							closeReason: '',
+							transcript: '',
+							channelName: 'Billing',
+							channelPurpose: 'Bills and refunds',
+							createdAt: '2026-12-01T12:00:00Z'
+						}
+					],
+					closed: [
+						{
+							id: 10,
+							number: 3,
+							openerId: '2',
+							openerName: 'Fern',
+							subject: 'Old request',
+							body: 'This ticket predates ticket channels.',
+							status: 'closed',
+							channelId: '',
+							claimerId: '',
+							claimerName: '',
+							closedById: '',
+							closedByName: '',
+							closeReason: '',
+							transcript: '',
+							channelName: '',
+							channelPurpose: '',
+							createdAt: '2026-11-01T12:00:00Z',
+							closedAt: '2026-11-01T13:00:00Z'
+						}
+					]
+				}
+			});
+		});
+		await openGuild(page);
+		await page.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: 'Support Tickets' }).click();
+		await expect(page.getByRole('heading', { name: 'Ticket 4: Map pin' })).toBeVisible();
+		await expect(page.getByText('Billing: Bills and refunds')).toBeVisible();
+		const closed = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Closed tickets' }) });
+		await expect(closed.getByRole('heading', { name: 'Ticket 3: Old request' })).toBeVisible();
+		await expect(closed).not.toContainText('Billing');
 	});
 
 	test('saves the starboard', async ({ page }) => {

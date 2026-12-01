@@ -11,6 +11,8 @@ web/blob-report/
 .DS_Store
 *.exe
 *.test
+*.out
+*.log
 vendor/
 coverage.out
 *.mdc
