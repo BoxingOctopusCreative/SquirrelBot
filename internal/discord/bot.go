@@ -85,6 +85,7 @@ func New(token string, st *store.Store, log *slog.Logger) (*Bot, error) {
 	session.AddHandler(bot.onReactionRemove)
 	session.AddHandler(bot.onReactionRemoveAll)
 	session.AddHandler(bot.onVoiceState)
+	session.AddHandler(bot.onChannelUpdate)
 	return bot, nil
 }
 

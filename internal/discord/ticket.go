@@ -661,15 +661,31 @@ func (b *Bot) createTicketChannel(guildID string, lane store.TicketChannel, item
 	if err != nil {
 		return "", err
 	}
+	// Overwrites on the create call leave the channel outside the category.
+	// Create it in the category first, then set who can see it, then confirm the parent.
 	channel, err := b.session.GuildChannelCreateComplex(guildID, discordgo.GuildChannelCreateData{
-		Name:                 fmt.Sprintf("ticket-%d", item.Number),
-		Type:                 discordgo.ChannelTypeGuildText,
-		Topic:                clipName(fmt.Sprintf("Ticket %d: %s", item.Number, item.Subject)),
-		ParentID:             lane.CategoryID,
-		PermissionOverwrites: overwrites,
+		Name:     fmt.Sprintf("ticket-%d", item.Number),
+		Type:     discordgo.ChannelTypeGuildText,
+		Topic:    clipName(fmt.Sprintf("Ticket %d: %s", item.Number, item.Subject)),
+		ParentID: lane.CategoryID,
 	})
 	if err != nil {
 		return "", errors.New(channelCreateError(err))
+	}
+	if _, err := b.session.ChannelEditComplex(channel.ID, &discordgo.ChannelEdit{PermissionOverwrites: overwrites}); err != nil {
+		_, _ = b.session.ChannelDelete(channel.ID)
+		return "", errors.New(channelCreateError(err))
+	}
+	if lane.CategoryID == "" {
+		return channel.ID, nil
+	}
+	placed, err := b.session.ChannelEditComplex(channel.ID, &discordgo.ChannelEdit{ParentID: lane.CategoryID})
+	if err != nil || placed == nil || placed.ParentID != lane.CategoryID {
+		_, _ = b.session.ChannelDelete(channel.ID)
+		if err != nil {
+			return "", errors.New(channelCreateError(err))
+		}
+		return "", errors.New("Discord refused to put that ticket in its category.")
 	}
 	return channel.ID, nil
 }
@@ -748,6 +764,112 @@ func (b *Bot) applyTicketAccess(channelID, guildID string, lane store.TicketChan
 	}
 	_, err = b.session.ChannelEditComplex(channelID, &discordgo.ChannelEdit{PermissionOverwrites: overwrites})
 	return err
+}
+
+// onChannelUpdate keeps ticket buttons working after a channel changes category.
+// Discord copies the destination category's permissions onto the channel, which
+// can remove the bot's permission to see it. The click then never arrives.
+func (b *Bot) onChannelUpdate(_ *discordgo.Session, event *discordgo.ChannelUpdate) {
+	if event == nil || event.Channel == nil || event.GuildID == "" || event.BeforeUpdate == nil {
+		return
+	}
+	if event.BeforeUpdate.ParentID == event.ParentID {
+		return
+	}
+	b.keepMovedChannel(event.Channel)
+}
+
+func (b *Bot) keepMovedChannel(channel *discordgo.Channel) {
+	ctx, cancel := contextTimeout()
+	defer cancel()
+	cfg, err := b.store.GetTicketConfig(ctx, channel.GuildID)
+	if err != nil {
+		b.log.Error("ticket channel move", "guild", channel.GuildID, "err", err)
+		return
+	}
+	if channel.ID == cfg.PanelChannelID && cfg.PanelMessageID != "" {
+		b.keepPanelButton(channel)
+		return
+	}
+	item, err := b.store.TicketByChannel(ctx, channel.GuildID, channel.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		return
+	}
+	if err != nil {
+		b.log.Error("ticket channel move", "guild", channel.GuildID, "err", err)
+		return
+	}
+	if err := b.restoreTicketChannel(channel, cfg, item); err != nil {
+		b.log.Warn("ticket channel access", "guild", channel.GuildID, "channel", channel.ID, "err", err)
+	}
+	if err := b.syncTicketMessage(cfg, item); err != nil {
+		b.log.Warn("ticket channel buttons", "guild", channel.GuildID, "channel", channel.ID, "err", err)
+	}
+}
+
+func (b *Bot) keepPanelButton(channel *discordgo.Channel) {
+	if err := b.ensureBotChannelAccess(channel); err != nil {
+		b.log.Warn("ticket panel access", "guild", channel.GuildID, "err", err)
+	}
+	if err := b.PostTicketPanel(channel.GuildID); err != nil {
+		b.log.Warn("ticket panel refresh", "guild", channel.GuildID, "err", err)
+	}
+}
+
+func (b *Bot) ensureBotChannelAccess(channel *discordgo.Channel) error {
+	roleID, err := b.ownRoleID(channel.GuildID)
+	if err != nil {
+		return err
+	}
+	current := channel
+	if fetched, fetchErr := b.session.Channel(channel.ID); fetchErr == nil && fetched != nil {
+		current = fetched
+	}
+	parent := current.ParentID
+	if parent == "" {
+		parent = channel.ParentID
+	}
+	_, err = b.session.ChannelEditComplex(channel.ID, &discordgo.ChannelEdit{
+		ParentID:             parent,
+		PermissionOverwrites: withBotChannelAccess(current.PermissionOverwrites, roleID),
+	})
+	return err
+}
+
+func (b *Bot) restoreTicketChannel(channel *discordgo.Channel, cfg store.TicketConfig, item store.Ticket) error {
+	overwrites, err := b.ticketOverwrites(channel.GuildID, b.laneFor(cfg, item), item.OpenerID, item.Status == domain.TicketOpen)
+	if err != nil {
+		return err
+	}
+	_, err = b.session.ChannelEditComplex(channel.ID, &discordgo.ChannelEdit{
+		ParentID:             channel.ParentID,
+		PermissionOverwrites: overwrites,
+	})
+	return err
+}
+
+func withBotChannelAccess(existing []*discordgo.PermissionOverwrite, roleID string) []*discordgo.PermissionOverwrite {
+	allow := int64(discordgo.PermissionViewChannel | discordgo.PermissionSendMessages | discordgo.PermissionReadMessageHistory | discordgo.PermissionEmbedLinks | discordgo.PermissionAttachFiles | discordgo.PermissionAddReactions)
+	out := make([]*discordgo.PermissionOverwrite, 0, len(existing)+1)
+	found := false
+	for _, item := range existing {
+		if item == nil {
+			continue
+		}
+		copy := *item
+		if roleID != "" && copy.ID == roleID && copy.Type == discordgo.PermissionOverwriteTypeRole {
+			copy.Allow |= allow
+			copy.Deny &^= allow
+			found = true
+		}
+		out = append(out, &copy)
+	}
+	if !found && roleID != "" {
+		out = append(out, &discordgo.PermissionOverwrite{
+			ID: roleID, Type: discordgo.PermissionOverwriteTypeRole, Allow: allow,
+		})
+	}
+	return out
 }
 
 func (b *Bot) ticketOverwrites(guildID string, lane store.TicketChannel, openerID string, chat bool) ([]*discordgo.PermissionOverwrite, error) {

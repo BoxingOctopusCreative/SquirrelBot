@@ -8,6 +8,32 @@ import (
 	"github.com/bwmarrin/discordgo"
 )
 
+func TestWithBotChannelAccessKeepsExistingOverwrites(t *testing.T) {
+	everyone := &discordgo.PermissionOverwrite{
+		ID: "111111111111111111", Type: discordgo.PermissionOverwriteTypeRole, Deny: discordgo.PermissionViewChannel,
+	}
+	bot := &discordgo.PermissionOverwrite{
+		ID: "222222222222222222", Type: discordgo.PermissionOverwriteTypeRole, Deny: discordgo.PermissionViewChannel,
+	}
+	out := withBotChannelAccess([]*discordgo.PermissionOverwrite{everyone, bot}, bot.ID)
+	if len(out) != 2 {
+		t.Fatalf("len %d", len(out))
+	}
+	if out[0] == everyone || out[0].Deny != discordgo.PermissionViewChannel {
+		t.Fatal("everyone overwrite changed")
+	}
+	if out[1].Allow&discordgo.PermissionViewChannel == 0 || out[1].Deny&discordgo.PermissionViewChannel != 0 {
+		t.Fatalf("bot overwrite %+v", out[1])
+	}
+	if bot.Deny&discordgo.PermissionViewChannel == 0 {
+		t.Fatal("original bot overwrite was mutated")
+	}
+	added := withBotChannelAccess(nil, bot.ID)
+	if len(added) != 1 || added[0].ID != bot.ID || added[0].Allow&discordgo.PermissionSendMessages == 0 {
+		t.Fatalf("added %+v", added)
+	}
+}
+
 func TestTicketOpenModalUsesLabels(t *testing.T) {
 	raw, err := json.Marshal(ticketOpenModal(4).Data.Components)
 	if err != nil {
