@@ -29,7 +29,7 @@
 		<li>Temporary role grants: who received the role, who granted it, why, and when it ends.</li>
 		<li>Server application status for a member, such as pending, cleared, or removed, with the join time and the deadline. Written answers are not stored. An age number is not stored. A removal for being under 18 is a case with the reason "Under the age requirement".</li>
 		<li>Confessions: the text, the author's Discord id and name, the reviewer, and whether it was approved or rejected.</li>
-		<li>Support tickets: the subject, the request, who opened it, who claimed it, who closed it, the reason, and a transcript of the ticket channel.</li>
+		<li>Support tickets: the subject, the request, who opened it, who claimed it, who closed it, the reason, the ticket channel name and purpose captured when it was opened, and a transcript of the private conversation.</li>
 		<li>Custom commands staff save.</li>
 		<li>Levels: a member's Discord id, display name, and XP, plus the last 100 level ups. A server-wide reset keeps one backup of those scores until the next reset. Voice state is not saved.</li>
 	</ul>

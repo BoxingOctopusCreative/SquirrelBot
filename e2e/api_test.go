@@ -342,7 +342,11 @@ func TestDashboardJourney(t *testing.T) {
 	}
 
 	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/tickets", map[string]any{
-		"panelChannelId": harness.GeneralChannelID, "logChannelId": harness.GeneralChannelID,
+		"panelChannelId": harness.GeneralChannelID,
+		"channels": []any{map[string]any{
+			"id": 0, "name": "Help", "purpose": "Tell us what you need.", "enabled": true,
+			"logChannelId": harness.GeneralChannelID,
+		}},
 	}, stack.Cookie)
 	must(t, status, body, http.StatusBadRequest)
 	status, body = call(t, http.MethodPost, "/api/guilds/"+harness.GuildID+"/channels", map[string]any{
@@ -355,15 +359,20 @@ func TestDashboardJourney(t *testing.T) {
 	}
 	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/tickets", map[string]any{
 		"panelChannelId": harness.GeneralChannelID,
-		"categoryId":     categoryID,
-		"supportRoleId":  harness.ModRoleID,
-		"logChannelId":   harness.AnnounceChannelID,
 		"panelTitle":     "Help",
 		"panelBody":      "Tell us what you need.",
+		"channels": []any{map[string]any{
+			"id": 0, "name": "Help", "purpose": "Tell us what you need.", "enabled": true,
+			"categoryId": categoryID, "supportRoleId": harness.ModRoleID, "logChannelId": harness.AnnounceChannelID,
+		}},
 	}, stack.Cookie)
 	must(t, status, body, http.StatusOK)
 	savedTickets := asMap(t, body)
-	if savedTickets["panelTitle"] != "Help" || savedTickets["categoryId"] != categoryID || savedTickets["enabled"] != true {
+	savedChannels, _ := savedTickets["channels"].([]any)
+	if savedTickets["panelTitle"] != "Help" || savedTickets["enabled"] != true || len(savedChannels) != 1 {
+		t.Fatalf("tickets %s", body)
+	}
+	if savedChannels[0].(map[string]any)["categoryId"] != categoryID {
 		t.Fatalf("tickets %s", body)
 	}
 	status, body = call(t, http.MethodGet, "/api/guilds/"+harness.GuildID+"/tickets", nil, stack.Cookie)
@@ -843,6 +852,104 @@ func do(t *testing.T, req *http.Request) *http.Response {
 		t.Fatal(err)
 	}
 	return res
+}
+
+func TestTicketChannels(t *testing.T) {
+	billingCategory := makeCategory(t, "Billing lane")
+	accountCategory := makeCategory(t, "Account lane")
+	status, body := call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/tickets", map[string]any{
+		"enabled": true, "panelChannelId": harness.GeneralChannelID, "panelTitle": "Help", "panelBody": "Tell us what you need.",
+		"channels": []any{
+			ticketChannel(0, "Billing", "Bills and refunds", billingCategory, harness.ModRoleID, ""),
+			ticketChannel(0, "Account help", "Login and access", accountCategory, harness.ModRoleID, harness.AnnounceChannelID),
+		},
+	}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	channels := asMap(t, body)["channels"].([]any)
+	if len(channels) != 2 || channels[0].(map[string]any)["name"] != "Billing" || channels[1].(map[string]any)["name"] != "Account help" {
+		t.Fatalf("order %s", body)
+	}
+	if channels[0].(map[string]any)["logChannelId"] != "" {
+		t.Fatalf("empty transcript destination %s", body)
+	}
+	billingID := int64(channels[0].(map[string]any)["id"].(float64))
+	accountID := int64(channels[1].(map[string]any)["id"].(float64))
+
+	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/tickets", map[string]any{
+		"enabled": true, "panelChannelId": harness.GeneralChannelID, "panelTitle": "Help", "panelBody": "Tell us what you need.",
+		"channels": []any{
+			ticketChannel(accountID, "Account help", "Login and access", accountCategory, harness.ModRoleID, harness.AnnounceChannelID),
+			ticketChannel(billingID, "Billing", "Bills and refunds", billingCategory, harness.ModRoleID, ""),
+		},
+	}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	channels = asMap(t, body)["channels"].([]any)
+	if channels[0].(map[string]any)["name"] != "Account help" || channels[1].(map[string]any)["name"] != "Billing" {
+		t.Fatalf("reordered %s", body)
+	}
+
+	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/tickets", map[string]any{
+		"panelChannelId": harness.GeneralChannelID,
+		"channels":       []any{ticketChannel(0, "  ", "Billing", billingCategory, harness.ModRoleID, "")},
+	}, stack.Cookie)
+	must(t, status, body, http.StatusBadRequest)
+	if !strings.Contains(string(body), "Name the ticket channel.") {
+		t.Fatalf("blank name %s", body)
+	}
+
+	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/tickets", map[string]any{
+		"panelChannelId": harness.GeneralChannelID,
+		"channels": []any{
+			ticketChannel(0, "Billing", "Bills", billingCategory, harness.ModRoleID, ""),
+			ticketChannel(0, "billing", "Other bills", accountCategory, harness.ModRoleID, ""),
+		},
+	}, stack.Cookie)
+	must(t, status, body, http.StatusBadRequest)
+	if !strings.Contains(string(body), "Ticket channel names have to be different.") {
+		t.Fatalf("duplicate %s", body)
+	}
+
+	lanes := make([]any, 0, 9)
+	for i := 1; i <= 9; i++ {
+		lanes = append(lanes, ticketChannel(0, fmt.Sprintf("Lane %d", i), "A purpose", billingCategory, harness.ModRoleID, ""))
+	}
+	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/tickets", map[string]any{
+		"panelChannelId": harness.GeneralChannelID, "channels": lanes,
+	}, stack.Cookie)
+	must(t, status, body, http.StatusBadRequest)
+	if !strings.Contains(string(body), "A server can have 8 ticket channels.") {
+		t.Fatalf("ninth %s", body)
+	}
+
+	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/tickets", map[string]any{
+		"enabled": true, "panelChannelId": harness.GeneralChannelID, "panelTitle": "Help", "panelBody": "Tell us what you need.",
+		"channels": []any{ticketChannel(0, "Help", "Tell us what you need.", billingCategory, harness.ModRoleID, harness.AnnounceChannelID)},
+	}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	status, body = call(t, http.MethodPost, "/api/guilds/"+harness.GuildID+"/tickets/panel", nil, stack.Cookie)
+	if status != http.StatusNoContent {
+		t.Fatalf("panel %d %s", status, body)
+	}
+}
+
+func makeCategory(t *testing.T, name string) string {
+	t.Helper()
+	status, body := call(t, http.MethodPost, "/api/guilds/"+harness.GuildID+"/channels", map[string]any{
+		"name": name, "purpose": "ticket-category",
+	}, stack.Cookie)
+	must(t, status, body, http.StatusCreated)
+	id, _ := asMap(t, body)["id"].(string)
+	if id == "" {
+		t.Fatalf("category %s", body)
+	}
+	return id
+}
+
+func ticketChannel(id int64, name, purpose, categoryID, roleID, logID string) map[string]any {
+	return map[string]any{
+		"id": id, "name": name, "purpose": purpose, "enabled": true,
+		"categoryId": categoryID, "supportRoleId": roleID, "logChannelId": logID,
+	}
 }
 
 func must(t *testing.T, status int, body []byte, want int) {

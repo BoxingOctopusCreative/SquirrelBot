@@ -47,6 +47,7 @@ type Channel struct {
 	GuildID          string
 	Name             string
 	Type             int
+	ParentID         string
 	RateLimitPerUser int
 }
 
@@ -58,6 +59,8 @@ type Message struct {
 	Content      string
 	MentionUsers []string
 	MentionParse []string
+	CustomIDs    []string
+	Labels       []string
 }
 
 // Server answers the Discord REST and OAuth calls the bot and dashboard make.
@@ -111,6 +114,7 @@ type channelState struct {
 	guildID    string
 	name       string
 	kind       int
+	parentID   string
 	rateLimit  int
 	forbidden  bool
 	overwrites map[string]permBits
@@ -131,6 +135,8 @@ type messageState struct {
 	pinned       bool
 	mentionUsers []string
 	mentionParse []string
+	customIDs    []string
+	labels       []string
 }
 
 type interactionState struct {
@@ -207,6 +213,15 @@ func (s *Server) AddChannel(guildID, id, name string, kind int) string {
 	return id
 }
 
+// AddChildChannel stores a text channel under a category and returns its id.
+func (s *Server) AddChildChannel(guildID, parentID, name string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := s.allocID()
+	s.channels[id] = &channelState{id: id, guildID: guildID, name: name, kind: 0, parentID: parentID}
+	return id
+}
+
 // AddMember stores a guild member.
 func (s *Server) AddMember(guildID string, member Member) {
 	s.mu.Lock()
@@ -276,6 +291,17 @@ func (s *Server) Denies(channelID, id string, bit int64) bool {
 		return false
 	}
 	return channel.overwrites[id].deny&bit != 0
+}
+
+// Allows reports whether a channel overwrite allows a permission bit.
+func (s *Server) Allows(channelID, id string, bit int64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	channel := s.channels[channelID]
+	if channel == nil {
+		return false
+	}
+	return channel.overwrites[id].allow&bit != 0
 }
 
 // RemoveChannel drops a channel. Later message reads report it unknown.
@@ -473,7 +499,7 @@ func (m memberState) copy() Member {
 }
 
 func (c channelState) copy() Channel {
-	return Channel{ID: c.id, GuildID: c.guildID, Name: c.name, Type: c.kind, RateLimitPerUser: c.rateLimit}
+	return Channel{ID: c.id, GuildID: c.guildID, Name: c.name, Type: c.kind, ParentID: c.parentID, RateLimitPerUser: c.rateLimit}
 }
 
 func bearer(r *http.Request) string {

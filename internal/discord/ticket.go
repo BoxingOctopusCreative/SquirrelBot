@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,18 +21,29 @@ func (b *Bot) PostTicketPanel(guildID string) error {
 	if err != nil {
 		return errors.New("I could not load tickets for this server.")
 	}
-	if err := domain.TicketReady(cfg.PanelChannelID, cfg.CategoryID, cfg.SupportRoleID); err != nil {
+	ready := domain.ReadyLanes(domainLanes(cfg.Channels))
+	if err := domain.TicketPanelReady(cfg.PanelChannelID, domainLanes(cfg.Channels)); err != nil {
 		return err
 	}
-	if err := b.requireTicketPlaces(guildID, cfg); err != nil {
+	if err := b.requireTicketPlaces(guildID, ready); err != nil {
 		return err
 	}
-	content := domain.TicketPanelText(cfg.PanelTitle, cfg.PanelBody)
-	components := ticketPanelComponents()
+	view, err := domain.TicketPanelView(cfg.PanelTitle, cfg.PanelBody, ready)
+	if err != nil {
+		return err
+	}
+	content := view.Text
+	embeds := []*discordgo.MessageEmbed{}
+	if view.Embed {
+		content = ""
+		embeds = []*discordgo.MessageEmbed{{Description: view.Text}}
+	}
+	components := ticketPanelComponents(domain.TicketPanelButtons(ready))
 	messageID := ""
 	if cfg.PanelMessageID != "" {
 		edit := discordgo.NewMessageEdit(cfg.PanelChannelID, cfg.PanelMessageID)
 		edit.Content = &content
+		edit.Embeds = &embeds
 		edit.Components = &components
 		edit.AllowedMentions = noMentions
 		if _, err := b.session.ChannelMessageEditComplex(edit); err == nil {
@@ -43,7 +55,7 @@ func (b *Bot) PostTicketPanel(guildID string) error {
 	fresh := false
 	if messageID == "" {
 		sent, err := b.session.ChannelMessageSendComplex(cfg.PanelChannelID, &discordgo.MessageSend{
-			Content: content, Components: components, AllowedMentions: noMentions,
+			Content: content, Embeds: embeds, Components: components, AllowedMentions: noMentions,
 		})
 		if err != nil {
 			switch statusOf(err) {
@@ -83,7 +95,9 @@ func (b *Bot) ticketComponent(s *discordgo.Session, i *discordgo.InteractionCrea
 	}
 	switch action {
 	case "open":
-		b.openTicketForm(s, i)
+		b.openTicketForm(s, i, id)
+	case "pick":
+		b.pickTicketLane(s, i)
 	case "close":
 		b.promptCloseTicket(s, i, id)
 	case "delete":
@@ -104,7 +118,7 @@ func (b *Bot) ticketModal(s *discordgo.Session, i *discordgo.InteractionCreate) 
 	values := modalValues(i.ModalSubmitData())
 	switch action {
 	case "form":
-		b.submitTicket(s, i, values)
+		b.submitTicket(s, i, id, values)
 	case "close-form":
 		b.submitCloseTicket(s, i, id, values)
 	case "delete-form":
@@ -114,46 +128,52 @@ func (b *Bot) ticketModal(s *discordgo.Session, i *discordgo.InteractionCreate) 
 	}
 }
 
-func (b *Bot) openTicketForm(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) openTicketForm(s *discordgo.Session, i *discordgo.InteractionCreate, laneID int64) {
 	if _, _, ok := ticketMember(i); !ok {
 		_ = respondEphemeral(s, i, "Use this button in a server.")
 		return
 	}
 	ctx, cancel := contextTimeout()
 	defer cancel()
-	cfg, err := b.readyTicketConfig(ctx, i.GuildID)
+	cfg, err := b.loadTicketConfig(ctx, i.GuildID)
 	if err != nil {
 		_ = respondEphemeral(s, i, err.Error())
 		return
 	}
-	if !cfg.Enabled {
-		_ = respondEphemeral(s, i, "Support tickets are off. Turn them on in the dashboard.")
+	lane, msg, choose := resolveOpenLane(cfg, laneID)
+	if choose {
+		b.replyLaneSelect(s, i, domain.ReadyLanes(domainLanes(cfg.Channels)))
+		return
+	}
+	if msg != "" {
+		_ = respondEphemeral(s, i, msg)
 		return
 	}
 	b.rememberTicketPanel(ctx, i, cfg)
-	existing, err := b.store.OpenTicketFor(ctx, i.GuildID, i.Member.User.ID)
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		b.log.Error("ticket lookup", "guild", i.GuildID, "err", err)
-		_ = respondEphemeral(s, i, "I could not check your open ticket.")
+	if blocked := b.openTicketBlocked(ctx, i, i.Member.User.ID, lane.ID); blocked != "" {
+		_ = respondEphemeral(s, i, blocked)
 		return
 	}
-	if err == nil {
-		found, lookErr := b.channelPresent(i.GuildID, existing.ChannelID)
-		if lookErr != nil {
-			_ = respondEphemeral(s, i, "I could not check your open ticket.")
-			return
-		}
-		if found {
-			_ = respondEphemeral(s, i, fmt.Sprintf("You already have ticket %d open: <#%s>", existing.Number, existing.ChannelID))
-			return
-		}
-	}
-	if err := s.InteractionRespond(i.Interaction, ticketOpenModal()); err != nil {
+	if err := s.InteractionRespond(i.Interaction, ticketOpenModal(lane.ID)); err != nil {
 		b.log.Warn("ticket form", "guild", i.GuildID, "err", err)
 	}
 }
 
-func (b *Bot) submitTicket(s *discordgo.Session, i *discordgo.InteractionCreate, values map[string]string) {
+func (b *Bot) pickTicketLane(s *discordgo.Session, i *discordgo.InteractionCreate) {
+	values := i.MessageComponentData().Values
+	if len(values) == 0 {
+		_ = respondEphemeral(s, i, "That ticket channel is not available. Use the latest panel.")
+		return
+	}
+	laneID, err := strconv.ParseInt(values[0], 10, 64)
+	if err != nil || laneID <= 0 {
+		_ = respondEphemeral(s, i, "That ticket channel is not available. Use the latest panel.")
+		return
+	}
+	b.openTicketForm(s, i, laneID)
+}
+
+func (b *Bot) submitTicket(s *discordgo.Session, i *discordgo.InteractionCreate, laneID int64, values map[string]string) {
 	userID, name, ok := ticketMember(i)
 	if !ok {
 		_ = respondEphemeral(s, i, "Use this form in a server.")
@@ -174,29 +194,53 @@ func (b *Bot) submitTicket(s *discordgo.Session, i *discordgo.InteractionCreate,
 	}
 	ctx, cancel := contextTimeout()
 	defer cancel()
-	cfg, err := b.readyTicketConfig(ctx, i.GuildID)
+	cfg, err := b.loadTicketConfig(ctx, i.GuildID)
 	if err != nil {
 		editReply(s, i, err.Error())
 		return
 	}
-	if err := b.requireTicketPlaces(i.GuildID, cfg); err != nil {
+	lane, msg, choose := resolveOpenLane(cfg, laneID)
+	if choose || msg != "" {
+		if choose {
+			msg = "That ticket channel is not available. Use the latest panel."
+		}
+		editReply(s, i, msg)
+		return
+	}
+	if err := b.requireLanePlaces(i.GuildID, lane); err != nil {
 		editReply(s, i, err.Error())
 		return
 	}
-	retired, blocked := b.retireStaleTicket(ctx, i, userID)
+	if full, err := b.categoryFull(i.GuildID, lane.CategoryID); err != nil {
+		editReply(s, i, err.Error())
+		return
+	} else if full {
+		editReply(s, i, "This category is full. Discord allows 50 channels in a category. Close or delete a ticket, then try again.")
+		return
+	}
+	retired, blocked := b.retireStaleTicket(ctx, i, userID, lane.ID)
 	if blocked != "" {
 		editReply(s, i, blocked)
 		return
 	}
 	created, err := b.store.CreateTicket(ctx, store.Ticket{
 		GuildID: i.GuildID, OpenerID: userID, OpenerName: name, Subject: subject, Body: body,
+		TicketChannelID: lane.ID, ChannelName: lane.Name, ChannelPurpose: lane.Purpose,
 	})
+	if errors.Is(err, store.ErrTicketAlreadyOpen) {
+		if blocked := b.openTicketBlocked(ctx, i, userID, lane.ID); blocked != "" {
+			editReply(s, i, blocked)
+			return
+		}
+		editReply(s, i, "You already have a ticket open on that channel.")
+		return
+	}
 	if err != nil {
 		b.log.Error("ticket save", "guild", i.GuildID, "err", err)
 		editReply(s, i, "I could not save that ticket.")
 		return
 	}
-	channelID, err := b.createTicketChannel(i.GuildID, cfg, created, userID)
+	channelID, err := b.createTicketChannel(i.GuildID, lane, created, userID)
 	if err != nil {
 		_ = b.store.DeleteUnopenedTicket(ctx, i.GuildID, created.ID)
 		editReply(s, i, err.Error())
@@ -240,7 +284,7 @@ func (b *Bot) ticketButton(s *discordgo.Session, i *discordgo.InteractionCreate,
 		followupEphemeral(s, i, errText)
 		return
 	}
-	staff := b.memberIsTicketStaff(ctx, i, cfg.SupportRoleID)
+	staff := b.memberIsTicketStaff(ctx, i, b.laneFor(cfg, item).SupportRoleID)
 	switch action {
 	case "claim":
 		if !staff {
@@ -298,7 +342,7 @@ func (b *Bot) ticketButton(s *discordgo.Session, i *discordgo.InteractionCreate,
 			return
 		}
 		item = openedItem
-		if err := b.applyTicketAccess(item.ChannelID, i.GuildID, cfg.SupportRoleID, item.OpenerID, true); err != nil {
+		if err := b.applyTicketAccess(item.ChannelID, i.GuildID, b.laneFor(cfg, item), item.OpenerID, true); err != nil {
 			b.log.Warn("ticket access", "guild", i.GuildID, "err", err)
 			followupEphemeral(s, i, "Reopened ticket "+fmt.Sprint(item.Number)+", but I could not restore channel access. Check that my role can manage channels.")
 		}
@@ -326,7 +370,7 @@ func (b *Bot) promptCloseTicket(s *discordgo.Session, i *discordgo.InteractionCr
 		_ = respondEphemeral(s, i, "This ticket is already closed.")
 		return
 	}
-	if !b.memberIsTicketStaff(ctx, i, cfg.SupportRoleID) && userID != item.OpenerID {
+	if !b.memberIsTicketStaff(ctx, i, b.laneFor(cfg, item).SupportRoleID) && userID != item.OpenerID {
 		_ = respondEphemeral(s, i, "You don't have permission to do that.")
 		return
 	}
@@ -373,7 +417,7 @@ func (b *Bot) submitCloseTicket(s *discordgo.Session, i *discordgo.InteractionCr
 		editReply(s, i, "This ticket is already closed.")
 		return
 	}
-	if !b.memberIsTicketStaff(ctx, i, cfg.SupportRoleID) && userID != item.OpenerID {
+	if !b.memberIsTicketStaff(ctx, i, b.laneFor(cfg, item).SupportRoleID) && userID != item.OpenerID {
 		editReply(s, i, "You don't have permission to do that.")
 		return
 	}
@@ -391,12 +435,13 @@ func (b *Bot) submitCloseTicket(s *discordgo.Session, i *discordgo.InteractionCr
 	if err := b.syncTicketMessage(cfg, item); err != nil {
 		b.log.Warn("ticket message", "guild", i.GuildID, "err", err)
 	}
-	if err := b.applyTicketAccess(item.ChannelID, i.GuildID, cfg.SupportRoleID, item.OpenerID, false); err != nil {
+	lane := b.laneFor(cfg, item)
+	if err := b.applyTicketAccess(item.ChannelID, i.GuildID, lane, item.OpenerID, false); err != nil {
 		b.log.Warn("ticket lock", "guild", i.GuildID, "err", err)
 	}
 	reply := fmt.Sprintf("Closed ticket %d. The transcript is saved. This channel will be deleted in %d seconds.", item.Number, domain.TicketDeleteSeconds)
-	if domain.ValidSnowflake(cfg.LogChannelID) {
-		if err := b.postTicketTranscript(cfg.LogChannelID, item, transcript); err != nil {
+	if domain.ValidSnowflake(lane.LogChannelID) {
+		if err := b.postTicketTranscript(lane.LogChannelID, item, transcript); err != nil {
 			b.log.Warn("ticket transcript", "guild", i.GuildID, "err", err)
 			reply = fmt.Sprintf("Closed ticket %d. The transcript is saved in the dashboard. I could not post it to the transcript channel. This channel will be deleted in %d seconds.", item.Number, domain.TicketDeleteSeconds)
 		}
@@ -431,7 +476,7 @@ func (b *Bot) deleteTicket(s *discordgo.Session, i *discordgo.InteractionCreate,
 		followupEphemeral(s, i, errText)
 		return
 	}
-	if !b.memberIsTicketStaff(ctx, i, cfg.SupportRoleID) {
+	if !b.memberIsTicketStaff(ctx, i, b.laneFor(cfg, item).SupportRoleID) {
 		followupEphemeral(s, i, "You don't have permission to do that.")
 		return
 	}
@@ -497,7 +542,7 @@ func (b *Bot) submitDeleteTicket(s *discordgo.Session, i *discordgo.InteractionC
 		editReply(s, i, errText)
 		return
 	}
-	if !b.memberIsTicketStaff(ctx, i, cfg.SupportRoleID) {
+	if !b.memberIsTicketStaff(ctx, i, b.laneFor(cfg, item).SupportRoleID) {
 		editReply(s, i, "You don't have permission to do that.")
 		return
 	}
@@ -531,7 +576,7 @@ func (b *Bot) submitDeleteTicket(s *discordgo.Session, i *discordgo.InteractionC
 	editReply(s, i, fmt.Sprintf("Deleted ticket %d. The transcript stays in the dashboard.", item.Number))
 }
 
-func (b *Bot) readyTicketConfig(ctx context.Context, guildID string) (store.TicketConfig, error) {
+func (b *Bot) loadTicketConfig(ctx context.Context, guildID string) (store.TicketConfig, error) {
 	if _, err := b.touchGuild(ctx, guildID); err != nil {
 		b.log.Error("ticket guild", "guild", guildID, "err", err)
 		return store.TicketConfig{}, errors.New("I could not load this server.")
@@ -540,9 +585,6 @@ func (b *Bot) readyTicketConfig(ctx context.Context, guildID string) (store.Tick
 	if err != nil {
 		b.log.Error("ticket config", "guild", guildID, "err", err)
 		return store.TicketConfig{}, errors.New("I could not load tickets for this server.")
-	}
-	if err := domain.TicketOpenReady(cfg.CategoryID, cfg.SupportRoleID); err != nil {
-		return store.TicketConfig{}, err
 	}
 	return cfg, nil
 }
@@ -564,15 +606,24 @@ func (b *Bot) rememberTicketPanel(ctx context.Context, i *discordgo.InteractionC
 	}
 }
 
-func (b *Bot) requireTicketPlaces(guildID string, cfg store.TicketConfig) error {
-	channel, found, err := b.guildChannel(guildID, cfg.CategoryID)
+func (b *Bot) requireTicketPlaces(guildID string, ready []domain.TicketLane) error {
+	for _, lane := range ready {
+		if err := b.requireLanePlaces(guildID, storeLane(lane)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (b *Bot) requireLanePlaces(guildID string, lane store.TicketChannel) error {
+	channel, found, err := b.guildChannel(guildID, lane.CategoryID)
 	if err != nil {
 		return errors.New("I could not read this server's channels.")
 	}
 	if !found || channel.Type != discordgo.ChannelTypeGuildCategory {
 		return errors.New("Choose a category for ticket channels.")
 	}
-	ok, err := b.roleExists(guildID, cfg.SupportRoleID)
+	ok, err := b.roleExists(guildID, lane.SupportRoleID)
 	if err != nil {
 		return errors.New("I could not read this server's roles.")
 	}
@@ -582,8 +633,8 @@ func (b *Bot) requireTicketPlaces(guildID string, cfg store.TicketConfig) error 
 	return nil
 }
 
-func (b *Bot) retireStaleTicket(ctx context.Context, i *discordgo.InteractionCreate, userID string) (int, string) {
-	existing, err := b.store.OpenTicketFor(ctx, i.GuildID, userID)
+func (b *Bot) retireStaleTicket(ctx context.Context, i *discordgo.InteractionCreate, userID string, laneID int64) (int, string) {
+	existing, err := b.store.OpenTicketForLane(ctx, i.GuildID, userID, laneID)
 	if errors.Is(err, store.ErrNotFound) {
 		return 0, ""
 	}
@@ -605,8 +656,8 @@ func (b *Bot) retireStaleTicket(ctx context.Context, i *discordgo.InteractionCre
 	return existing.Number, ""
 }
 
-func (b *Bot) createTicketChannel(guildID string, cfg store.TicketConfig, item store.Ticket, openerID string) (string, error) {
-	overwrites, err := b.ticketOverwrites(guildID, cfg.SupportRoleID, openerID, true)
+func (b *Bot) createTicketChannel(guildID string, lane store.TicketChannel, item store.Ticket, openerID string) (string, error) {
+	overwrites, err := b.ticketOverwrites(guildID, lane, openerID, true)
 	if err != nil {
 		return "", err
 	}
@@ -614,7 +665,7 @@ func (b *Bot) createTicketChannel(guildID string, cfg store.TicketConfig, item s
 		Name:                 fmt.Sprintf("ticket-%d", item.Number),
 		Type:                 discordgo.ChannelTypeGuildText,
 		Topic:                clipName(fmt.Sprintf("Ticket %d: %s", item.Number, item.Subject)),
-		ParentID:             cfg.CategoryID,
+		ParentID:             lane.CategoryID,
 		PermissionOverwrites: overwrites,
 	})
 	if err != nil {
@@ -627,7 +678,7 @@ func (b *Bot) sendTicketControl(cfg store.TicketConfig, item store.Ticket) (stri
 	content := domain.TicketChannelText(ticketView(cfg, item))
 	components := ticketComponents(item)
 	sent, err := b.session.ChannelMessageSendComplex(item.ChannelID, &discordgo.MessageSend{
-		Content: content, Components: components, AllowedMentions: ticketMentions(item.OpenerID, item.ClaimerID, cfg.SupportRoleID),
+		Content: content, Components: components, AllowedMentions: ticketMentions(item.OpenerID, item.ClaimerID, b.laneFor(cfg, item).SupportRoleID),
 	})
 	if err != nil {
 		switch statusOf(err) {
@@ -643,7 +694,7 @@ func (b *Bot) sendTicketControl(cfg store.TicketConfig, item store.Ticket) (stri
 func (b *Bot) presentTicket(s *discordgo.Session, i *discordgo.InteractionCreate, cfg store.TicketConfig, item store.Ticket) error {
 	content := domain.TicketChannelText(ticketView(cfg, item))
 	components := ticketComponents(item)
-	mentions := ticketMentions(item.OpenerID, item.ClaimerID, cfg.SupportRoleID)
+	mentions := ticketMentions(item.OpenerID, item.ClaimerID, b.laneFor(cfg, item).SupportRoleID)
 	clicked := ""
 	if i != nil && i.Message != nil {
 		clicked = i.Message.ID
@@ -664,7 +715,7 @@ func (b *Bot) presentTicket(s *discordgo.Session, i *discordgo.InteractionCreate
 func (b *Bot) syncTicketMessage(cfg store.TicketConfig, item store.Ticket) error {
 	content := domain.TicketChannelText(ticketView(cfg, item))
 	components := ticketComponents(item)
-	mentions := ticketMentions(item.OpenerID, item.ClaimerID, cfg.SupportRoleID)
+	mentions := ticketMentions(item.OpenerID, item.ClaimerID, b.laneFor(cfg, item).SupportRoleID)
 	if item.ControlMessageID != "" {
 		edit := discordgo.NewMessageEdit(item.ChannelID, item.ControlMessageID)
 		edit.Content = &content
@@ -687,11 +738,11 @@ func (b *Bot) syncTicketMessage(cfg store.TicketConfig, item store.Ticket) error
 	return b.store.SetTicketControl(ctx, item.GuildID, item.ID, sent.ID)
 }
 
-func (b *Bot) applyTicketAccess(channelID, guildID, supportRoleID, openerID string, chat bool) error {
+func (b *Bot) applyTicketAccess(channelID, guildID string, lane store.TicketChannel, openerID string, chat bool) error {
 	if channelID == "" {
 		return nil
 	}
-	overwrites, err := b.ticketOverwrites(guildID, supportRoleID, openerID, chat)
+	overwrites, err := b.ticketOverwrites(guildID, lane, openerID, chat)
 	if err != nil {
 		return err
 	}
@@ -699,7 +750,7 @@ func (b *Bot) applyTicketAccess(channelID, guildID, supportRoleID, openerID stri
 	return err
 }
 
-func (b *Bot) ticketOverwrites(guildID, supportRoleID, openerID string, chat bool) ([]*discordgo.PermissionOverwrite, error) {
+func (b *Bot) ticketOverwrites(guildID string, lane store.TicketChannel, openerID string, chat bool) ([]*discordgo.PermissionOverwrite, error) {
 	botRoleID, err := b.ownRoleID(guildID)
 	if err != nil {
 		return nil, err
@@ -729,7 +780,13 @@ func (b *Bot) ticketOverwrites(guildID, supportRoleID, openerID string, chat boo
 		})
 	}
 	add(botRoleID, discordgo.PermissionOverwriteTypeRole, talk|send|int64(discordgo.PermissionManageChannels), 0)
-	add(supportRoleID, discordgo.PermissionOverwriteTypeRole, talk, deny)
+	add(lane.SupportRoleID, discordgo.PermissionOverwriteTypeRole, talk, deny)
+	ctx, cancel := contextTimeout()
+	defer cancel()
+	if guild, err := b.store.GetGuild(ctx, guildID); err == nil {
+		add(guild.ModRoleID, discordgo.PermissionOverwriteTypeRole, talk, deny)
+		add(guild.AdminRoleID, discordgo.PermissionOverwriteTypeRole, talk, deny)
+	}
 	add(openerID, discordgo.PermissionOverwriteTypeMember, talk, deny)
 	return overwrites, nil
 }
@@ -737,7 +794,8 @@ func (b *Bot) ticketOverwrites(guildID, supportRoleID, openerID string, chat boo
 func (b *Bot) ticketTranscript(item store.Ticket, closedBy, reason string) string {
 	lines, note := b.ticketLines(item)
 	return domain.FormatTicketTranscript(domain.TicketTranscript{
-		Number: item.Number, OpenerName: item.OpenerName, Subject: item.Subject, Body: item.Body,
+		Number: item.Number, ChannelName: item.ChannelName, ChannelPurpose: item.ChannelPurpose,
+		OpenerName: item.OpenerName, Subject: item.Subject, Body: item.Body,
 		ClosedBy: closedBy, Reason: reason, Note: note, Lines: lines,
 	})
 }
@@ -893,8 +951,10 @@ func ticketMember(i *discordgo.InteractionCreate) (string, string, bool) {
 }
 
 func ticketView(cfg store.TicketConfig, item store.Ticket) domain.TicketView {
+	lane := laneFor(cfg, item)
 	return domain.TicketView{
-		Number: item.Number, OpenerID: item.OpenerID, SupportRoleID: cfg.SupportRoleID,
+		Number: item.Number, OpenerID: item.OpenerID, SupportRoleID: lane.SupportRoleID,
+		ChannelName: item.ChannelName, ChannelPurpose: item.ChannelPurpose,
 		Subject: item.Subject, Body: item.Body, Status: item.Status, ClaimerID: item.ClaimerID,
 		ClosedByName: item.ClosedByName, CloseReason: item.CloseReason,
 	}
@@ -915,19 +975,27 @@ func ticketMentions(openerID, claimerID, roleID string) *discordgo.MessageAllowe
 	return &discordgo.MessageAllowedMentions{Parse: []discordgo.AllowedMentionType{}, Users: users, Roles: roles}
 }
 
-func ticketPanelComponents() []discordgo.MessageComponent {
-	return []discordgo.MessageComponent{
-		discordgo.ActionsRow{Components: []discordgo.MessageComponent{
-			discordgo.Button{Label: "Open a ticket", Style: discordgo.PrimaryButton, CustomID: domain.TicketCustomID("open", 0)},
-		}},
+func ticketPanelComponents(buttons []domain.PanelButton) []discordgo.MessageComponent {
+	rows := []discordgo.MessageComponent{}
+	var row []discordgo.MessageComponent
+	for _, button := range buttons {
+		row = append(row, discordgo.Button{Label: button.Label, Style: discordgo.PrimaryButton, CustomID: button.CustomID})
+		if len(row) == 5 {
+			rows = append(rows, discordgo.ActionsRow{Components: row})
+			row = nil
+		}
 	}
+	if len(row) > 0 {
+		rows = append(rows, discordgo.ActionsRow{Components: row})
+	}
+	return rows
 }
 
-func ticketOpenModal() *discordgo.InteractionResponse {
+func ticketOpenModal(laneID int64) *discordgo.InteractionResponse {
 	return &discordgo.InteractionResponse{
 		Type: discordgo.InteractionResponseModal,
 		Data: &discordgo.InteractionResponseData{
-			CustomID:   domain.TicketCustomID("form", 0),
+			CustomID:   domain.TicketCustomID("form", laneID),
 			Title:      "Open a ticket",
 			Components: ticketOpenFields(),
 		},
@@ -989,7 +1057,7 @@ func (b *Bot) submitTicketFromGateway(s *discordgo.Session, interaction *discord
 	}
 	switch action {
 	case "form":
-		b.submitTicket(s, i, values)
+		b.submitTicket(s, i, id, values)
 	case "close-form":
 		b.submitCloseTicket(s, i, id, values)
 	case "delete-form":
@@ -1152,6 +1220,138 @@ func channelCreateError(err error) string {
 		return "This category is full. Discord allows 50 channels in a category. Close or delete a ticket, then try again."
 	}
 	return "Discord refused that channel."
+}
+
+func (b *Bot) laneFor(cfg store.TicketConfig, item store.Ticket) store.TicketChannel {
+	return laneFor(cfg, item)
+}
+
+func laneFor(cfg store.TicketConfig, item store.Ticket) store.TicketChannel {
+	if item.TicketChannelID > 0 {
+		for _, channel := range cfg.Channels {
+			if channel.ID == item.TicketChannelID {
+				return channel
+			}
+		}
+	}
+	if len(cfg.Channels) > 0 {
+		return cfg.Channels[0]
+	}
+	return store.TicketChannel{}
+}
+
+func domainLanes(channels []store.TicketChannel) []domain.TicketLane {
+	lanes := make([]domain.TicketLane, len(channels))
+	for i, channel := range channels {
+		lanes[i] = domain.TicketLane{
+			ID: channel.ID, Name: channel.Name, Purpose: channel.Purpose, Enabled: channel.Enabled,
+			CategoryID: channel.CategoryID, SupportRoleID: channel.SupportRoleID, LogChannelID: channel.LogChannelID,
+		}
+	}
+	return lanes
+}
+
+func storeLane(lane domain.TicketLane) store.TicketChannel {
+	return store.TicketChannel{
+		ID: lane.ID, Name: lane.Name, Purpose: lane.Purpose, Enabled: lane.Enabled,
+		CategoryID: lane.CategoryID, SupportRoleID: lane.SupportRoleID, LogChannelID: lane.LogChannelID,
+	}
+}
+
+func resolveOpenLane(cfg store.TicketConfig, laneID int64) (store.TicketChannel, string, bool) {
+	if !cfg.Enabled {
+		return store.TicketChannel{}, "Support tickets are off. Turn them on in the dashboard.", false
+	}
+	ready := domain.ReadyLanes(domainLanes(cfg.Channels))
+	if laneID <= 0 {
+		switch len(ready) {
+		case 0:
+			return store.TicketChannel{}, "New tickets are not available.", false
+		case 1:
+			return storeLane(ready[0]), "", false
+		default:
+			return store.TicketChannel{}, "", true
+		}
+	}
+	for _, channel := range cfg.Channels {
+		if channel.ID != laneID {
+			continue
+		}
+		if !channel.Enabled {
+			return store.TicketChannel{}, "That ticket channel is off.", false
+		}
+		if err := domain.TicketOpenReady(channel.CategoryID, channel.SupportRoleID); err != nil {
+			return store.TicketChannel{}, err.Error(), false
+		}
+		return channel, "", false
+	}
+	return store.TicketChannel{}, "That ticket channel is not available. Use the latest panel.", false
+}
+
+func (b *Bot) openTicketBlocked(ctx context.Context, i *discordgo.InteractionCreate, userID string, laneID int64) string {
+	existing, err := b.store.OpenTicketForLane(ctx, i.GuildID, userID, laneID)
+	if errors.Is(err, store.ErrNotFound) {
+		return ""
+	}
+	if err != nil {
+		b.log.Error("ticket lookup", "guild", i.GuildID, "err", err)
+		return "I could not check your open ticket."
+	}
+	found, lookErr := b.channelPresent(i.GuildID, existing.ChannelID)
+	if lookErr != nil {
+		return "I could not check your open ticket."
+	}
+	if !found {
+		if err := b.store.RetireMissingTicket(ctx, i.GuildID, existing.ID); err != nil {
+			b.log.Error("ticket retire", "guild", i.GuildID, "err", err)
+			return "I could not close the ticket whose channel is gone."
+		}
+		return ""
+	}
+	return fmt.Sprintf("You already have ticket %d open: <#%s>", existing.Number, existing.ChannelID)
+}
+
+func (b *Bot) categoryFull(guildID, categoryID string) (bool, error) {
+	channels, err := b.session.GuildChannels(guildID)
+	if err != nil {
+		return false, errors.New("I could not read this server's channels.")
+	}
+	count := 0
+	for _, channel := range channels {
+		if channel != nil && channel.ParentID == categoryID {
+			count++
+		}
+	}
+	return count >= 50, nil
+}
+
+func (b *Bot) replyLaneSelect(s *discordgo.Session, i *discordgo.InteractionCreate, ready []domain.TicketLane) {
+	options := make([]discordgo.SelectMenuOption, 0, len(ready))
+	for _, lane := range ready {
+		options = append(options, discordgo.SelectMenuOption{
+			Label: lane.Name, Value: strconv.FormatInt(lane.ID, 10), Description: domain.SelectPurpose(lane.Purpose),
+		})
+	}
+	err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+		Type: discordgo.InteractionResponseChannelMessageWithSource,
+		Data: &discordgo.InteractionResponseData{
+			Flags:   discordgo.MessageFlagsEphemeral,
+			Content: "Choose a ticket channel.",
+			Components: []discordgo.MessageComponent{
+				discordgo.ActionsRow{Components: []discordgo.MessageComponent{
+					discordgo.SelectMenu{
+						MenuType:    discordgo.StringSelectMenu,
+						CustomID:    domain.TicketCustomID("pick", 0),
+						Placeholder: "Choose a ticket channel",
+						Options:     options,
+					},
+				}},
+			},
+		},
+	})
+	if err != nil {
+		b.log.Warn("ticket lane select", "guild", i.GuildID, "err", err)
+	}
 }
 
 func clipModalTitle(title string) string {
