@@ -4,6 +4,7 @@ export type Introductions = {
 	enabled: boolean;
 	channelName: string;
 	channelId: string;
+	categoryId: string;
 	template: string;
 	channelMissing: boolean;
 };

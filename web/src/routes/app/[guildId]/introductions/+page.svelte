@@ -2,6 +2,7 @@
 	import { Button, Card, Checkbox, Heading, Input, P } from 'flowbite-svelte';
 	import { untrack } from 'svelte';
 	import { sendJSON } from '#lib/api';
+	import ChannelSelect from '#lib/ChannelSelect.svelte';
 	import Field from '#lib/Field.svelte';
 	import LiquidCode from '#lib/LiquidCode.svelte';
 	import LiquidEditor from '#lib/LiquidEditor.svelte';
@@ -13,6 +14,7 @@
 		enabled: boolean;
 		channelName: string;
 		channelId: string;
+		categoryId: string;
 		template: string;
 		channelMissing: boolean;
 	};
@@ -41,6 +43,7 @@
 			settings = await sendJSON<Introductions>(`/api/guilds/${data.bundle.guild.id}/introductions`, 'PUT', {
 				enabled: settings.enabled,
 				channelName: settings.channelName,
+				categoryId: settings.categoryId,
 				template: settings.template
 			});
 			notice = 'Saved. Introductions updated.';
@@ -62,6 +65,9 @@
 		{#if settings.channelMissing}<P>That channel is gone.</P>{/if}
 		<Field label="Channel name" hint="Leave this empty to use introductions.">
 			<Input bind:value={settings.channelName} maxlength={100} placeholder="introductions" />
+		</Field>
+		<Field label="Category" hint="A new introductions channel is created in this category.">
+			<ChannelSelect channels={data.bundle.categories} bind:value={settings.categoryId} prefix="" emptyLabel="No category" />
 		</Field>
 		<Field label="Template" hint={templateHint}>
 			<LiquidEditor bind:value={settings.template} maxlength={4000} />

@@ -59,6 +59,35 @@ func (s *Store) SaveConfessionConfig(ctx context.Context, cfg ConfessionConfig) 
 	return err
 }
 
+// ConfessionsInChannel returns notes whose review or public button is in channelID.
+func (s *Store) ConfessionsInChannel(ctx context.Context, guildID, channelID string) ([]Confession, error) {
+	if channelID == "" {
+		return nil, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, guild_id, author_id, author_name, body, status,
+		       review_channel_id, review_message_id, public_channel_id, public_message_id,
+		       reviewer_id, reviewer_name
+		FROM confessions
+		WHERE guild_id = $1 AND (
+			(review_channel_id = $2 AND review_message_id <> '' AND status = 'pending')
+			OR (public_channel_id = $2 AND public_message_id <> '')
+		)`, guildID, channelID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Confession{}
+	for rows.Next() {
+		item, err := scanConfession(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
 func (s *Store) CountPendingConfessions(ctx context.Context, guildID, authorID string) (int, error) {
 	var n int
 	err := s.pool.QueryRow(ctx, `

@@ -62,14 +62,19 @@ func TestIntroductions(t *testing.T) {
 		t.Fatalf("rejected save changed settings %s", body)
 	}
 
+	categoryID := makeCategory(t, "Intro home")
 	status, body = call(t, http.MethodPut, guild+"/introductions", map[string]any{
-		"enabled": true, "channelName": "", "template": template,
+		"enabled": true, "channelName": "", "template": template, "categoryId": categoryID,
 	}, stack.Cookie)
 	must(t, status, body, http.StatusOK)
 	saved := asMap(t, body)
 	channelID, _ := saved["channelId"].(string)
-	if saved["channelName"] != "introductions" || saved["enabled"] != true || saved["channelMissing"] != false || channelID == "" {
+	if saved["channelName"] != "introductions" || saved["enabled"] != true || saved["channelMissing"] != false || channelID == "" || saved["categoryId"] != categoryID {
 		t.Fatalf("saved %#v", saved)
+	}
+	introChannel, found := stack.Discord.Channel(channelID)
+	if !found || introChannel.ParentID != categoryID {
+		t.Fatalf("parent %v %q", found, introChannel.ParentID)
 	}
 	send := int64(discordgo.PermissionSendMessages)
 	if !stack.Discord.Denies(channelID, harness.GuildID, send) {

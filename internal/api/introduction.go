@@ -9,6 +9,7 @@ type introductionBody struct {
 	Enabled     bool   `json:"enabled"`
 	ChannelName string `json:"channelName"`
 	Template    string `json:"template"`
+	CategoryID  string `json:"categoryId"`
 }
 
 type introductionView struct {
@@ -16,6 +17,7 @@ type introductionView struct {
 	ChannelName    string `json:"channelName"`
 	ChannelID      string `json:"channelId"`
 	Template       string `json:"template"`
+	CategoryID     string `json:"categoryId"`
 	ChannelMissing bool   `json:"channelMissing"`
 }
 
@@ -40,6 +42,7 @@ func (s *Server) putIntroductions(c *fiber.Ctx) error {
 		Enabled:     body.Enabled,
 		ChannelName: body.ChannelName,
 		Template:    body.Template,
+		CategoryID:  body.CategoryID,
 	})
 	if err != nil {
 		return fail(c, introductionError(err), err.Error())
@@ -57,6 +60,7 @@ func (s *Server) introductionView(cfg store.IntroductionConfig) introductionView
 		ChannelName:    cfg.ChannelName,
 		ChannelID:      cfg.ChannelID,
 		Template:       cfg.Template,
+		CategoryID:     cfg.CategoryID,
 		ChannelMissing: missing,
 	}
 }
@@ -65,7 +69,7 @@ func introductionError(err error) int {
 	switch err.Error() {
 	case "Could not save introductions.":
 		return fiber.StatusInternalServerError
-	case "Could not post the introduction button.", "Discord refused that channel.", "I need Manage Channels to create that channel.":
+	case "Could not post the introduction button.", "Discord refused that channel.", "I need Manage Channels to create that channel.", "Discord refused to put that channel in its category.":
 		return fiber.StatusBadGateway
 	default:
 		return fiber.StatusBadRequest

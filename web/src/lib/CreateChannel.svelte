@@ -2,6 +2,8 @@
 	import { refreshAll } from '$app/navigation';
 	import { Button, Input, Label } from 'flowbite-svelte';
 	import { sendJSON } from '#lib/api';
+	import ChannelSelect from '#lib/ChannelSelect.svelte';
+	import Field from '#lib/Field.svelte';
 	import Notice from '#lib/Notice.svelte';
 	import type { Channel } from '#lib/types';
 
@@ -12,6 +14,9 @@
 		label = '',
 		kind = 'channel',
 		idSuffix = '',
+		categories = [],
+		categoryId = $bindable(''),
+		pickCategory = false,
 		oncreated
 	}: {
 		guildId: string;
@@ -20,6 +25,9 @@
 		label?: string;
 		kind?: 'channel' | 'category';
 		idSuffix?: string;
+		categories?: Channel[];
+		categoryId?: string;
+		pickCategory?: boolean;
 		oncreated?: (channel: Channel) => void;
 	} = $props();
 
@@ -41,7 +49,7 @@
 			const channel = await sendJSON<Channel & { created: boolean }>(
 				`/api/guilds/${guildId}/channels`,
 				'POST',
-				{ name: typed, purpose }
+				{ name: typed, purpose, categoryId: kind === 'channel' ? categoryId : '' }
 			);
 			await refreshAll();
 			oncreated?.(channel);
@@ -60,6 +68,11 @@
 </script>
 
 <div class="grid gap-1.5">
+	{#if kind === 'channel' && pickCategory}
+		<Field label="Category" hint="The new channel is created in this category.">
+			<ChannelSelect channels={categories} bind:value={categoryId} prefix="" emptyLabel="No category" />
+		</Field>
+	{/if}
 	<Label for={inputId}>{fieldLabel}</Label>
 	<div class="flex flex-wrap items-center gap-2">
 		<Input

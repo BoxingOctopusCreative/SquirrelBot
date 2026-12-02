@@ -240,8 +240,12 @@ func (b *Bot) SaveIntroductions(ctx context.Context, next store.IntroductionConf
 	if err != nil {
 		return store.IntroductionConfig{}, errors.New("Could not save introductions.")
 	}
+	if next.CategoryID != "" && !domain.ValidSnowflake(next.CategoryID) {
+		return store.IntroductionConfig{}, errors.New("Choose a category from the list.")
+	}
 	current.ChannelName = name
 	current.Template = next.Template
+	current.CategoryID = next.CategoryID
 	if !next.Enabled {
 		if current.ButtonMessageID != "" && current.ChannelID != "" {
 			b.deleteOwn(b.session, current.ChannelID, current.ButtonMessageID)
@@ -258,7 +262,7 @@ func (b *Bot) SaveIntroductions(ctx context.Context, next store.IntroductionConf
 		if _, taken := b.introNameTaken(next.GuildID, name, ""); taken {
 			return store.IntroductionConfig{}, errors.New("That channel name is already in use.")
 		}
-		channel, err := b.createIntroChannel(next.GuildID, name)
+		channel, err := b.createIntroChannel(next.GuildID, name, current.CategoryID)
 		if err != nil {
 			return store.IntroductionConfig{}, err
 		}
@@ -268,6 +272,14 @@ func (b *Bot) SaveIntroductions(ctx context.Context, next store.IntroductionConf
 	}
 	if err := b.syncIntroChannel(current.ChannelID, next.GuildID, name); err != nil {
 		return store.IntroductionConfig{}, err
+	}
+	if created && current.CategoryID != "" {
+		placed, err := b.session.ChannelEditComplex(current.ChannelID, &discordgo.ChannelEdit{ParentID: current.CategoryID})
+		if err != nil || placed == nil || placed.ParentID != current.CategoryID {
+			_, _ = b.session.ChannelDelete(current.ChannelID)
+			current.ChannelID = ""
+			return store.IntroductionConfig{}, errChannelParent
+		}
 	}
 	if current.ButtonMessageID == "" || b.introMessageMissing(current.ChannelID, current.ButtonMessageID) {
 		button, err := b.sendIntroButton(b.session, current.ChannelID)
@@ -364,24 +376,54 @@ func (b *Bot) introReady(ctx context.Context, guildID string) (store.Introductio
 	return cfg, blanks, nil
 }
 
-func (b *Bot) createIntroChannel(guildID, name string) (*discordgo.Channel, error) {
+func (b *Bot) createIntroChannel(guildID, name, parentID string) (*discordgo.Channel, error) {
 	overwrites, err := b.introOverwrites(guildID)
 	if err != nil {
 		return nil, err
 	}
-	channel, err := b.session.GuildChannelCreateComplex(guildID, discordgo.GuildChannelCreateData{
-		Name:                 name,
-		Type:                 discordgo.ChannelTypeGuildText,
-		Topic:                "Introductions. Use the button. Only the bot can post.",
-		PermissionOverwrites: overwrites,
-	})
+	channel, err := b.createPlacedChannel(guildID, discordgo.GuildChannelCreateData{
+		Name: name, Type: discordgo.ChannelTypeGuildText,
+		Topic:    "Introductions. Use the button. Only the bot can post.",
+		ParentID: parentID,
+	}, overwrites)
 	if err != nil {
+		if errors.Is(err, errChannelParent) {
+			return nil, err
+		}
 		if statusOf(err) == 403 {
 			return nil, errors.New("I need Manage Channels to create that channel.")
 		}
 		return nil, errors.New("Discord refused that channel.")
 	}
 	return channel, nil
+}
+
+func (b *Bot) keepIntroMove(channel *discordgo.Channel) bool {
+	ctx, cancel := contextTimeout()
+	defer cancel()
+	cfg, err := b.store.GetIntroductionConfig(ctx, channel.GuildID)
+	if err != nil {
+		b.log.Error("introduction channel move", "guild", channel.GuildID, "err", err)
+		return false
+	}
+	if cfg.ChannelID != channel.ID || cfg.ButtonMessageID == "" {
+		return false
+	}
+	overwrites, err := b.introOverwrites(channel.GuildID)
+	if err != nil {
+		b.log.Warn("introduction channel access", "guild", channel.GuildID, "err", err)
+	} else if _, err := b.session.ChannelEditComplex(channel.ID, &discordgo.ChannelEdit{
+		ParentID: channel.ParentID, PermissionOverwrites: overwrites,
+	}); err != nil {
+		b.log.Warn("introduction channel access", "guild", channel.GuildID, "err", err)
+	}
+	if err := b.editMessageComponents(channel.ID, cfg.ButtonMessageID, introButtonComponents()); err != nil {
+		b.log.Warn("introduction button refresh", "guild", channel.GuildID, "err", err)
+		if statusOf(err) == 404 {
+			_ = b.repostIntroButton(ctx, cfg)
+		}
+	}
+	return true
 }
 
 func (b *Bot) syncIntroChannel(channelID, guildID, name string) error {
@@ -434,18 +476,20 @@ func (b *Bot) introNameTaken(guildID, name, exceptID string) (string, bool) {
 	return "", false
 }
 
+func introButtonComponents() []discordgo.MessageComponent {
+	return []discordgo.MessageComponent{
+		discordgo.ActionsRow{Components: []discordgo.MessageComponent{
+			discordgo.Button{
+				Label: "Introduce yourself", Style: discordgo.PrimaryButton,
+				CustomID: domain.IntroCustomID("open", ""),
+			},
+		}},
+	}
+}
+
 func (b *Bot) sendIntroButton(s *discordgo.Session, channelID string) (*discordgo.Message, error) {
 	return postChannelMessage(s, channelID, channelMessageBody{
-		Content: "Introduce yourself.",
-		Components: []discordgo.MessageComponent{
-			discordgo.ActionsRow{Components: []discordgo.MessageComponent{
-				discordgo.Button{
-					Label: "Introduce yourself", Style: discordgo.PrimaryButton,
-					CustomID: domain.IntroCustomID("open", ""),
-				},
-			}},
-		},
-		AllowedMentions: noMentions,
+		Content: "Introduce yourself.", Components: introButtonComponents(), AllowedMentions: noMentions,
 	})
 }
 

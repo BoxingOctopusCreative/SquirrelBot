@@ -252,6 +252,46 @@ func (b *Bot) reviewConfession(s *discordgo.Session, i *discordgo.InteractionCre
 	followupEphemeral(s, i, "Rejected.")
 }
 
+func (b *Bot) keepConfessionMove(channel *discordgo.Channel) bool {
+	ctx, cancel := contextTimeout()
+	defer cancel()
+	cfg, err := b.store.GetConfessionConfig(ctx, channel.GuildID)
+	if err != nil {
+		b.log.Error("confession channel move", "guild", channel.GuildID, "err", err)
+		return false
+	}
+	review := channel.ID != "" && channel.ID == cfg.ReviewChannelID
+	public := channel.ID != "" && channel.ID == cfg.ChannelID
+	if !review && !public {
+		return false
+	}
+	if review && !public {
+		if err := b.restoreSetupPrivacy(channel); err != nil {
+			b.log.Warn("confession channel access", "guild", channel.GuildID, "err", err)
+		}
+	} else if err := b.ensureBotChannelAccess(channel); err != nil {
+		b.log.Warn("confession channel access", "guild", channel.GuildID, "err", err)
+	}
+	items, err := b.store.ConfessionsInChannel(ctx, channel.GuildID, channel.ID)
+	if err != nil {
+		b.log.Warn("confession button refresh", "guild", channel.GuildID, "err", err)
+		return true
+	}
+	for _, item := range items {
+		if item.ReviewChannelID == channel.ID && item.ReviewMessageID != "" && item.Status == domain.ConfessionPending {
+			if err := b.editMessageComponents(channel.ID, item.ReviewMessageID, confessionButtons(item.ID)); err != nil {
+				b.log.Warn("confession review button", "guild", channel.GuildID, "err", err)
+			}
+		}
+		if item.PublicChannelID == channel.ID && item.PublicMessageID != "" {
+			if err := b.editMessageComponents(channel.ID, item.PublicMessageID, submitConfessionButton()); err != nil {
+				b.log.Warn("confession button", "guild", channel.GuildID, "err", err)
+			}
+		}
+	}
+	return true
+}
+
 func (b *Bot) finishConfessionReview(i *discordgo.InteractionCreate, item store.Confession) {
 	channelID := item.ReviewChannelID
 	messageID := item.ReviewMessageID

@@ -58,6 +58,8 @@
 			guildId={data.bundle.guild.id}
 			purpose="starboard"
 			after="Save the channel to use it."
+			categories={data.bundle.categories}
+			pickCategory
 			oncreated={(channel) => { board.channelId = channel.id; }}
 		/>
 		<Field label="Stars required" hint="From 1 to 20. The usual choice is 3.">

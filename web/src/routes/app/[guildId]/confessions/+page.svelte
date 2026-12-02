@@ -51,6 +51,8 @@
 			guildId={data.bundle.guild.id}
 			purpose="confession-review"
 			after="Save confessions to use it."
+			categories={data.bundle.categories}
+			pickCategory
 			oncreated={(channel) => { cfg.reviewChannelId = channel.id; }}
 		/>
 		<Field label="Confessions channel" hint="Approved confessions are posted here. A channel you create here stays visible to members.">
@@ -60,6 +62,8 @@
 			guildId={data.bundle.guild.id}
 			purpose="confessions"
 			after="Save confessions to use it."
+			categories={data.bundle.categories}
+			pickCategory
 			oncreated={(channel) => { cfg.channelId = channel.id; }}
 		/>
 		<div class="flex flex-wrap items-center gap-3">

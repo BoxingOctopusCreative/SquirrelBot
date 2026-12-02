@@ -201,6 +201,8 @@
 			<CreateChannel
 				guildId={data.bundle.guild.id}
 				purpose="announcements"
+				categories={data.bundle.categories}
+				pickCategory
 				oncreated={(channel) => {
 					channelId = channel.id;
 				}}

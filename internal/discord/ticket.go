@@ -661,31 +661,17 @@ func (b *Bot) createTicketChannel(guildID string, lane store.TicketChannel, item
 	if err != nil {
 		return "", err
 	}
-	// Overwrites on the create call leave the channel outside the category.
-	// Create it in the category first, then set who can see it, then confirm the parent.
-	channel, err := b.session.GuildChannelCreateComplex(guildID, discordgo.GuildChannelCreateData{
+	channel, err := b.createPlacedChannel(guildID, discordgo.GuildChannelCreateData{
 		Name:     fmt.Sprintf("ticket-%d", item.Number),
 		Type:     discordgo.ChannelTypeGuildText,
 		Topic:    clipName(fmt.Sprintf("Ticket %d: %s", item.Number, item.Subject)),
 		ParentID: lane.CategoryID,
-	})
+	}, overwrites)
 	if err != nil {
-		return "", errors.New(channelCreateError(err))
-	}
-	if _, err := b.session.ChannelEditComplex(channel.ID, &discordgo.ChannelEdit{PermissionOverwrites: overwrites}); err != nil {
-		_, _ = b.session.ChannelDelete(channel.ID)
-		return "", errors.New(channelCreateError(err))
-	}
-	if lane.CategoryID == "" {
-		return channel.ID, nil
-	}
-	placed, err := b.session.ChannelEditComplex(channel.ID, &discordgo.ChannelEdit{ParentID: lane.CategoryID})
-	if err != nil || placed == nil || placed.ParentID != lane.CategoryID {
-		_, _ = b.session.ChannelDelete(channel.ID)
-		if err != nil {
-			return "", errors.New(channelCreateError(err))
+		if errors.Is(err, errChannelParent) {
+			return "", errors.New("Discord refused to put that ticket in its category.")
 		}
-		return "", errors.New("Discord refused to put that ticket in its category.")
+		return "", errors.New(channelCreateError(err))
 	}
 	return channel.ID, nil
 }
@@ -780,24 +766,30 @@ func (b *Bot) onChannelUpdate(_ *discordgo.Session, event *discordgo.ChannelUpda
 }
 
 func (b *Bot) keepMovedChannel(channel *discordgo.Channel) {
+	if b.keepTicketMove(channel) || b.keepIntroMove(channel) || b.keepGateMove(channel) || b.keepConfessionMove(channel) {
+		return
+	}
+}
+
+func (b *Bot) keepTicketMove(channel *discordgo.Channel) bool {
 	ctx, cancel := contextTimeout()
 	defer cancel()
 	cfg, err := b.store.GetTicketConfig(ctx, channel.GuildID)
 	if err != nil {
 		b.log.Error("ticket channel move", "guild", channel.GuildID, "err", err)
-		return
+		return false
 	}
 	if channel.ID == cfg.PanelChannelID && cfg.PanelMessageID != "" {
 		b.keepPanelButton(channel)
-		return
+		return true
 	}
 	item, err := b.store.TicketByChannel(ctx, channel.GuildID, channel.ID)
 	if errors.Is(err, store.ErrNotFound) {
-		return
+		return false
 	}
 	if err != nil {
 		b.log.Error("ticket channel move", "guild", channel.GuildID, "err", err)
-		return
+		return false
 	}
 	if err := b.restoreTicketChannel(channel, cfg, item); err != nil {
 		b.log.Warn("ticket channel access", "guild", channel.GuildID, "channel", channel.ID, "err", err)
@@ -805,6 +797,7 @@ func (b *Bot) keepMovedChannel(channel *discordgo.Channel) {
 	if err := b.syncTicketMessage(cfg, item); err != nil {
 		b.log.Warn("ticket channel buttons", "guild", channel.GuildID, "channel", channel.ID, "err", err)
 	}
+	return true
 }
 
 func (b *Bot) keepPanelButton(channel *discordgo.Channel) {

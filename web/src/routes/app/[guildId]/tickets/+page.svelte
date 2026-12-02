@@ -134,6 +134,8 @@
 			purpose="ticket-panel"
 			label="Panel channel name"
 			after="Save tickets to use it."
+			categories={data.bundle.categories}
+			pickCategory
 			oncreated={(channel) => {
 				cfg.panelChannelId = channel.id;
 			}}
@@ -188,6 +190,7 @@
 					idSuffix={lane.key}
 					label="Transcript channel name"
 					after="Save tickets to use it."
+					categoryId={lane.categoryId}
 					oncreated={(channel) => {
 						lane.logChannelId = channel.id;
 					}}

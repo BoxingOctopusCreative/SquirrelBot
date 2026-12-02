@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/BoxingOctopus/squirrelbot/e2e/harness"
+	"github.com/bwmarrin/discordgo"
 )
 
 var stack *harness.Stack
@@ -583,12 +584,21 @@ func TestDashboardJourney(t *testing.T) {
 		t.Fatalf("gate panel %d", status)
 	}
 
+	logCategory := makeCategory(t, "Staff logs")
 	status, body = call(t, http.MethodPost, "/api/guilds/"+harness.GuildID+"/channels", map[string]any{
-		"name": "Mod Logs", "purpose": "logging",
+		"name": "Mod Logs", "purpose": "logging", "categoryId": logCategory,
 	}, stack.Cookie)
 	must(t, status, body, http.StatusCreated)
 	if asMap(t, body)["name"] != "mod-logs" {
 		t.Fatalf("channel %s", body)
+	}
+	logID, _ := asMap(t, body)["id"].(string)
+	logChannel, foundLog := stack.Discord.Channel(logID)
+	if !foundLog || logChannel.ParentID != logCategory {
+		t.Fatalf("log parent %v %q", foundLog, logChannel.ParentID)
+	}
+	if !stack.Discord.Denies(logID, harness.GuildID, int64(discordgo.PermissionViewChannel)) {
+		t.Fatal("members can view the private log channel")
 	}
 	status, body = call(t, http.MethodPost, "/api/guilds/"+harness.GuildID+"/roles", map[string]any{
 		"name": "Helpers",

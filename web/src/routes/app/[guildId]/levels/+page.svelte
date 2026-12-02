@@ -190,6 +190,8 @@
 			guildId={data.bundle.guild.id}
 			purpose="levels"
 			after="Save the channel to use it."
+			categories={data.bundle.categories}
+			pickCategory
 			oncreated={(channel) => { settings.announceChannelId = channel.id; }}
 		/>
 		<Field label="Level-up message" hint="Leave this empty for the default. Variables: mention, user, level, server, xp.">

@@ -135,6 +135,8 @@
 				guildId={data.bundle.guild.id}
 				purpose="roles"
 				after="Save the channel to use it."
+				categories={data.bundle.categories}
+				pickCategory
 				oncreated={(channel) => {
 					channelId = channel.id;
 				}}

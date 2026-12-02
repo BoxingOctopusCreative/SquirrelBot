@@ -107,6 +107,26 @@ func (b *Bot) PostGatePanel(guildID, channelID string) error {
 	return nil
 }
 
+func (b *Bot) keepGateMove(channel *discordgo.Channel) bool {
+	ctx, cancel := contextTimeout()
+	defer cancel()
+	gate, err := b.store.GetGate(ctx, channel.GuildID)
+	if err != nil {
+		b.log.Error("application channel move", "guild", channel.GuildID, "err", err)
+		return false
+	}
+	if gate.ChannelID != channel.ID || gate.MessageID == "" {
+		return false
+	}
+	if err := b.ensureBotChannelAccess(channel); err != nil {
+		b.log.Warn("application channel access", "guild", channel.GuildID, "err", err)
+	}
+	if err := b.PostGatePanel(channel.GuildID, channel.ID); err != nil {
+		b.log.Warn("application button refresh", "guild", channel.GuildID, "err", err)
+	}
+	return true
+}
+
 func gatePanelComponents() []discordgo.MessageComponent {
 	return []discordgo.MessageComponent{
 		discordgo.ActionsRow{Components: []discordgo.MessageComponent{

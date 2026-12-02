@@ -884,8 +884,9 @@ func ticketChannels(lanes []domain.TicketLane) []store.TicketChannel {
 
 func (s *Server) createSetupChannel(c *fiber.Ctx) error {
 	var body struct {
-		Name    string `json:"name"`
-		Purpose string `json:"purpose"`
+		Name       string `json:"name"`
+		Purpose    string `json:"purpose"`
+		CategoryID string `json:"categoryId"`
 	}
 	if err := c.BodyParser(&body); err != nil {
 		return fail(c, fiber.StatusBadRequest, "Could not read that request.")
@@ -897,6 +898,10 @@ func (s *Server) createSetupChannel(c *fiber.Ctx) error {
 	kind, topic, private, ok := domain.ClassifySetup(body.Purpose)
 	if !ok {
 		return fail(c, fiber.StatusBadRequest, "Choose a channel the dashboard can create.")
+	}
+	categoryID := strings.TrimSpace(body.CategoryID)
+	if categoryID != "" && !domain.ValidSnowflake(categoryID) {
+		return fail(c, fiber.StatusBadRequest, "Choose a category from the list.")
 	}
 	if err := s.requireBot(); err != nil {
 		return fail(c, fiber.StatusServiceUnavailable, err.Error())
@@ -917,7 +922,7 @@ func (s *Server) createSetupChannel(c *fiber.Ctx) error {
 				staff = []string{guild.ModRoleID, guild.AdminRoleID}
 			}
 		}
-		id, name, created, err = s.bot.EnsureTextChannel(c.Params("guildID"), spec, staff, userID)
+		id, name, created, err = s.bot.EnsureTextChannel(c.Params("guildID"), spec, staff, userID, categoryID)
 	}
 	if err != nil {
 		return fail(c, fiber.StatusBadGateway, err.Error())

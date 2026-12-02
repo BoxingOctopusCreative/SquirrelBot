@@ -48,6 +48,8 @@
 				guildId={data.bundle.guild.id}
 				purpose="logging"
 				after="Save logging to use it."
+				categories={data.bundle.categories}
+				pickCategory
 				oncreated={(channel) => {
 					logging.channelId = channel.id;
 				}}
