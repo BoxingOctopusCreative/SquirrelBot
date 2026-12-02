@@ -81,8 +81,9 @@ func (s *Server) oneChannel(w http.ResponseWriter, r *http.Request, channelID st
 		writeJSON(w, http.StatusOK, channel.json())
 	case http.MethodPatch:
 		var body struct {
-			Name             string `json:"name"`
-			RateLimitPerUser *int   `json:"rate_limit_per_user"`
+			Name             string  `json:"name"`
+			ParentID         *string `json:"parent_id"`
+			RateLimitPerUser *int    `json:"rate_limit_per_user"`
 			Overwrites       *[]struct {
 				ID    string      `json:"id"`
 				Allow json.Number `json:"allow"`
@@ -92,6 +93,9 @@ func (s *Server) oneChannel(w http.ResponseWriter, r *http.Request, channelID st
 		if readJSON(r, &body) {
 			if body.Name != "" {
 				channel.name = body.Name
+			}
+			if body.ParentID != nil {
+				channel.parentID = *body.ParentID
 			}
 			if body.RateLimitPerUser != nil {
 				channel.rateLimit = *body.RateLimitPerUser

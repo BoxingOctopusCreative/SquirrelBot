@@ -335,6 +335,23 @@ func (s *Store) DeleteUnopenedTicket(ctx context.Context, guildID string, id int
 	return err
 }
 
+// TicketByChannel returns the live ticket whose private channel is channelID.
+func (s *Store) TicketByChannel(ctx context.Context, guildID, channelID string) (Ticket, error) {
+	if channelID == "" {
+		return Ticket{}, ErrNotFound
+	}
+	item, err := scanTicket(s.pool.QueryRow(ctx, `
+		SELECT `+ticketColumns+`
+		FROM tickets
+		WHERE guild_id = $1 AND channel_id = $2 AND status <> 'deleted'
+		ORDER BY id DESC
+		LIMIT 1`, guildID, channelID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Ticket{}, ErrNotFound
+	}
+	return item, err
+}
+
 func (s *Store) GetTicket(ctx context.Context, guildID string, id int64) (Ticket, error) {
 	item, err := scanTicket(s.pool.QueryRow(ctx, `
 		SELECT `+ticketColumns+` FROM tickets WHERE id = $1 AND guild_id = $2`, id, guildID))
