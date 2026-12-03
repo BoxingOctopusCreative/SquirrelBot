@@ -305,9 +305,6 @@ func (b *Bot) RestoreIntroButtons(ctx context.Context) {
 		return
 	}
 	for _, cfg := range items {
-		if cfg.ButtonMessageID != "" && !b.introMessageMissing(cfg.ChannelID, cfg.ButtonMessageID) {
-			continue
-		}
 		if err := b.repostIntroButton(ctx, cfg); err != nil {
 			b.log.Error("restore introduction button", "guild", cfg.GuildID, "channel", cfg.ChannelID, "err", err)
 		}
@@ -338,15 +335,30 @@ func (b *Bot) repostIntroButton(ctx context.Context, cfg store.IntroductionConfi
 	if err != nil || !current.Enabled || current.ChannelID == "" {
 		return err
 	}
-	if current.ButtonMessageID != "" && !b.introMessageMissing(current.ChannelID, current.ButtonMessageID) {
-		return nil
+	if current.ButtonMessageID != "" {
+		err := b.rewriteIntroButton(b.session, current.ChannelID, current.ButtonMessageID)
+		if err == nil {
+			return nil
+		}
+		// Unknown Channel means the guild is not ready yet. Leave the saved button.
+		if !introButtonGone(err) {
+			return err
+		}
 	}
 	button, err := b.sendIntroButton(b.session, current.ChannelID)
 	if err != nil {
 		return err
 	}
+	previous := current.ButtonMessageID
 	current.ButtonMessageID = button.ID
-	return b.store.SaveIntroductionConfig(ctx, current)
+	if err := b.store.SaveIntroductionConfig(ctx, current); err != nil {
+		b.deleteOwn(b.session, current.ChannelID, button.ID)
+		return err
+	}
+	if previous != "" && previous != button.ID {
+		b.deleteOwn(b.session, current.ChannelID, previous)
+	}
+	return nil
 }
 
 func (b *Bot) introReady(ctx context.Context, guildID string) (store.IntroductionConfig, []domain.IntroductionQuestion, error) {
@@ -434,8 +446,8 @@ func (b *Bot) introNameTaken(guildID, name, exceptID string) (string, bool) {
 	return "", false
 }
 
-func (b *Bot) sendIntroButton(s *discordgo.Session, channelID string) (*discordgo.Message, error) {
-	return postChannelMessage(s, channelID, channelMessageBody{
+func introButtonBody() channelMessageBody {
+	return channelMessageBody{
 		Content: "Introduce yourself.",
 		Components: []discordgo.MessageComponent{
 			discordgo.ActionsRow{Components: []discordgo.MessageComponent{
@@ -446,7 +458,23 @@ func (b *Bot) sendIntroButton(s *discordgo.Session, channelID string) (*discordg
 			}},
 		},
 		AllowedMentions: noMentions,
-	})
+	}
+}
+
+func (b *Bot) sendIntroButton(s *discordgo.Session, channelID string) (*discordgo.Message, error) {
+	return postChannelMessage(s, channelID, introButtonBody())
+}
+
+// rewriteIntroButton puts the same button back on the saved message.
+// The response body is not decoded. discordgo.Message rejects a permissions
+// number and a component type it does not know, which is what Discord returns.
+func (b *Bot) rewriteIntroButton(s *discordgo.Session, channelID, messageID string) error {
+	if s == nil || channelID == "" || messageID == "" {
+		return errors.New("Discord is not connected.")
+	}
+	endpoint := discordgo.EndpointChannelMessage(channelID, messageID)
+	_, err := s.RequestWithBucketID("PATCH", endpoint, introButtonBody(), endpoint)
+	return err
 }
 
 // channelMessageBody is the create-message payload. Empty slices stay out of the JSON.
@@ -532,11 +560,77 @@ func (b *Bot) introChannelMissing(channelID string) bool {
 }
 
 func (b *Bot) introMessageMissing(channelID, messageID string) bool {
-	if messageID == "" {
+	if messageID == "" || b.session == nil {
 		return true
 	}
-	_, err := b.session.ChannelMessage(channelID, messageID)
-	return err != nil && statusOf(err) == 404
+	endpoint := discordgo.EndpointChannelMessage(channelID, messageID)
+	_, err := b.session.RequestWithBucketID("GET", endpoint, nil, endpoint)
+	if err == nil {
+		return false
+	}
+	return introButtonGone(err)
+}
+
+// introButtonGone reports a missing message. Unknown Channel is not that.
+// A 404 before the guild is ready must not replace the saved button.
+func introButtonGone(err error) bool {
+	if statusOf(err) != 404 {
+		return false
+	}
+	var rest *discordgo.RESTError
+	if errors.As(err, &rest) && rest.Message != nil && rest.Message.Code != 0 && rest.Message.Code != 10008 {
+		return false
+	}
+	return true
+}
+
+func introButtonFromEvent(raw []byte) (*discordgo.Interaction, bool) {
+	var payload struct {
+		ID        string                    `json:"id"`
+		AppID     string                    `json:"application_id"`
+		Type      discordgo.InteractionType `json:"type"`
+		GuildID   string                    `json:"guild_id"`
+		ChannelID string                    `json:"channel_id"`
+		Token     string                    `json:"token"`
+		Member    *struct {
+			User  *discordgo.User `json:"user"`
+			Nick  string          `json:"nick"`
+			Roles []string        `json:"roles"`
+		} `json:"member"`
+		User *discordgo.User `json:"user"`
+		Data struct {
+			CustomID string `json:"custom_id"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(raw, &payload) != nil {
+		return nil, false
+	}
+	if payload.Type != discordgo.InteractionMessageComponent {
+		return nil, false
+	}
+	if _, _, ok := domain.ParseIntroID(payload.Data.CustomID); !ok {
+		return nil, false
+	}
+	interaction := &discordgo.Interaction{
+		ID: payload.ID, AppID: payload.AppID, Type: payload.Type,
+		GuildID: payload.GuildID, ChannelID: payload.ChannelID, Token: payload.Token,
+		User: payload.User,
+		Data: discordgo.MessageComponentInteractionData{
+			CustomID: payload.Data.CustomID, ComponentType: discordgo.ButtonComponent,
+		},
+	}
+	if payload.Member != nil {
+		interaction.Member = &discordgo.Member{User: payload.Member.User, Nick: payload.Member.Nick, Roles: payload.Member.Roles}
+	}
+	return interaction, true
+}
+
+func discordgoParsedComponent(raw []byte) bool {
+	var created discordgo.InteractionCreate
+	if json.Unmarshal(raw, &created) != nil || created.Interaction == nil || created.Data == nil {
+		return false
+	}
+	return created.Type == discordgo.InteractionMessageComponent
 }
 
 func (b *Bot) deleteOwn(s *discordgo.Session, channelID, messageID string) {
