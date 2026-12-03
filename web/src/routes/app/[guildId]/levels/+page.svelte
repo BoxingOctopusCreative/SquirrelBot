@@ -209,7 +209,7 @@
 		<Checkbox bind:checked={settings.replaceRewards}>Replace earlier reward roles</Checkbox>
 		<div class="grid gap-2">
 			<p class="text-sm font-medium text-gray-900 dark:text-white">Role rewards</p>
-			<p class="text-sm text-gray-500 dark:text-gray-400">One role per level, from 1 to 100. Rewards update the next time that member's level changes. Save to keep a role you add or remove here.</p>
+			<p class="text-sm text-gray-500 dark:text-gray-400">One role per level, from 1 to 100. Reaching that level grants the role. A role someone already has stays while they are below that level, and is removed if they later drop below it. Save to keep a role you add or remove here.</p>
 			{#if settings.rewards.length === 0}
 				<P>No role rewards yet.</P>
 			{:else}
