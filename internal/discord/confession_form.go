@@ -178,6 +178,10 @@ func (b *Bot) onGatewayEvent(s *discordgo.Session, event *discordgo.Event) {
 	}
 	if interaction, customID, values, ok := introFormFromEvent(event.RawData); ok {
 		b.submitIntroFromGateway(s, interaction, customID, values)
+		return
+	}
+	if interaction, ok := introButtonFromEvent(event.RawData); ok && !discordgoParsedComponent(event.RawData) {
+		b.introComponent(s, &discordgo.InteractionCreate{Interaction: interaction})
 	}
 }
 
