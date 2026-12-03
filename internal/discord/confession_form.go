@@ -3,6 +3,7 @@ package discord
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -88,12 +89,17 @@ func (m modalParagraph) MarshalJSON() ([]byte, error) {
 }
 
 type modalFileUpload struct {
-	CustomID string
+	CustomID  string
+	MaxValues int
 }
 
 func (modalFileUpload) Type() discordgo.ComponentType { return 19 }
 
 func (m modalFileUpload) MarshalJSON() ([]byte, error) {
+	maxValues := m.MaxValues
+	if maxValues <= 0 {
+		maxValues = 1
+	}
 	return json.Marshal(struct {
 		Type      int    `json:"type"`
 		CustomID  string `json:"custom_id"`
@@ -104,7 +110,7 @@ func (m modalFileUpload) MarshalJSON() ([]byte, error) {
 		Type:      19,
 		CustomID:  m.CustomID,
 		MinValues: 0,
-		MaxValues: 1,
+		MaxValues: maxValues,
 		Required:  false,
 	})
 }
@@ -166,8 +172,8 @@ func (b *Bot) onGatewayEvent(s *discordgo.Session, event *discordgo.Event) {
 		b.submitConfessionForm(s, interaction, form)
 		return
 	}
-	if interaction, customID, values, ok := ticketFormFromEvent(event.RawData); ok {
-		b.submitTicketFromGateway(s, interaction, customID, values)
+	if interaction, customID, values, files, ok := ticketFormFromEvent(event.RawData); ok {
+		b.submitTicketFromGateway(s, interaction, customID, values, files)
 		return
 	}
 	if interaction, customID, values, ok := introFormFromEvent(event.RawData); ok {
@@ -423,6 +429,25 @@ func cleanAttachmentName(name string) string {
 		out = string([]rune(out)[:80])
 	}
 	return out
+}
+
+func uniqueAttachmentName(name string, used map[string]int) string {
+	name = cleanAttachmentName(name)
+	key := strings.ToLower(name)
+	n := used[key]
+	used[key] = n + 1
+	if n == 0 {
+		return name
+	}
+	base, ext := name, ""
+	if dot := strings.LastIndex(name, "."); dot > 0 {
+		base, ext = name[:dot], name[dot:]
+	}
+	numbered := fmt.Sprintf("%s-%d%s", base, n+1, ext)
+	if utf8.RuneCountInString(numbered) <= 80 {
+		return numbered
+	}
+	return cleanAttachmentName(numbered)
 }
 
 func cleanContentType(value string) string {

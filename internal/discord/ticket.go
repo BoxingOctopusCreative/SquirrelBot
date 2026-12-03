@@ -1,6 +1,7 @@
 package discord
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,8 @@ import (
 	"github.com/BoxingOctopus/squirrelbot/internal/store"
 	"github.com/bwmarrin/discordgo"
 )
+
+const maxTicketFiles = 4
 
 func (b *Bot) PostTicketPanel(guildID string) error {
 	ctx, cancel := contextTimeout()
@@ -118,7 +121,7 @@ func (b *Bot) ticketModal(s *discordgo.Session, i *discordgo.InteractionCreate) 
 	values := modalValues(i.ModalSubmitData())
 	switch action {
 	case "form":
-		b.submitTicket(s, i, id, values)
+		b.submitTicket(s, i, id, values, ticketFormFiles{})
 	case "close-form":
 		b.submitCloseTicket(s, i, id, values)
 	case "delete-form":
@@ -173,10 +176,18 @@ func (b *Bot) pickTicketLane(s *discordgo.Session, i *discordgo.InteractionCreat
 	b.openTicketForm(s, i, laneID)
 }
 
-func (b *Bot) submitTicket(s *discordgo.Session, i *discordgo.InteractionCreate, laneID int64, values map[string]string) {
+func (b *Bot) submitTicket(s *discordgo.Session, i *discordgo.InteractionCreate, laneID int64, values map[string]string, files ticketFormFiles) {
 	userID, name, ok := ticketMember(i)
 	if !ok {
 		_ = respondEphemeral(s, i, "Use this form in a server.")
+		return
+	}
+	if files.MissingFile {
+		_ = respondEphemeral(s, i, "I could not read that file.")
+		return
+	}
+	if len(files.Files) > maxTicketFiles {
+		_ = respondEphemeral(s, i, "Attach up to 4 files.")
 		return
 	}
 	subject, err := domain.CleanTicketField(values["subject"], domain.MaxTicketSubject, "Write a subject.", true)
@@ -190,6 +201,11 @@ func (b *Bot) submitTicket(s *discordgo.Session, i *discordgo.InteractionCreate,
 		return
 	}
 	if err := deferReply(s, i, true); err != nil {
+		return
+	}
+	downloaded, err := b.downloadTicketFiles(files.Files)
+	if err != nil {
+		editReply(s, i, err.Error())
 		return
 	}
 	ctx, cancel := contextTimeout()
@@ -251,6 +267,13 @@ func (b *Bot) submitTicket(s *discordgo.Session, i *discordgo.InteractionCreate,
 	if err != nil {
 		_, _ = b.session.ChannelDelete(channelID)
 		_ = b.store.DeleteUnopenedTicket(ctx, i.GuildID, created.ID)
+		editReply(s, i, err.Error())
+		return
+	}
+	if err := b.postTicketFiles(channelID, "Attached with the request.", downloaded); err != nil {
+		_, _ = b.session.ChannelDelete(channelID)
+		_ = b.store.DeleteUnopenedTicket(ctx, i.GuildID, created.ID)
+		b.log.Warn("ticket files", "guild", i.GuildID, "err", err)
 		editReply(s, i, err.Error())
 		return
 	}
@@ -417,11 +440,12 @@ func (b *Bot) submitCloseTicket(s *discordgo.Session, i *discordgo.InteractionCr
 		editReply(s, i, "This ticket is already closed.")
 		return
 	}
-	if !b.memberIsTicketStaff(ctx, i, b.laneFor(cfg, item).SupportRoleID) && userID != item.OpenerID {
+	lane := b.laneFor(cfg, item)
+	if !b.memberIsTicketStaff(ctx, i, lane.SupportRoleID) && userID != item.OpenerID {
 		editReply(s, i, "You don't have permission to do that.")
 		return
 	}
-	transcript := b.ticketTranscript(item, name, reason)
+	transcript, copied := b.ticketTranscript(item, name, reason, domain.ValidSnowflake(lane.LogChannelID))
 	item, closed, err := b.store.CloseTicket(ctx, i.GuildID, id, userID, name, reason, transcript)
 	if err != nil {
 		b.log.Error("ticket close", "guild", i.GuildID, "err", err)
@@ -435,13 +459,12 @@ func (b *Bot) submitCloseTicket(s *discordgo.Session, i *discordgo.InteractionCr
 	if err := b.syncTicketMessage(cfg, item); err != nil {
 		b.log.Warn("ticket message", "guild", i.GuildID, "err", err)
 	}
-	lane := b.laneFor(cfg, item)
 	if err := b.applyTicketAccess(item.ChannelID, i.GuildID, lane, item.OpenerID, false); err != nil {
 		b.log.Warn("ticket lock", "guild", i.GuildID, "err", err)
 	}
 	reply := fmt.Sprintf("Closed ticket %d. The transcript is saved. This channel will be deleted in %d seconds.", item.Number, domain.TicketDeleteSeconds)
 	if domain.ValidSnowflake(lane.LogChannelID) {
-		if err := b.postTicketTranscript(lane.LogChannelID, item, transcript); err != nil {
+		if err := b.postTicketTranscript(lane.LogChannelID, item, transcript, copied); err != nil {
 			b.log.Warn("ticket transcript", "guild", i.GuildID, "err", err)
 			reply = fmt.Sprintf("Closed ticket %d. The transcript is saved in the dashboard. I could not post it to the transcript channel. This channel will be deleted in %d seconds.", item.Number, domain.TicketDeleteSeconds)
 		}
@@ -913,63 +936,98 @@ func (b *Bot) ticketOverwrites(guildID string, lane store.TicketChannel, openerI
 	return overwrites, nil
 }
 
-func (b *Bot) ticketTranscript(item store.Ticket, closedBy, reason string) string {
-	lines, note := b.ticketLines(item)
+func (b *Bot) ticketTranscript(item store.Ticket, closedBy, reason string, copyFiles bool) (string, []*confessionFile) {
+	lines, note, files := b.ticketLines(item, copyFiles)
 	return domain.FormatTicketTranscript(domain.TicketTranscript{
 		Number: item.Number, ChannelName: item.ChannelName, ChannelPurpose: item.ChannelPurpose,
 		OpenerName: item.OpenerName, Subject: item.Subject, Body: item.Body,
 		ClosedBy: closedBy, Reason: reason, Note: note, Lines: lines,
-	})
+	}), files
 }
 
-func (b *Bot) ticketLines(item store.Ticket) ([]string, string) {
+func (b *Bot) ticketLines(item store.Ticket, copyFiles bool) ([]string, string, []*confessionFile) {
 	if item.ChannelID == "" {
-		return nil, "The channel was already gone."
+		return nil, "The channel was already gone.", nil
 	}
 	messages, err := b.session.ChannelMessages(item.ChannelID, 100, "", "", "")
 	if err != nil {
 		b.log.Warn("ticket messages", "guild", item.GuildID, "channel", item.ChannelID, "err", err)
-		return nil, "The channel messages could not be read."
+		return nil, "The channel messages could not be read.", nil
 	}
 	lines := make([]string, 0, len(messages))
+	var files []*confessionFile
+	used := map[string]int{}
+	skipped := 0
 	for i := len(messages) - 1; i >= 0; i-- {
 		msg := messages[i]
 		if msg == nil || msg.ID == item.ControlMessageID {
 			continue
 		}
-		text := strings.TrimSpace(msg.Content)
-		for _, file := range msg.Attachments {
-			if file == nil || file.Filename == "" {
-				continue
+		text := ticketMessageText(msg.Content, msg.Attachments)
+		if text != "" {
+			cleaned, err := domain.CleanTicketField(text, 4000, "", false)
+			if err != nil || cleaned == "" {
+				cleaned = "[message omitted]"
 			}
-			if text != "" {
-				text += " "
+			author := "unknown"
+			if msg.Author != nil {
+				author = clipName(display(msg.Author, msg.Member))
 			}
-			text += "[file: " + file.Filename + "]"
+			lines = append(lines, msg.Timestamp.UTC().Format("2006-01-02 15:04")+" "+author+": "+cleaned)
 		}
-		if text == "" {
+		if !copyFiles {
 			continue
 		}
-		cleaned, err := domain.CleanTicketField(text, 4000, "", false)
-		if err != nil || cleaned == "" {
-			cleaned = "[message omitted]"
+		for _, file := range msg.Attachments {
+			if file == nil || file.URL == "" || file.Filename == "" {
+				continue
+			}
+			if len(files) >= 9 || file.Size > maxConfessionBytes {
+				skipped++
+				continue
+			}
+			downloaded, err := b.downloadConfessionFile(fileRef{
+				URL: file.URL, Name: file.Filename, ContentType: file.ContentType, Size: file.Size, Authorized: true,
+			})
+			if err != nil {
+				skipped++
+				continue
+			}
+			downloaded.Name = uniqueAttachmentName(downloaded.Name, used)
+			files = append(files, downloaded)
 		}
-		author := "unknown"
-		if msg.Author != nil {
-			author = clipName(display(msg.Author, msg.Member))
-		}
-		lines = append(lines, msg.Timestamp.UTC().Format("2006-01-02 15:04")+" "+author+": "+cleaned)
 	}
-	note := ""
+	var notes []string
 	if len(messages) == 100 {
-		note = "This copy includes the latest 100 messages."
+		notes = append(notes, "This copy includes the latest 100 messages.")
 	}
-	return lines, note
+	if skipped > 0 {
+		notes = append(notes, "Some files were too large or could not be copied.")
+	}
+	return lines, strings.Join(notes, " "), files
 }
 
-func (b *Bot) postTicketTranscript(channelID string, item store.Ticket, transcript string) error {
+func ticketMessageText(content string, attachments []*discordgo.MessageAttachment) string {
+	text := strings.TrimSpace(content)
+	for _, file := range attachments {
+		if file == nil || file.Filename == "" {
+			continue
+		}
+		name := cleanAttachmentName(file.Filename)
+		if text != "" {
+			text += " "
+		}
+		text += "[file: " + name + "]"
+	}
+	return text
+}
+
+func (b *Bot) postTicketTranscript(channelID string, item store.Ticket, transcript string, files []*confessionFile) error {
 	summary := fmt.Sprintf("Ticket %d is closed.\nOpened by %s.\nClosed by %s.\nReason: %s\nThe transcript is attached.",
 		item.Number, item.OpenerName, item.ClosedByName, item.CloseReason)
+	if len(files) > 0 {
+		summary += "\nFiles from the ticket are attached too."
+	}
 	_, err := b.session.ChannelMessageSendComplex(channelID, &discordgo.MessageSend{
 		Content: summary,
 		Files: []*discordgo.File{{
@@ -982,7 +1040,92 @@ func (b *Bot) postTicketTranscript(channelID string, item store.Ticket, transcri
 	if err != nil {
 		return err
 	}
+	if err := b.postTicketFiles(channelID, "Files from the ticket.", files); err != nil {
+		b.log.Warn("ticket transcript files", "channel", channelID, "err", err)
+	}
 	return nil
+}
+
+func (b *Bot) downloadTicketFiles(refs []fileRef) ([]*confessionFile, error) {
+	if len(refs) == 0 {
+		return nil, nil
+	}
+	if len(refs) > maxTicketFiles {
+		return nil, errors.New("Attach up to 4 files.")
+	}
+	out := make([]*confessionFile, 0, len(refs))
+	used := map[string]int{}
+	for _, ref := range refs {
+		file, err := b.downloadConfessionFile(ref)
+		if err != nil {
+			return nil, err
+		}
+		file.Name = uniqueAttachmentName(file.Name, used)
+		out = append(out, file)
+	}
+	return out, nil
+}
+
+func (b *Bot) postTicketFiles(channelID, intro string, files []*confessionFile) error {
+	batches := batchTicketFiles(files, maxConfessionBytes)
+	for i, batch := range batches {
+		content := ""
+		if i == 0 {
+			content = intro
+		}
+		uploads := make([]*discordgo.File, 0, len(batch))
+		for _, file := range batch {
+			uploads = append(uploads, &discordgo.File{
+				Name:        file.Name,
+				ContentType: file.ContentType,
+				Reader:      bytes.NewReader(file.Data),
+			})
+		}
+		_, err := b.session.ChannelMessageSendComplex(channelID, &discordgo.MessageSend{
+			Content: content, Files: uploads, AllowedMentions: noMentions,
+		})
+		if err != nil {
+			switch statusOf(err) {
+			case 403:
+				return errors.New("I need permission to send files in that channel.")
+			case 404:
+				return errors.New("I cannot see that channel.")
+			default:
+				return errors.New("Discord refused those files.")
+			}
+		}
+	}
+	return nil
+}
+
+func batchTicketFiles(files []*confessionFile, limit int) [][]*confessionFile {
+	if limit <= 0 {
+		limit = maxConfessionBytes
+	}
+	var batches [][]*confessionFile
+	var batch []*confessionFile
+	size := 0
+	flush := func() {
+		if len(batch) == 0 {
+			return
+		}
+		batches = append(batches, batch)
+		batch = nil
+		size = 0
+	}
+	for _, file := range files {
+		if file == nil || len(file.Data) == 0 {
+			continue
+		}
+		n := len(file.Data)
+		if len(batch) > 0 && size+n > limit {
+			flush()
+		}
+		batch = append(batch, file)
+		size += n
+	}
+	flush()
+	return batches
 }
 
 func (b *Bot) ticketForButton(ctx context.Context, i *discordgo.InteractionCreate, id int64) (store.TicketConfig, store.Ticket, string) {
@@ -1136,6 +1279,11 @@ func ticketOpenFields() []discordgo.MessageComponent {
 			Placeholder: "What happened, and what you already tried", Required: true,
 			MinLength: 1, MaxLength: domain.MaxTicketBody,
 		}},
+		modalLabel{
+			Label:       "Files",
+			Description: "Optional. Screenshots and other files. Up to 4, 8 MB each.",
+			Component:   modalFileUpload{CustomID: "files", MaxValues: maxTicketFiles},
+		},
 	}
 }
 
@@ -1170,7 +1318,7 @@ func (m modalText) MarshalJSON() ([]byte, error) {
 	})
 }
 
-func (b *Bot) submitTicketFromGateway(s *discordgo.Session, interaction *discordgo.Interaction, customID string, values map[string]string) {
+func (b *Bot) submitTicketFromGateway(s *discordgo.Session, interaction *discordgo.Interaction, customID string, values map[string]string, files ticketFormFiles) {
 	i := &discordgo.InteractionCreate{Interaction: interaction}
 	action, id, ok := domain.ParseTicketAction(customID)
 	if !ok {
@@ -1179,7 +1327,7 @@ func (b *Bot) submitTicketFromGateway(s *discordgo.Session, interaction *discord
 	}
 	switch action {
 	case "form":
-		b.submitTicket(s, i, id, values)
+		b.submitTicket(s, i, id, values, files)
 	case "close-form":
 		b.submitCloseTicket(s, i, id, values)
 	case "delete-form":
@@ -1189,8 +1337,88 @@ func (b *Bot) submitTicketFromGateway(s *discordgo.Session, interaction *discord
 	}
 }
 
-func ticketFormFromEvent(raw []byte) (*discordgo.Interaction, string, map[string]string, bool) {
-	return labeledFormFromEvent(raw, "sb:ticket:")
+type ticketFormFiles struct {
+	Files       []fileRef
+	MissingFile bool
+}
+
+func ticketFormFromEvent(raw []byte) (*discordgo.Interaction, string, map[string]string, ticketFormFiles, bool) {
+	interaction, customID, values, ok := labeledFormFromEvent(raw, "sb:ticket:")
+	if !ok {
+		return nil, "", nil, ticketFormFiles{}, false
+	}
+	return interaction, customID, values, ticketFilesFromRaw(raw), true
+}
+
+func ticketFilesFromRaw(raw []byte) ticketFormFiles {
+	var payload struct {
+		Data struct {
+			Components json.RawMessage `json:"components"`
+			Resolved   struct {
+				Attachments map[string]struct {
+					Filename    string `json:"filename"`
+					URL         string `json:"url"`
+					ContentType string `json:"content_type"`
+					Size        int    `json:"size"`
+				} `json:"attachments"`
+			} `json:"resolved"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(raw, &payload) != nil {
+		return ticketFormFiles{}
+	}
+	ids := collectUploadIDs(payload.Data.Components, "files")
+	if len(ids) == 0 {
+		return ticketFormFiles{}
+	}
+	out := ticketFormFiles{Files: make([]fileRef, 0, len(ids))}
+	for _, id := range ids {
+		attachment, ok := payload.Data.Resolved.Attachments[id]
+		if !ok || attachment.URL == "" {
+			return ticketFormFiles{MissingFile: true}
+		}
+		out.Files = append(out.Files, fileRef{
+			URL:         attachment.URL,
+			Name:        attachment.Filename,
+			ContentType: attachment.ContentType,
+			Size:        attachment.Size,
+			Authorized:  true,
+		})
+	}
+	return out
+}
+
+func collectUploadIDs(raw json.RawMessage, customID string) []string {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	if raw[0] == '[' {
+		var items []json.RawMessage
+		if json.Unmarshal(raw, &items) != nil {
+			return nil
+		}
+		var ids []string
+		for _, item := range items {
+			ids = append(ids, collectUploadIDs(item, customID)...)
+		}
+		return ids
+	}
+	var part struct {
+		CustomID   string          `json:"custom_id"`
+		Values     []string        `json:"values"`
+		Component  json.RawMessage `json:"component"`
+		Components json.RawMessage `json:"components"`
+	}
+	if json.Unmarshal(raw, &part) != nil {
+		return nil
+	}
+	var ids []string
+	if part.CustomID == customID {
+		ids = append(ids, part.Values...)
+	}
+	ids = append(ids, collectUploadIDs(part.Component, customID)...)
+	ids = append(ids, collectUploadIDs(part.Components, customID)...)
+	return ids
 }
 
 func labeledFormFromEvent(raw []byte, prefix string) (*discordgo.Interaction, string, map[string]string, bool) {

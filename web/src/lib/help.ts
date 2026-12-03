@@ -144,7 +144,7 @@ export const helpSets: HelpSet[] = [
 				id: 'support-tickets',
 				title: 'Support Tickets',
 				body: [
-					'A server can offer more than one ticket channel, each with its own purpose. A panel in a chosen channel asks the member for a subject and what they need, then opens a private channel for that member and that channel\'s support role. The mod role and the admin role can manage tickets too. Staff claim a ticket, then close it with a reason. Closing saves a transcript in the dashboard, including the ticket channel name and purpose captured when it was opened, posts a copy in the transcript channel, and deletes the ticket channel ten seconds later. Reopen before then puts the ticket back. Someone who can manage the bot posts the panel and chooses the roles and channels.'
+					'A server can offer more than one ticket channel, each with its own purpose. A panel in a chosen channel asks the member for a subject and what they need. The form can include up to four files, such as screenshots, and people in the ticket can attach files too. SquirrelBot then opens a private channel for that member and that channel\'s support role. The mod role and the admin role can manage tickets too. Staff claim a ticket, then close it with a reason. Closing saves a transcript in the dashboard, including the ticket channel name and purpose captured when it was opened, posts a copy in the transcript channel, and deletes the ticket channel ten seconds later. Reopen before then puts the ticket back. File names stay in the transcript. The files are posted again in the transcript channel when one is set. Someone who can manage the bot posts the panel and chooses the roles and channels.'
 				]
 			},
 			{
