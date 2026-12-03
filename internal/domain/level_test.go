@@ -101,6 +101,50 @@ func TestRewardRolesAndAnnounce(t *testing.T) {
 	}
 }
 
+func TestLevelRoleChangesKeepsRolesBelowTheReward(t *testing.T) {
+	rewards := []LevelReward{{Level: 2, RoleID: "low"}, {Level: 5, RoleID: "high"}, {Level: 20, RoleID: "top"}}
+
+	add, remove := LevelRoleChanges(rewards, 3, 4, false, []string{"high", "other"})
+	if strings.Join(add, ",") != "low" || len(remove) != 0 {
+		t.Fatalf("level up below the reward: add %v remove %v", add, remove)
+	}
+
+	add, remove = LevelRoleChanges(rewards, 4, 5, false, []string{"low"})
+	if strings.Join(add, ",") != "high" || len(remove) != 0 {
+		t.Fatalf("reaching the reward: add %v remove %v", add, remove)
+	}
+
+	add, remove = LevelRoleChanges(rewards, 5, 4, false, []string{"low", "high"})
+	if len(add) != 0 || strings.Join(remove, ",") != "high" {
+		t.Fatalf("drop below a reached reward: add %v remove %v", add, remove)
+	}
+
+	add, remove = LevelRoleChanges(rewards, 4, 3, false, []string{"high"})
+	if strings.Join(add, ",") != "low" || len(remove) != 0 {
+		t.Fatalf("drop that never reached the role: add %v remove %v", add, remove)
+	}
+
+	add, remove = LevelRoleChanges(rewards, 8, 0, false, []string{"low", "high", "top"})
+	if len(add) != 0 || strings.Join(remove, ",") != "low,high" {
+		t.Fatalf("reset: add %v remove %v", add, remove)
+	}
+
+	add, remove = LevelRoleChanges(rewards, 8, 8, false, []string{"top"})
+	if strings.Join(add, ",") != "low,high" || len(remove) != 0 {
+		t.Fatalf("sync: add %v remove %v", add, remove)
+	}
+
+	add, remove = LevelRoleChanges(rewards, 4, 5, true, []string{"low"})
+	if strings.Join(add, ",") != "high" || strings.Join(remove, ",") != "low" {
+		t.Fatalf("replace: add %v remove %v", add, remove)
+	}
+
+	add, remove = LevelRoleChanges(rewards, 1, 2, true, []string{"high"})
+	if strings.Join(add, ",") != "low" || len(remove) != 0 {
+		t.Fatalf("replace leaves a higher role: add %v remove %v", add, remove)
+	}
+}
+
 func TestValidateLevels(t *testing.T) {
 	guild := "111111111111111111"
 	role := "222222222222222222"

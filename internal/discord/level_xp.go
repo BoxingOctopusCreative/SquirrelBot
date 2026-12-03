@@ -314,7 +314,7 @@ func (b *Bot) finishLevelChange(ctx context.Context, cfg store.LevelSettings, gu
 	oldLevel := domain.LevelForXP(oldXP)
 	newLevel := domain.LevelForXP(newXP)
 	if oldLevel != newLevel {
-		b.applyLevelRoles(guildID, userID, newLevel, cfg.Rewards, cfg.ReplaceRewards, roles)
+		b.applyLevelRoles(guildID, userID, oldLevel, newLevel, cfg.Rewards, cfg.ReplaceRewards, roles)
 	}
 	if newLevel <= oldLevel {
 		return
@@ -384,15 +384,9 @@ func (b *Bot) sendLevelText(channelID, text string) {
 	}
 }
 
-func (b *Bot) applyLevelRoles(guildID, userID string, level int, rewards []store.LevelReward, replace bool, have []string) {
+func (b *Bot) applyLevelRoles(guildID, userID string, oldLevel, newLevel int, rewards []store.LevelReward, replace bool, have []string) {
 	if b.session == nil || userID == "" || len(rewards) == 0 {
 		return
-	}
-	inputs := rewardInputs(rewards)
-	keep := domain.KeptRewardRoles(inputs, level, replace)
-	keepSet := make(map[string]struct{}, len(keep))
-	for _, roleID := range keep {
-		keepSet[roleID] = struct{}{}
 	}
 	if have == nil {
 		member, err := b.session.GuildMember(guildID, userID)
@@ -402,27 +396,24 @@ func (b *Bot) applyLevelRoles(guildID, userID string, level int, rewards []store
 		}
 		have = member.Roles
 	}
-	for _, roleID := range domain.AllRewardRoles(inputs) {
-		_, should := keepSet[roleID]
-		has := domain.ContainsID(have, roleID)
-		if should == has {
-			continue
+	add, remove := domain.LevelRoleChanges(rewardInputs(rewards), oldLevel, newLevel, replace, have)
+	for _, roleID := range add {
+		if err := b.session.GuildMemberRoleAdd(guildID, userID, roleID); err != nil && statusOf(err) != 404 {
+			b.log.Warn("level role", "guild", guildID, "user", userID, "role", roleID, "err", err)
 		}
-		var err error
-		if should {
-			err = b.session.GuildMemberRoleAdd(guildID, userID, roleID)
-		} else {
-			err = b.session.GuildMemberRoleRemove(guildID, userID, roleID)
-		}
-		if err != nil && statusOf(err) != 404 {
+	}
+	for _, roleID := range remove {
+		if err := b.session.GuildMemberRoleRemove(guildID, userID, roleID); err != nil && statusOf(err) != 404 {
 			b.log.Warn("level role", "guild", guildID, "user", userID, "role", roleID, "err", err)
 		}
 	}
 }
 
 // SyncLevelMembers updates reward roles after a reset or a restore.
-// A reset passes the scores from before the clear and useXP false, so every reward role is removed.
-// A restore passes the restored scores and useXP true.
+// A reset passes the scores from before the clear and useXP false, so each
+// member loses the reward roles they had reached. A role they hold for a
+// level they had not reached stays.
+// A restore passes the restored scores and useXP true, and grants the roles for that score.
 func (b *Bot) SyncLevelMembers(guildID string, members []store.LevelMember, rewards []store.LevelReward, replace, useXP bool) {
 	if b == nil || b.session == nil || len(members) == 0 || len(rewards) == 0 {
 		return
@@ -431,11 +422,12 @@ func (b *Bot) SyncLevelMembers(guildID string, members []store.LevelMember, rewa
 	rewards = append([]store.LevelReward(nil), rewards...)
 	go func() {
 		for _, member := range copied {
-			level := 0
-			if useXP {
-				level = domain.LevelForXP(member.XP)
+			oldLevel := domain.LevelForXP(member.XP)
+			newLevel := oldLevel
+			if !useXP {
+				newLevel = 0
 			}
-			b.applyLevelRoles(guildID, member.UserID, level, rewards, replace, nil)
+			b.applyLevelRoles(guildID, member.UserID, oldLevel, newLevel, rewards, replace, nil)
 			time.Sleep(200 * time.Millisecond)
 		}
 	}()
