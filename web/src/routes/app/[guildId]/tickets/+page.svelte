@@ -113,7 +113,7 @@
 <svelte:head><title>Support Tickets · SquirrelBot</title></svelte:head>
 <PageIntro kicker="Help" title="Support Tickets">
 	<P>
-		A server can offer more than one ticket channel, and each one has a purpose. A member presses Open a ticket on the panel. A form asks for a subject and what they need. SquirrelBot opens a private channel for that member and the support role. Staff claim the ticket, then close it with a reason. Closing saves a transcript here, posts a copy in the transcript channel, and deletes the ticket channel ten seconds later. Reopen before then puts the ticket back.
+		A server can offer more than one ticket channel, and each one has a purpose. A member presses Open a ticket on the panel. A form asks for a subject and what they need. It can also include up to four files, such as screenshots. People in the ticket can attach files too. SquirrelBot opens a private channel for that member and the support role. Staff claim the ticket, then close it with a reason. Closing saves a transcript here, posts a copy in the transcript channel, and deletes the ticket channel ten seconds later. Reopen before then puts the ticket back. File names stay in the transcript. The files themselves are posted again in the transcript channel when one is set.
 	</P>
 </PageIntro>
 <Card size="xl" class="mb-6 flex-col p-5">

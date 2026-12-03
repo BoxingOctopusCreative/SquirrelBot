@@ -29,14 +29,14 @@
 		<li>Temporary role grants: who received the role, who granted it, why, and when it ends.</li>
 		<li>Server application status for a member, such as pending, cleared, or removed, with the join time and the deadline. Written answers are not stored. An age number is not stored. A removal for being under 18 is a case with the reason "Under the age requirement".</li>
 		<li>Confessions: the text, the author's Discord id and name, the reviewer, and whether it was approved or rejected.</li>
-		<li>Support tickets: the subject, the request, who opened it, who claimed it, who closed it, the reason, the ticket channel name and purpose captured when it was opened, and a transcript of the private conversation.</li>
+		<li>Support tickets: the subject, the request, who opened it, who claimed it, who closed it, the reason, the ticket channel name and purpose captured when it was opened, and a transcript of the private conversation. File names from attached files are in the transcript. The files are not saved in the database.</li>
 		<li>Custom commands staff save.</li>
 		<li>Levels: a member's Discord id, display name, and XP, plus the last 100 level ups. A server-wide reset keeps one backup of those scores until the next reset. Voice state is not saved.</li>
 	</ul>
 
 	<h2>What stays in Discord</h2>
 	<p>The bot can read message text in a server where it is installed. It uses that text for automod, prefix commands, starboard, and delete or edit logs. Chatting can grant XP. The message text is not copied into the database for that purpose. Those logs are posted to a channel the server chose.</p>
-	<p>A support ticket is different. When a ticket is closed, the bot copies the messages from that ticket channel into a transcript. The channel is deleted ten seconds later. The transcript is saved so staff can read it after the channel is gone, and a copy can be posted in the transcript channel the server chose.</p>
+	<p>A support ticket is different. When a ticket is closed, the bot copies the messages from that ticket channel into a transcript. The channel is deleted ten seconds later. The transcript is saved so staff can read it after the channel is gone, and a copy can be posted in the transcript channel the server chose. A file attached to a ticket is read so the bot can post it in the ticket channel. On close, the bot can post a copy in the transcript channel. The file is not saved in the database.</p>
 	<p>A confession file is read so the bot can post it in Discord. The file is not saved in the database. After it is posted, Discord hosts it. The public confession does not include the author's name. Moderators can still see the author on the review post.</p>
 
 	<h2>Who can see it</h2>
