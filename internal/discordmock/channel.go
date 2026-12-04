@@ -158,7 +158,8 @@ func (s *Server) createMessage(w http.ResponseWriter, r *http.Request, channelID
 			}
 		}
 	}
-	id := s.allocID()
+	now := time.Now().UTC()
+	id := s.messageID(now)
 	var mentionUsers, mentionParse []string
 	if body.AllowedMentions != nil {
 		mentionUsers = append([]string{}, body.AllowedMentions.Users...)
@@ -167,7 +168,7 @@ func (s *Server) createMessage(w http.ResponseWriter, r *http.Request, channelID
 	s.mu.Lock()
 	customIDs, labels := componentFields(body.Components)
 	s.messages[id] = &messageState{
-		id: id, channelID: channelID, content: text, timestamp: time.Now().UTC(),
+		id: id, channelID: channelID, content: text, timestamp: now,
 		mentionUsers: mentionUsers, mentionParse: mentionParse, customIDs: customIDs, labels: labels,
 	}
 	item := s.messages[id].json()
@@ -212,11 +213,12 @@ func (s *Server) createMultipartMessage(w http.ResponseWriter, r *http.Request, 
 			}
 		}
 	}
-	id := s.allocID()
+	now := time.Now().UTC()
+	id := s.messageID(now)
 	customIDs, labels := componentFields(components)
 	s.mu.Lock()
 	s.messages[id] = &messageState{
-		id: id, channelID: channelID, content: text, timestamp: time.Now().UTC(),
+		id: id, channelID: channelID, content: text, timestamp: now,
 		customIDs: customIDs, labels: labels,
 	}
 	item := s.messages[id].json()

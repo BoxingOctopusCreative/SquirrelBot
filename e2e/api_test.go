@@ -694,6 +694,25 @@ func TestTimedPurgeAPI(t *testing.T) {
 	if asMap(t, body)["preset"] != "" || asMap(t, body)["cron"] != "0 * * * *" || asMap(t, body)["intervalSeconds"] != float64(3600) {
 		t.Fatalf("hourly cron %s", body)
 	}
+
+	status, body = call(t, http.MethodGet, guild+"/purges/preview?cron="+url.QueryEscape("*/15 * * * *"), nil, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	var upcoming []time.Time
+	for _, raw := range asMap(t, body)["upcoming"].([]any) {
+		at, err := time.Parse(time.RFC3339, raw.(string))
+		if err != nil {
+			t.Fatalf("preview time %v %s", err, body)
+		}
+		upcoming = append(upcoming, at)
+	}
+	if len(upcoming) != 3 || upcoming[0].Minute()%15 != 0 || upcoming[0].After(time.Now().Add(15*time.Minute)) ||
+		upcoming[1].Sub(upcoming[0]) != 15*time.Minute || upcoming[2].Sub(upcoming[1]) != 15*time.Minute {
+		t.Fatalf("preview %s", body)
+	}
+	status, body = call(t, http.MethodGet, guild+"/purges/preview?cron="+url.QueryEscape("0 0 1 1 *"), nil, stack.Cookie)
+	if status != http.StatusBadRequest {
+		t.Fatalf("preview once a year %d %s", status, body)
+	}
 	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
 	must(t, status, body, http.StatusOK)
 	listed := asMap(t, body)["schedules"].([]any)
@@ -737,6 +756,60 @@ func TestTimedPurgeAPI(t *testing.T) {
 	}
 	if len(stack.Discord.Messages(channelID)) != 1 {
 		t.Fatal("turning timed purge on deleted a message")
+	}
+}
+
+func TestMessageLifetimeAPI(t *testing.T) {
+	guild := "/api/guilds/" + harness.GuildID
+	channelID := "777777777777777808"
+	voiceID := "777777777777777809"
+	stack.Discord.AddChannel(harness.GuildID, channelID, "brief", 0)
+	stack.Discord.AddChannel(harness.GuildID, voiceID, "huddle", 2)
+
+	status, body := call(t, http.MethodPost, guild+"/purges/lifetimes", map[string]any{"channelId": channelID, "preset": "1h"}, stack.GuestCookie)
+	if status != http.StatusForbidden {
+		t.Fatalf("guest save %d %s", status, body)
+	}
+	status, body = call(t, http.MethodPost, guild+"/purges/lifetimes", map[string]any{"channelId": channelID, "preset": "12h"}, stack.Cookie)
+	if status != http.StatusBadRequest || !strings.Contains(string(body), "Choose how long messages last.") {
+		t.Fatalf("unknown preset %d %s", status, body)
+	}
+	status, body = call(t, http.MethodPost, guild+"/purges/lifetimes", map[string]any{"channelId": voiceID, "preset": "1h"}, stack.Cookie)
+	if status != http.StatusBadRequest || !strings.Contains(string(body), "Choose a text channel.") {
+		t.Fatalf("voice %d %s", status, body)
+	}
+
+	status, body = call(t, http.MethodPost, guild+"/purges/lifetimes", map[string]any{"channelId": channelID, "preset": "15m"}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	status, body = call(t, http.MethodPost, guild+"/purges/lifetimes", map[string]any{"channelId": channelID, "preset": "24h"}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	saved := asMap(t, body)
+	if saved["preset"] != "24h" || saved["lifetimeSeconds"] != float64(86400) || saved["removed"] != float64(0) {
+		t.Fatalf("saved lifetime %s", body)
+	}
+	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	count := 0
+	for _, item := range asMap(t, body)["lifetimes"].([]any) {
+		if item.(map[string]any)["channelId"] == channelID {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("saving twice should replace the lifetime %s", body)
+	}
+
+	status, body = call(t, http.MethodDelete, guild+"/purges/lifetimes/"+channelID, nil, stack.GuestCookie)
+	if status != http.StatusForbidden {
+		t.Fatalf("guest delete %d %s", status, body)
+	}
+	status, body = call(t, http.MethodDelete, guild+"/purges/lifetimes/"+channelID, nil, stack.Cookie)
+	if status != http.StatusNoContent {
+		t.Fatalf("delete %d %s", status, body)
+	}
+	status, body = call(t, http.MethodDelete, guild+"/purges/lifetimes/"+channelID, nil, stack.Cookie)
+	if status != http.StatusNotFound {
+		t.Fatalf("delete twice %d %s", status, body)
 	}
 }
 

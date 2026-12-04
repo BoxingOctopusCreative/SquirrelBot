@@ -65,6 +65,29 @@ func TestNextPurgeRun(t *testing.T) {
 	}
 }
 
+func TestUpcomingPurgeRuns(t *testing.T) {
+	saved := time.Date(2026, 12, 4, 3, 40, 0, 0, time.UTC)
+	first := NextPurgeRun("", "*/15 * * * *", 900, saved)
+	got := UpcomingPurgeRuns("", "*/15 * * * *", 900, first, 3)
+	want := []time.Time{
+		time.Date(2026, 12, 4, 3, 45, 0, 0, time.UTC),
+		time.Date(2026, 12, 4, 4, 0, 0, 0, time.UTC),
+		time.Date(2026, 12, 4, 4, 15, 0, 0, time.UTC),
+	}
+	if len(got) != len(want) {
+		t.Fatalf("cron runs: %v", got)
+	}
+	for i := range want {
+		if !got[i].Equal(want[i]) {
+			t.Fatalf("cron run %d: %s, want %s", i, got[i], want[i])
+		}
+	}
+	daily := UpcomingPurgeRuns("24h", "", 86400, saved, 2)
+	if len(daily) != 2 || !daily[0].Equal(saved) || !daily[1].Equal(saved.Add(24*time.Hour)) {
+		t.Fatalf("preset runs: %v", daily)
+	}
+}
+
 func TestTooOldToBulkDelete(t *testing.T) {
 	now := time.Date(2026, 11, 27, 18, 0, 0, 0, time.UTC)
 	if TooOldToBulkDelete(now.Add(-12*24*time.Hour), now) {

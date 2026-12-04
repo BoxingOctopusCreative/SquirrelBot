@@ -51,9 +51,19 @@ export type ChannelPurge = {
 	intervalSeconds: number;
 	state: 'paused' | 'scheduled' | 'running' | 'missing';
 	nextRunAt?: string | null;
+	upcoming: string[];
 	lastRunAt?: string | null;
 	removed: number;
 	skipped: number;
+	error: string;
+};
+export type MessageLifetime = {
+	channelId: string;
+	preset: string;
+	lifetimeSeconds: number;
+	state: 'paused' | 'active' | 'missing';
+	lastSweepAt?: string | null;
+	removed: number;
 	error: string;
 };
 export type Role = { id: string; name: string; position: number; managed: boolean };

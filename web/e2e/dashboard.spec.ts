@@ -625,12 +625,12 @@ test.describe('dashboard', () => {
 		await page.getByLabel('Timed purge on').check();
 		await page.getByRole('button', { name: 'Save', exact: true }).click();
 		await expect(page.getByText('Saved. Timed purge updated.')).toBeVisible();
-		await page.getByLabel('Channel').selectOption({ label: '#general' });
-		await page.getByLabel('Interval').selectOption({ label: '1 hour' });
+		const createForm = page.locator('form').first();
+		await createForm.getByLabel('Channel').selectOption({ label: '#general' });
+		await createForm.getByLabel('Interval').selectOption({ label: '1 hour' });
 		await page.getByRole('button', { name: 'Save Schedule' }).click();
 		await expect(page.getByText('Saved. Schedule updated.')).toBeVisible();
 		const row = page.locator('li').filter({ hasText: '#general' });
-		const createForm = page.locator('form').first();
 		await expect(row.getByText('1 hour')).toBeVisible();
 		await expect(page.getByText(/Deleted \d+ messages/)).toHaveCount(0);
 		await row.getByRole('button', { name: 'Edit' }).click();
@@ -646,11 +646,32 @@ test.describe('dashboard', () => {
 		await createForm.getByLabel('Channel').selectOption({ label: '#announcements' });
 		await createForm.getByLabel('Interval').selectOption({ label: 'Custom' });
 		await expect(createForm.getByText('The shortest schedule is once a minute')).toBeVisible();
+		await createForm.getByLabel('Cron schedule').fill('0 0 1 1 *');
+		await expect(createForm.getByText('a custom schedule has to run at least once every 30 days')).toBeVisible();
 		await createForm.getByLabel('Cron schedule').fill('* * * * *');
+		await expect(createForm.getByText('First wipes after you save, in your local time:')).toBeVisible();
 		await createForm.getByRole('button', { name: 'Save Schedule' }).click();
 		await expect(page.getByText('Saved. Schedule updated.')).toBeVisible();
-		await expect(page.locator('li').filter({ hasText: '#announcements' }).getByText('* * * * *')).toBeVisible();
+		const custom = page.locator('li').filter({ hasText: '#announcements' });
+		await expect(custom.getByText('* * * * *')).toBeVisible();
+		await expect(custom.getByText('After that:')).toBeVisible();
 		await expect(row.getByRole('button', { name: 'Remove' })).toBeVisible();
+	});
+
+	test('sets a message lifetime', async ({ page }) => {
+		await openGuild(page);
+		await page.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: 'Timed Channel Purge' }).click();
+		await expect(page.getByRole('heading', { name: 'Message Lifetime' })).toBeVisible();
+		const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save Lifetime' }) });
+		await form.getByLabel('Channel').selectOption({ label: '#general' });
+		await form.getByLabel('Messages last').selectOption({ label: '15 minutes' });
+		await form.getByRole('button', { name: 'Save Lifetime' }).click();
+		await expect(page.getByText('Saved. Message lifetime updated.')).toBeVisible();
+		const row = page.locator('li').filter({ hasText: 'messages last 15 minutes' });
+		await expect(row).toContainText('#general');
+		await row.getByRole('button', { name: 'Remove' }).click();
+		await expect(page.getByText('Saved. Message lifetime removed.')).toBeVisible();
+		await expect(page.locator('li').filter({ hasText: 'messages last' })).toHaveCount(0);
 	});
 
 	test('saves an introduction template', async ({ page }) => {
