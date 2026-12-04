@@ -96,3 +96,13 @@ func NextPurgeRun(preset, cron string, seconds int, from time.Time) time.Time {
 	}
 	return from.UTC().Add(time.Duration(seconds) * time.Second)
 }
+
+// UpcomingPurgeRuns lists n wipes starting at first. A preset counts from when the
+// last wipe finished, so its later times can land a few seconds after the listed ones.
+func UpcomingPurgeRuns(preset, cron string, seconds int, first time.Time, n int) []time.Time {
+	out := make([]time.Time, 0, n)
+	for at := first.UTC(); len(out) < n; at = NextPurgeRun(preset, cron, seconds, at) {
+		out = append(out, at)
+	}
+	return out
+}

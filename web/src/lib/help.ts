@@ -55,7 +55,8 @@ export const helpSets: HelpSet[] = [
 				id: 'timed-channel-purge',
 				title: 'Timed Channel Purge',
 				body: [
-					'A channel can be cleared on a schedule. Someone who can manage the bot sets that schedule in the dashboard. This is separate from /purge, which deletes recent messages once.'
+					'A channel can be cleared on a schedule. Someone who can manage the bot sets that schedule in the dashboard. This is separate from /purge, which deletes recent messages once.',
+					'A channel can also give each message a lifetime. The bot deletes every message that long after it was posted, including messages already in the channel. Messages older than 14 days stay.'
 				]
 			},
 			{

@@ -643,6 +643,124 @@ func TestTimedPurgeRuns(t *testing.T) {
 	}
 }
 
+func TestTimedPurgeResumesAfterRestart(t *testing.T) {
+	ctx := t.Context()
+	guild := "/api/guilds/" + harness.GuildID
+	status, body := call(t, http.MethodPut, guild+"/purges/enabled", map[string]any{"enabled": true}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+
+	channelID := "777777777777777803"
+	stack.Discord.AddChannel(harness.GuildID, channelID, "resume", int(discordgo.ChannelTypeGuildText))
+	stack.Discord.AddMessage(channelID, harness.TargetUserID, "older")
+	stack.Discord.AddMessage(channelID, harness.TargetUserID, "old")
+	cursor := stack.Discord.AddMessage(channelID, harness.TargetUserID, "posted after the wipe started")
+	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": channelID, "preset": "1h"}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	if err := stack.InterruptPurge(ctx, harness.GuildID, channelID, cursor, 5); err != nil {
+		t.Fatal(err)
+	}
+	if err := stack.Restart(ctx); err != nil {
+		t.Fatal(err)
+	}
+	stack.Bot.RunDuePurges(ctx)
+
+	left := stack.Discord.Messages(channelID)
+	if len(left) != 1 || left[0].ID != cursor {
+		t.Fatalf("resume should only wipe messages older than the cursor, left %#v", left)
+	}
+	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	row := scheduleRow(t, body, channelID)
+	if row["state"] != "scheduled" || row["removed"] != float64(7) {
+		t.Fatalf("resumed wipe %s", body)
+	}
+}
+
+func TestMessageLifetimeRuns(t *testing.T) {
+	ctx := t.Context()
+	guild := "/api/guilds/" + harness.GuildID
+	status, body := call(t, http.MethodPut, guild+"/purges/enabled", map[string]any{"enabled": true}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+
+	channelID := "777777777777777804"
+	stack.Discord.AddChannel(harness.GuildID, channelID, "fleeting", int(discordgo.ChannelTypeGuildText))
+	ancient := stack.Discord.AddMessageAt(channelID, harness.TargetUserID, "ancient", time.Now().Add(-15*24*time.Hour), false, false)
+	expired := stack.Discord.AddMessageAt(channelID, harness.TargetUserID, "expired", time.Now().Add(-2*time.Hour), false, false)
+	almost := stack.Discord.AddMessageAt(channelID, harness.UserID, "almost", time.Now().Add(-50*time.Minute), false, false)
+	fresh := stack.Discord.AddMessage(channelID, harness.UserID, "fresh")
+	status, body = call(t, http.MethodPost, guild+"/purges/lifetimes", map[string]any{"channelId": channelID, "preset": "1h"}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	stack.Bot.RunDueExpiries(ctx)
+	left := map[string]bool{}
+	for _, message := range stack.Discord.Messages(channelID) {
+		left[message.ID] = true
+	}
+	if left[expired] || !left[almost] || !left[fresh] || !left[ancient] || len(left) != 3 {
+		t.Fatalf("messages after the first sweep %#v", left)
+	}
+
+	stack.Bot.RunDueExpiries(ctx)
+	if len(stack.Discord.Messages(channelID)) != 3 {
+		t.Fatal("a sweep ran before it was due")
+	}
+	late := stack.Discord.AddMessageAt(channelID, harness.TargetUserID, "late", time.Now().Add(-61*time.Minute), false, false)
+	if err := stack.MakeExpiryDue(ctx, harness.GuildID, channelID); err != nil {
+		t.Fatal(err)
+	}
+	stack.Bot.RunDueExpiries(ctx)
+	for _, message := range stack.Discord.Messages(channelID) {
+		if message.ID == late {
+			t.Fatal("a message past its lifetime stayed")
+		}
+	}
+	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	row := lifetimeRow(t, body, channelID)
+	if row["state"] != "active" || row["removed"] != float64(2) || row["error"] != "" || row["lastSweepAt"] == nil {
+		t.Fatalf("lifetime after sweeps %s", body)
+	}
+
+	wideID := "777777777777777805"
+	stack.Discord.AddChannel(harness.GuildID, wideID, "busy", int(discordgo.ChannelTypeGuildText))
+	for i := 0; i < 150; i++ {
+		stack.Discord.AddMessageAt(wideID, harness.TargetUserID, fmt.Sprintf("m%d", i), time.Now().Add(-20*time.Minute), false, false)
+	}
+	keep := stack.Discord.AddMessage(wideID, harness.TargetUserID, "keep")
+	status, body = call(t, http.MethodPost, guild+"/purges/lifetimes", map[string]any{"channelId": wideID, "preset": "15m"}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	stack.Bot.RunDueExpiries(ctx)
+	if got := stack.Discord.Messages(wideID); len(got) != 1 || got[0].ID != keep {
+		t.Fatalf("busy channel left %d messages", len(got))
+	}
+
+	goneID := "777777777777777806"
+	stack.Discord.AddChannel(harness.GuildID, goneID, "vanished", int(discordgo.ChannelTypeGuildText))
+	status, body = call(t, http.MethodPost, guild+"/purges/lifetimes", map[string]any{"channelId": goneID, "preset": "1h"}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	stack.Discord.RemoveChannel(goneID)
+	stack.Bot.RunDueExpiries(ctx)
+	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	if lifetimeRow(t, body, goneID)["state"] != "missing" {
+		t.Fatalf("missing channel %s", body)
+	}
+
+	status, body = call(t, http.MethodPut, guild+"/purges/enabled", map[string]any{"enabled": false}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	pausedID := "777777777777777807"
+	stack.Discord.AddChannel(harness.GuildID, pausedID, "resting", int(discordgo.ChannelTypeGuildText))
+	stack.Discord.AddMessageAt(pausedID, harness.TargetUserID, "old enough", time.Now().Add(-2*time.Hour), false, false)
+	status, body = call(t, http.MethodPost, guild+"/purges/lifetimes", map[string]any{"channelId": pausedID, "preset": "1h"}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	if asMap(t, body)["state"] != "paused" {
+		t.Fatalf("paused lifetime %s", body)
+	}
+	stack.Bot.RunDueExpiries(ctx)
+	if len(stack.Discord.Messages(pausedID)) != 1 {
+		t.Fatal("a paused message lifetime deleted a message")
+	}
+}
+
 func TestTicketLanes(t *testing.T) {
 	status, body := call(t, http.MethodGet, "/api/guilds/"+harness.GuildID, nil, stack.Cookie)
 	must(t, status, body, http.StatusOK)
@@ -857,6 +975,18 @@ func scheduleRow(t *testing.T, body []byte, channelID string) map[string]any {
 		}
 	}
 	t.Fatalf("schedule %s missing from %s", channelID, body)
+	return nil
+}
+
+func lifetimeRow(t *testing.T, body []byte, channelID string) map[string]any {
+	t.Helper()
+	for _, item := range asMap(t, body)["lifetimes"].([]any) {
+		row := item.(map[string]any)
+		if row["channelId"] == channelID {
+			return row
+		}
+	}
+	t.Fatalf("message lifetime %s missing from %s", channelID, body)
 	return nil
 }
 

@@ -262,7 +262,7 @@ func (s *Server) AddMessage(channelID, authorID, content string) string {
 func (s *Server) AddMessageAt(channelID, authorID, content string, at time.Time, bot, pinned bool) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	id := s.allocID()
+	id := s.messageID(at)
 	s.messages[id] = &messageState{
 		id: id, channelID: channelID, authorID: authorID, content: content,
 		timestamp: at.UTC(), bot: bot, pinned: pinned,
@@ -484,6 +484,19 @@ func (s *Server) tokenFor(access string) (tokenUser, bool) {
 
 func (s *Server) allocID() string {
 	return strconv.FormatInt(atomic.AddInt64(&s.nextID, 1), 10)
+}
+
+const discordEpochMs = 1420070400000
+
+// messageID encodes the post time the way Discord does, so a before= query
+// built from a time finds the messages posted earlier.
+func (s *Server) messageID(at time.Time) string {
+	ms := at.UnixMilli() - discordEpochMs
+	if ms < 0 {
+		ms = 0
+	}
+	seq := uint64(atomic.AddInt64(&s.nextID, 1)) & 0x3FFFFF
+	return strconv.FormatUint(uint64(ms)<<22|seq, 10)
 }
 
 func (m memberState) copy() Member {

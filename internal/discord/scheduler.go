@@ -23,6 +23,7 @@ func (b *Bot) RunScheduler(ctx context.Context) {
 			}
 			b.sendDueAnnouncements(ctx)
 			b.RunDuePurges(ctx)
+			b.RunDueExpiries(ctx)
 			b.awardVoiceXP(ctx)
 			b.expireEscalations(ctx)
 			b.warnGate(ctx)
