@@ -761,6 +761,127 @@ func TestMessageLifetimeRuns(t *testing.T) {
 	}
 }
 
+func TestSelfDestructRuns(t *testing.T) {
+	ctx := t.Context()
+	guild := "/api/guilds/" + harness.GuildID
+	status, body := call(t, http.MethodPut, guild+"/purges/enabled", map[string]any{"enabled": true}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+
+	channelID := "777777777777777810"
+	stack.Discord.AddChannel(harness.GuildID, channelID, "ephemeral", int(discordgo.ChannelTypeGuildText))
+	earlier := stack.Discord.AddMessageAt(channelID, harness.TargetUserID, "earlier", time.Now().Add(-3*time.Hour), false, false)
+	ancient := stack.Discord.AddMessageAt(channelID, harness.TargetUserID, "ancient", time.Now().Add(-15*24*time.Hour), false, false)
+	status, body = call(t, http.MethodPost, guild+"/purges/self-destruct", map[string]any{"channelId": channelID, "preset": "1h"}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	saved := asMap(t, body)
+	if saved["state"] != "active" || saved["backlogAt"] == nil {
+		t.Fatalf("saved self-destruct %s", body)
+	}
+
+	post := func(authorID string, bot bool, content string) string {
+		id := stack.Discord.AddMessage(channelID, authorID, content)
+		stack.Bot.HandleMessage(&discordgo.MessageCreate{Message: &discordgo.Message{
+			ID: id, ChannelID: channelID, GuildID: harness.GuildID, Content: content, Timestamp: time.Now(),
+			Author: &discordgo.User{ID: authorID, Bot: bot},
+		}})
+		return id
+	}
+	member := post(harness.TargetUserID, false, "hello")
+	botPost := post(harness.BotUserID, true, "beep")
+	stack.Bot.RunSelfDestructs(ctx)
+	if len(stack.Discord.Messages(channelID)) != 4 {
+		t.Fatal("a post self-destructed before its timer ran out")
+	}
+	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	if row := selfDestructRow(t, body, channelID); row["waiting"] != float64(2) {
+		t.Fatalf("waiting posts %s", body)
+	}
+
+	if err := stack.MakeSelfDestructsDue(ctx, channelID); err != nil {
+		t.Fatal(err)
+	}
+	stack.Bot.RunSelfDestructs(ctx)
+	left := map[string]bool{}
+	for _, message := range stack.Discord.Messages(channelID) {
+		left[message.ID] = true
+	}
+	if left[member] || left[botPost] || !left[earlier] || !left[ancient] || len(left) != 2 {
+		t.Fatalf("after post timers %#v", left)
+	}
+
+	if err := stack.MakeBacklogDue(ctx, harness.GuildID, channelID); err != nil {
+		t.Fatal(err)
+	}
+	stack.Bot.RunSelfDestructs(ctx)
+	if got := stack.Discord.Messages(channelID); len(got) != 1 || got[0].ID != ancient {
+		t.Fatalf("after the backlog %#v", got)
+	}
+	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	row := selfDestructRow(t, body, channelID)
+	if row["waiting"] != float64(0) || row["removed"] != float64(3) || row["backlogAt"] != nil || row["error"] != "" {
+		t.Fatalf("after the backlog %s", body)
+	}
+
+	stack.Bot.HandleMessage(&discordgo.MessageCreate{Message: &discordgo.Message{
+		ID: "1300000000000000001", ChannelID: channelID, GuildID: harness.GuildID, Timestamp: time.Now(),
+		Author: &discordgo.User{ID: harness.TargetUserID},
+	}})
+	if err := stack.MakeSelfDestructsDue(ctx, channelID); err != nil {
+		t.Fatal(err)
+	}
+	stack.Bot.RunSelfDestructs(ctx)
+	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	if row := selfDestructRow(t, body, channelID); row["waiting"] != float64(0) || row["error"] != "" {
+		t.Fatalf("an already-deleted post kept its timer %s", body)
+	}
+
+	status, body = call(t, http.MethodPost, guild+"/purges/self-destruct", map[string]any{"channelId": channelID, "preset": "24h"}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	if asMap(t, body)["backlogAt"] != nil {
+		t.Fatalf("a second save armed the backlog again %s", body)
+	}
+
+	goneID := "777777777777777811"
+	stack.Discord.AddChannel(harness.GuildID, goneID, "poof", int(discordgo.ChannelTypeGuildText))
+	status, body = call(t, http.MethodPost, guild+"/purges/self-destruct", map[string]any{"channelId": goneID, "preset": "1h"}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	stack.Discord.RemoveChannel(goneID)
+	if err := stack.MakeBacklogDue(ctx, harness.GuildID, goneID); err != nil {
+		t.Fatal(err)
+	}
+	stack.Bot.RunSelfDestructs(ctx)
+	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	if selfDestructRow(t, body, goneID)["state"] != "missing" {
+		t.Fatalf("missing channel %s", body)
+	}
+
+	status, body = call(t, http.MethodPut, guild+"/purges/enabled", map[string]any{"enabled": false}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	post(harness.TargetUserID, false, "while paused")
+	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	row = selfDestructRow(t, body, channelID)
+	if row["state"] != "paused" || row["waiting"] != float64(0) {
+		t.Fatalf("a paused channel armed a post %s", body)
+	}
+}
+
+func selfDestructRow(t *testing.T, body []byte, channelID string) map[string]any {
+	t.Helper()
+	for _, item := range asMap(t, body)["selfDestructs"].([]any) {
+		row := item.(map[string]any)
+		if row["channelId"] == channelID {
+			return row
+		}
+	}
+	t.Fatalf("self-destruct %s missing from %s", channelID, body)
+	return nil
+}
+
 func TestTicketLanes(t *testing.T) {
 	status, body := call(t, http.MethodGet, "/api/guilds/"+harness.GuildID, nil, stack.Cookie)
 	must(t, status, body, http.StatusOK)

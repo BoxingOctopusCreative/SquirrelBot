@@ -813,6 +813,45 @@ func TestMessageLifetimeAPI(t *testing.T) {
 	}
 }
 
+func TestSelfDestructAPI(t *testing.T) {
+	guild := "/api/guilds/" + harness.GuildID
+	channelID := "777777777777777812"
+	voiceID := "777777777777777813"
+	stack.Discord.AddChannel(harness.GuildID, channelID, "vanishing", 0)
+	stack.Discord.AddChannel(harness.GuildID, voiceID, "lounge", 2)
+
+	status, body := call(t, http.MethodPost, guild+"/purges/self-destruct", map[string]any{"channelId": channelID, "preset": "1h"}, stack.GuestCookie)
+	if status != http.StatusForbidden {
+		t.Fatalf("guest save %d %s", status, body)
+	}
+	status, body = call(t, http.MethodPost, guild+"/purges/self-destruct", map[string]any{"channelId": channelID, "preset": "12h"}, stack.Cookie)
+	if status != http.StatusBadRequest {
+		t.Fatalf("unknown preset %d %s", status, body)
+	}
+	status, body = call(t, http.MethodPost, guild+"/purges/self-destruct", map[string]any{"channelId": voiceID, "preset": "1h"}, stack.Cookie)
+	if status != http.StatusBadRequest || !strings.Contains(string(body), "Choose a text channel.") {
+		t.Fatalf("voice %d %s", status, body)
+	}
+	status, body = call(t, http.MethodPost, guild+"/purges/self-destruct", map[string]any{"channelId": channelID, "preset": "4h"}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	if saved := asMap(t, body); saved["preset"] != "4h" || saved["lifetimeSeconds"] != float64(14400) || saved["waiting"] != float64(0) {
+		t.Fatalf("saved self-destruct %s", body)
+	}
+
+	status, body = call(t, http.MethodDelete, guild+"/purges/self-destruct/"+channelID, nil, stack.GuestCookie)
+	if status != http.StatusForbidden {
+		t.Fatalf("guest delete %d %s", status, body)
+	}
+	status, body = call(t, http.MethodDelete, guild+"/purges/self-destruct/"+channelID, nil, stack.Cookie)
+	if status != http.StatusNoContent {
+		t.Fatalf("delete %d %s", status, body)
+	}
+	status, body = call(t, http.MethodDelete, guild+"/purges/self-destruct/"+channelID, nil, stack.Cookie)
+	if status != http.StatusNotFound {
+		t.Fatalf("delete twice %d %s", status, body)
+	}
+}
+
 func putProfile(t *testing.T, nick string) (int, []byte) {
 	t.Helper()
 	var buf bytes.Buffer

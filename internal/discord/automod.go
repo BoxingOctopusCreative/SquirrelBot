@@ -77,6 +77,7 @@ func (r *recentIDs) seen(id string) bool {
 }
 
 func (b *Bot) onMessage(s *discordgo.Session, m *discordgo.MessageCreate) {
+	b.armSelfDestruct(m)
 	if m.Author == nil || m.Author.Bot || m.GuildID == "" {
 		return
 	}

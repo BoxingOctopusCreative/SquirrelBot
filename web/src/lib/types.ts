@@ -66,6 +66,16 @@ export type MessageLifetime = {
 	removed: number;
 	error: string;
 };
+export type SelfDestruct = {
+	channelId: string;
+	preset: string;
+	lifetimeSeconds: number;
+	state: 'paused' | 'active' | 'missing';
+	backlogAt?: string | null;
+	waiting: number;
+	removed: number;
+	error: string;
+};
 export type Role = { id: string; name: string; position: number; managed: boolean };
 
 export type Gate = {
