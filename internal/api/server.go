@@ -147,6 +147,8 @@ func (s *Server) routes() {
 	guild.Delete("/purges/:channelID", s.deletePurge)
 	guild.Post("/purges/lifetimes", s.saveExpiry)
 	guild.Delete("/purges/lifetimes/:channelID", s.deleteExpiry)
+	guild.Post("/purges/self-destruct", s.saveSelfDestruct)
+	guild.Delete("/purges/self-destruct/:channelID", s.deleteSelfDestruct)
 	guild.Put("/starboard", s.putStarboard)
 	guild.Get("/levels", s.levels)
 	guild.Put("/levels", s.putLevels)

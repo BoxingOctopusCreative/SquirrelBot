@@ -674,6 +674,24 @@ test.describe('dashboard', () => {
 		await expect(page.locator('li').filter({ hasText: 'messages last' })).toHaveCount(0);
 	});
 
+	test('sets self-destructing posts', async ({ page }) => {
+		await openGuild(page);
+		await page.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: 'Timed Channel Purge' }).click();
+		await expect(page.getByRole('heading', { name: 'Self-Destructing Posts' })).toBeVisible();
+		const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save Timer' }) });
+		await form.getByLabel('Channel').selectOption({ label: '#general' });
+		await form.getByLabel('Self-destruct after').selectOption({ label: '4 hours' });
+		await form.getByRole('button', { name: 'Save Timer' }).click();
+		await expect(page.getByText('Saved. Self-destruct timer updated.')).toBeVisible();
+		const row = page.locator('li').filter({ hasText: 'posts self-destruct after 4 hours' });
+		await expect(row).toContainText('#general');
+		await expect(row).toContainText('Waiting: 0.');
+		await expect(row).toContainText('Posts from before you saved self-destruct at');
+		await row.getByRole('button', { name: 'Remove' }).click();
+		await expect(page.getByText('Saved. Self-destruct timer removed.')).toBeVisible();
+		await expect(page.locator('li').filter({ hasText: 'posts self-destruct after' })).toHaveCount(0);
+	});
+
 	test('saves an introduction template', async ({ page }) => {
 		const template = readFileSync(new URL('../../server-intro-example.md', import.meta.url), 'utf8');
 		await openGuild(page);

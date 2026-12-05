@@ -203,6 +203,27 @@ func (s *Stack) MakeExpiryDue(ctx context.Context, guildID, channelID string) er
 	return nil
 }
 
+// MakeSelfDestructsDue runs out every post timer in a channel.
+func (s *Stack) MakeSelfDestructsDue(ctx context.Context, channelID string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE self_destruct_posts SET delete_at = now() - interval '1 minute' WHERE channel_id = $1`, channelID)
+	return err
+}
+
+// MakeBacklogDue runs out the timer on posts that were in a channel before self-destruct.
+func (s *Stack) MakeBacklogDue(ctx context.Context, guildID, channelID string) error {
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE self_destruct_channels SET backlog_at = now() - interval '1 minute'
+		WHERE guild_id = $1 AND channel_id = $2 AND backlog_at IS NOT NULL`, guildID, channelID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return errors.New("no self-destruct backlog")
+	}
+	return nil
+}
+
 // Restart runs the recovery the bot does at startup.
 func (s *Stack) Restart(ctx context.Context) error {
 	return store.New(s.pool).RecoverStuckWork(ctx)

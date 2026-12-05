@@ -41,7 +41,84 @@ func (s *Server) purges(c *fiber.Ctx) error {
 	for _, item := range expiries {
 		lifetimes = append(lifetimes, viewExpiry(item, guild.PurgeEnabled))
 	}
-	return c.JSON(fiber.Map{"enabled": guild.PurgeEnabled, "schedules": schedules, "lifetimes": lifetimes})
+	destructs, err := s.store.ListSelfDestructChannels(c.UserContext(), guild.ID)
+	if err != nil {
+		return fail(c, fiber.StatusInternalServerError, "Could not load timed purge.")
+	}
+	selfDestructs := make([]fiber.Map, 0, len(destructs))
+	for _, item := range destructs {
+		selfDestructs = append(selfDestructs, viewSelfDestruct(item, guild.PurgeEnabled))
+	}
+	return c.JSON(fiber.Map{"enabled": guild.PurgeEnabled, "schedules": schedules, "lifetimes": lifetimes, "selfDestructs": selfDestructs})
+}
+
+func (s *Server) saveSelfDestruct(c *fiber.Ctx) error {
+	if err := s.requireBot(); err != nil {
+		return fail(c, fiber.StatusServiceUnavailable, err.Error())
+	}
+	var body struct {
+		ChannelID string `json:"channelId"`
+		Preset    string `json:"preset"`
+	}
+	if err := c.BodyParser(&body); err != nil {
+		return fail(c, fiber.StatusBadRequest, "Could not read that request.")
+	}
+	seconds, err := domain.ParseExpiryPreset(body.Preset)
+	if err != nil {
+		return fail(c, fiber.StatusBadRequest, err.Error())
+	}
+	guildID := c.Params("guildID")
+	if !domain.ValidSnowflake(body.ChannelID) {
+		return fail(c, fiber.StatusBadRequest, "Choose a text channel.")
+	}
+	channel, err := s.bot.Session().Channel(body.ChannelID)
+	if err != nil || channel.GuildID != guildID || !domain.PurgeChannelAllowed(int(channel.Type)) {
+		return fail(c, fiber.StatusBadRequest, "Choose a text channel.")
+	}
+	saved, err := s.store.SaveSelfDestructChannel(c.UserContext(), guildID, body.ChannelID, body.Preset, seconds, domain.SnowflakeAt(time.Now()))
+	if err != nil {
+		s.log.Error("save self-destruct", "err", err)
+		return fail(c, fiber.StatusInternalServerError, "Could not save that self-destruct timer.")
+	}
+	guild, err := s.store.GetGuild(c.UserContext(), guildID)
+	if err != nil {
+		return fail(c, fiber.StatusInternalServerError, "Could not load timed purge.")
+	}
+	return c.JSON(viewSelfDestruct(saved, guild.PurgeEnabled))
+}
+
+func (s *Server) deleteSelfDestruct(c *fiber.Ctx) error {
+	channelID := c.Params("channelID")
+	if !domain.ValidSnowflake(channelID) {
+		return fail(c, fiber.StatusNotFound, "That channel has no self-destruct timer.")
+	}
+	err := s.store.DeleteSelfDestructChannel(c.UserContext(), c.Params("guildID"), channelID)
+	if errors.Is(err, store.ErrNotFound) {
+		return fail(c, fiber.StatusNotFound, "That channel has no self-destruct timer.")
+	}
+	if err != nil {
+		return fail(c, fiber.StatusInternalServerError, "Could not delete that self-destruct timer.")
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func viewSelfDestruct(item store.SelfDestructChannel, enabled bool) fiber.Map {
+	state := "active"
+	if item.Status == "missing" {
+		state = "missing"
+	} else if !enabled {
+		state = "paused"
+	}
+	return fiber.Map{
+		"channelId":       item.ChannelID,
+		"preset":          item.Preset,
+		"lifetimeSeconds": item.LifetimeSeconds,
+		"state":           state,
+		"backlogAt":       item.BacklogAt,
+		"waiting":         item.Waiting,
+		"removed":         item.RemovedTotal,
+		"error":           item.Error,
+	}
 }
 
 func (s *Server) saveExpiry(c *fiber.Ctx) error {
