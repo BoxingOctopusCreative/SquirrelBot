@@ -73,7 +73,7 @@ The chart is `deploy/helm/squirrelbot`. It runs one replica with the Recreate st
 
 `--set` and a private values file make the chart create the Secret. To use a Secret that already exists, set `existingSecret` to its name. The chart then mounts that Secret and does not create one. The keys are `DATABASE_URL`, `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, and `SESSION_SECRET`.
 
-`deploy/flux/squirrelbot-kustomization.yaml` is a Flux Kustomization for the published chart. It reconciles `deploy/flux/squirrelbot`. Create a Secret named `squirrelbot` in the `squirrelbot` namespace before the first reconcile, with those keys. Point `sourceRef` at your Flux GitRepository when it is not named `flux-system`. Pin `version` in the HelmRelease to stop automatic upgrades.
+`deploy/flux/squirrelbot-kustomization.yaml` is an example Flux Kustomization for the published chart. It reconciles `deploy/flux/squirrelbot`, which uses placeholder values. Copy both into your own Flux repository and set `publicUrl` before you use them. Create a Secret named `squirrelbot` in the `squirrelbot` namespace before the first reconcile, with those keys. Point `sourceRef` at your Flux GitRepository when it is not named `flux-system`. Pin `version` in the HelmRelease to stop automatic upgrades.
 
 ```sh
 helm upgrade --install squirrelbot deploy/helm/squirrelbot \
@@ -116,6 +116,8 @@ gh label create release:none  --color CCCCCC --description "Merge without making
 ```
 
 The release tags the merge commit. It sets `version` and `appVersion` on the Helm chart it publishes. `deploy/helm/squirrelbot/Chart.yaml` on `main` stays as it was in that merge.
+
+Flux deploys each published chart to production. The HelmRelease lives in `BoxingOctopus/boc-eng-infra` under `apps/squirrelbot`. Flux polls GHCR every 10 minutes. The release workflow also calls a Flux webhook receiver, so a new chart usually rolls out within a minute. The webhook needs two repository secrets: `FLUX_RECEIVER_URL` is the receiver URL, and `FLUX_RECEIVER_TOKEN` matches the `token` key of the `squirrelbot-receiver` Secret in the cluster. Without them the release skips the webhook and Flux picks up the chart on its next poll.
 
 Each release includes:
 
