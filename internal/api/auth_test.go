@@ -1,12 +1,118 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/BoxingOctopus/squirrelbot/internal/store"
 )
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// guildListServer answers users/@me/guilds with status. Each call waits briefly so parallel callers overlap.
+func guildListServer(calls *atomic.Int32, status *atomic.Int32) *Server {
+	return &Server{
+		log:    slog.New(slog.NewTextHandler(io.Discard, nil)),
+		access: newAccessCache(),
+		client: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			calls.Add(1)
+			time.Sleep(20 * time.Millisecond)
+			body := `[{"id":"100000000000000001","name":"Canopy","owner":true,"permissions":"0"}]`
+			code := int(status.Load())
+			if code != http.StatusOK {
+				body = `{"message":"You are being rate limited."}`
+			}
+			return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}, nil
+		})},
+	}
+}
+
+func TestSessionGuildsSharesOneDiscordCall(t *testing.T) {
+	var calls, status atomic.Int32
+	status.Store(http.StatusOK)
+	s := guildListServer(&calls, &status)
+	session := store.Session{ID: "session", AccessToken: "token"}
+	var wg sync.WaitGroup
+	errs := make(chan error, 4)
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := s.sessionGuilds(context.Background(), session)
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("discord calls = %d, want 1", got)
+	}
+}
+
+func TestSessionGuildsReusesLastListWhenRateLimited(t *testing.T) {
+	var calls, status atomic.Int32
+	status.Store(http.StatusOK)
+	s := guildListServer(&calls, &status)
+	session := store.Session{ID: "session", AccessToken: "token"}
+	if _, err := s.sessionGuilds(context.Background(), session); err != nil {
+		t.Fatal(err)
+	}
+	entry := s.access.items[session.ID]
+	entry.fetched = time.Now().Add(-time.Minute)
+	s.access.items[session.ID] = entry
+	status.Store(http.StatusTooManyRequests)
+	list, err := s.sessionGuilds(context.Background(), session)
+	if err != nil {
+		t.Fatalf("rate-limited refresh failed: %v", err)
+	}
+	if len(list) != 1 || list[0].ID != "100000000000000001" {
+		t.Fatalf("list = %+v", list)
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("discord calls = %d, want 2", calls.Load())
+	}
+
+	entry.fetched = time.Now().Add(-accessStale - time.Second)
+	s.access.items[session.ID] = entry
+	if _, err := s.sessionGuilds(context.Background(), session); err == nil {
+		t.Fatal("a list older than accessStale was reused")
+	}
+}
+
+func TestSessionGuildsDoesNotReuseListForRevokedToken(t *testing.T) {
+	var calls, status atomic.Int32
+	status.Store(http.StatusOK)
+	s := guildListServer(&calls, &status)
+	session := store.Session{ID: "session", AccessToken: "token"}
+	if _, err := s.sessionGuilds(context.Background(), session); err != nil {
+		t.Fatal(err)
+	}
+	entry := s.access.items[session.ID]
+	entry.fetched = time.Now().Add(-time.Minute)
+	s.access.items[session.ID] = entry
+	status.Store(http.StatusUnauthorized)
+	if _, err := s.sessionGuilds(context.Background(), session); !errors.Is(err, errUnauthorized) {
+		t.Fatalf("err = %v, want errUnauthorized", err)
+	}
+}
 
 func TestDiscordAuthorizeSignsInWithoutInstalling(t *testing.T) {
 	raw := discordAuthorizeURL("app", "http://localhost:5173/auth/discord/callback", "state", false)
