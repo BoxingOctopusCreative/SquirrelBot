@@ -225,6 +225,8 @@ func (b *Bot) publishIntroduction(ctx context.Context, s *discordgo.Session, cfg
 }
 
 // SaveIntroductions creates or updates the channel and button, then stores the setting.
+// A non-empty next.ChannelID uses that existing channel as it is.
+// An empty one keeps SquirrelBot's own channel or creates it.
 func (b *Bot) SaveIntroductions(ctx context.Context, next store.IntroductionConfig) (store.IntroductionConfig, error) {
 	name, err := domain.IntroductionChannelName(next.ChannelName)
 	if err != nil {
@@ -232,6 +234,9 @@ func (b *Bot) SaveIntroductions(ctx context.Context, next store.IntroductionConf
 	}
 	if _, err := domain.IntroductionBlanks(next.Template); err != nil {
 		return store.IntroductionConfig{}, err
+	}
+	if next.ChannelID != "" && !domain.ValidSnowflake(next.ChannelID) {
+		return store.IntroductionConfig{}, errors.New("Pick a text channel in this server.")
 	}
 	guard := introGuard(next.GuildID)
 	guard.Lock()
@@ -242,6 +247,16 @@ func (b *Bot) SaveIntroductions(ctx context.Context, next store.IntroductionConf
 	}
 	current.ChannelName = name
 	current.Template = next.Template
+	var staleChannelID, staleButtonID string
+	if next.ChannelID != "" && next.ChannelID != current.ChannelID {
+		if err := b.checkIntroChannel(next.GuildID, next.ChannelID); err != nil {
+			return store.IntroductionConfig{}, err
+		}
+		staleChannelID, staleButtonID = current.ChannelID, current.ButtonMessageID
+		current.ChannelID = next.ChannelID
+		current.ChannelPicked = true
+		current.ButtonMessageID = ""
+	}
 	if !next.Enabled {
 		if current.ButtonMessageID != "" && current.ChannelID != "" {
 			b.deleteOwn(b.session, current.ChannelID, current.ButtonMessageID)
@@ -251,10 +266,11 @@ func (b *Bot) SaveIntroductions(ctx context.Context, next store.IntroductionConf
 		if err := b.store.SaveIntroductionConfig(ctx, current); err != nil {
 			return store.IntroductionConfig{}, errors.New("Could not save introductions.")
 		}
+		b.deleteOwn(b.session, staleChannelID, staleButtonID)
 		return current, nil
 	}
 	created := false
-	if current.ChannelID == "" || b.introChannelMissing(current.ChannelID) {
+	if next.ChannelID == "" && (current.ChannelID == "" || current.ChannelPicked || b.introChannelMissing(current.ChannelID)) {
 		if _, taken := b.introNameTaken(next.GuildID, name, ""); taken {
 			return store.IntroductionConfig{}, errors.New("That channel name is already in use.")
 		}
@@ -262,12 +278,16 @@ func (b *Bot) SaveIntroductions(ctx context.Context, next store.IntroductionConf
 		if err != nil {
 			return store.IntroductionConfig{}, err
 		}
+		staleChannelID, staleButtonID = current.ChannelID, current.ButtonMessageID
 		current.ChannelID = channel.ID
+		current.ChannelPicked = false
 		current.ButtonMessageID = ""
 		created = true
 	}
-	if err := b.syncIntroChannel(current.ChannelID, next.GuildID, name); err != nil {
-		return store.IntroductionConfig{}, err
+	if !current.ChannelPicked {
+		if err := b.syncIntroChannel(current.ChannelID, next.GuildID, name); err != nil {
+			return store.IntroductionConfig{}, err
+		}
 	}
 	if current.ButtonMessageID == "" || b.introMessageMissing(current.ChannelID, current.ButtonMessageID) {
 		button, err := b.sendIntroButton(b.session, current.ChannelID)
@@ -287,7 +307,17 @@ func (b *Bot) SaveIntroductions(ctx context.Context, next store.IntroductionConf
 	if err := b.store.SaveIntroductionConfig(ctx, current); err != nil {
 		return store.IntroductionConfig{}, errors.New("Could not save introductions.")
 	}
+	b.deleteOwn(b.session, staleChannelID, staleButtonID)
 	return current, nil
+}
+
+func (b *Bot) checkIntroChannel(guildID, channelID string) error {
+	channel, err := b.session.Channel(channelID)
+	if err != nil || channel.GuildID != guildID ||
+		(channel.Type != discordgo.ChannelTypeGuildText && channel.Type != discordgo.ChannelTypeGuildNews) {
+		return errors.New("Pick a text channel in this server.")
+	}
+	return nil
 }
 
 // IntroductionChannelMissing reports that Discord no longer has the channel.

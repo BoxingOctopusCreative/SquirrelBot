@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { refreshAll } from '$app/navigation';
 	import { Button, Card, Checkbox, Heading, Input, P } from 'flowbite-svelte';
 	import { untrack } from 'svelte';
 	import { sendJSON } from '#lib/api';
+	import ChannelSelect from '#lib/ChannelSelect.svelte';
 	import Field from '#lib/Field.svelte';
 	import LiquidCode from '#lib/LiquidCode.svelte';
 	import LiquidEditor from '#lib/LiquidEditor.svelte';
@@ -30,7 +32,10 @@
 **{{ "Hobbies/Interests" | ask: "interests" | multiline }}:** {{ interests }}
 **{{ "About Me" | ask: "about" | multiline }}:** {{ about }}
 `;
-	let settings = $state<Introductions>(untrack(() => ({ ...data.introductions })));
+	let settings = $state<Introductions>(untrack(() => ({
+		...data.introductions,
+		channelId: data.introductions.channelMissing ? '' : data.introductions.channelId
+	})));
 	let notice = $state('');
 	let busy = $state(false);
 
@@ -41,8 +46,10 @@
 			settings = await sendJSON<Introductions>(`/api/guilds/${data.bundle.guild.id}/introductions`, 'PUT', {
 				enabled: settings.enabled,
 				channelName: settings.channelName,
+				channelId: settings.channelId,
 				template: settings.template
 			});
+			await refreshAll();
 			notice = 'Saved. Introductions updated.';
 		} catch (err) {
 			notice = err instanceof Error ? err.message : 'Could not save.';
@@ -54,15 +61,23 @@
 
 <svelte:head><title>Introductions · SquirrelBot</title></svelte:head>
 <PageIntro kicker="Members" title="Introductions">
-	<P>Members read this channel and use the button. Only the bot can post. The button stays the latest message.</P>
+	<P>Members read this channel and use the button. The button stays the latest message.</P>
 </PageIntro>
 <Card size="xl" class="flex-col p-5">
 	<form class="grid gap-4" onsubmit={(event) => { event.preventDefault(); save(); }}>
 		<Checkbox bind:checked={settings.enabled}>Introductions on</Checkbox>
-		{#if settings.channelMissing}<P>That channel is gone.</P>{/if}
-		<Field label="Channel name" hint="Leave this empty to use introductions.">
-			<Input bind:value={settings.channelName} maxlength={100} placeholder="introductions" />
+		{#if settings.channelMissing}<P>That channel is gone. Pick another channel or create a new one.</P>{/if}
+		<Field
+			label="Channel"
+			hint="SquirrelBot posts the button in a channel you pick. It doesn't rename that channel or change its permissions."
+		>
+			<ChannelSelect channels={data.bundle.channels} bind:value={settings.channelId} emptyLabel="Create a new channel" />
 		</Field>
+		{#if !settings.channelId}
+			<Field label="Channel name" hint="SquirrelBot creates this channel when you save, or renames the one it made before. Only the bot can post there. Leave this empty to use introductions.">
+				<Input bind:value={settings.channelName} maxlength={100} placeholder="introductions" />
+			</Field>
+		{/if}
 		<Field label="Template" hint={templateHint}>
 			<LiquidEditor bind:value={settings.template} maxlength={4000} />
 		</Field>

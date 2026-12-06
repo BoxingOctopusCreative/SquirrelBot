@@ -8,6 +8,7 @@ import (
 type introductionBody struct {
 	Enabled     bool   `json:"enabled"`
 	ChannelName string `json:"channelName"`
+	ChannelID   string `json:"channelId"`
 	Template    string `json:"template"`
 }
 
@@ -39,6 +40,7 @@ func (s *Server) putIntroductions(c *fiber.Ctx) error {
 		GuildID:     c.Params("guildID"),
 		Enabled:     body.Enabled,
 		ChannelName: body.ChannelName,
+		ChannelID:   body.ChannelID,
 		Template:    body.Template,
 	})
 	if err != nil {
