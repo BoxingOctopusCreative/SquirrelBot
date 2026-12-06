@@ -778,6 +778,7 @@ func (s *Server) putConfessions(c *fiber.Ctx) error {
 		return fail(c, fiber.StatusInternalServerError, "Could not save confessions.")
 	}
 	cfg.Enabled = flagOr(c.Body(), "enabled", existing.Enabled)
+	cfg.ButtonMessageID = existing.ButtonMessageID
 	if err := s.store.SaveConfessionConfig(c.UserContext(), cfg); err != nil {
 		return fail(c, fiber.StatusInternalServerError, "Could not save confessions.")
 	}
@@ -785,7 +786,21 @@ func (s *Server) putConfessions(c *fiber.Ctx) error {
 	if err != nil {
 		return fail(c, fiber.StatusInternalServerError, "Could not save confessions.")
 	}
+	if s.bot != nil && s.bot.Ready() {
+		placed, err := s.bot.PlaceConfessionButtons(c.UserContext(), existing, saved)
+		if err != nil {
+			return fail(c, confessionButtonStatus(err), err.Error())
+		}
+		saved = placed
+	}
 	return c.JSON(saved)
+}
+
+func confessionButtonStatus(err error) int {
+	if err != nil && err.Error() == "Could not save confessions." {
+		return fiber.StatusInternalServerError
+	}
+	return fiber.StatusBadGateway
 }
 
 func (s *Server) listTickets(c *fiber.Ctx) error {

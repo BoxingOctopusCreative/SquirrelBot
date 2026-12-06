@@ -40,6 +40,10 @@ func (b *Bot) onInteraction(s *discordgo.Session, i *discordgo.InteractionCreate
 			b.verifyMember(s, i)
 		case customID == confessionOpenID:
 			b.openConfessionForm(s, i)
+		case customID == confessionPollID:
+			b.openConfessionPoll(s, i)
+		case customID == confessionReplyID:
+			b.openConfessionReply(s, i)
 		case strings.HasPrefix(customID, "sb:confess:"):
 			b.reviewConfession(s, i)
 		case strings.HasPrefix(customID, "sb:ticket:"):

@@ -37,7 +37,7 @@
 <svelte:head><title>Confessions · SquirrelBot</title></svelte:head>
 <PageIntro kicker="Community" title="Confessions">
 	<P>
-		Members send a note with /confession, or with Submit a Confession on an approved post. That button opens a form for the text and an optional file. The note lands in the review channel and tags the mod role. Moderators approve or reject it there. An approved note is posted in the confessions channel, and the author's name stays off that post. Set both channels here, or in Discord with /confession-review and /confession-channel. Those two commands are limited to moderators.
+		Members send a note with /confession, or with the buttons in the confessions channel. Saving that channel posts Submit a confession!, Submit a poll!, and Reply there. Submit a confession! opens a form for the text and an optional file. Submit a poll! asks for a question and choices. Reply sends a reply. Each one lands in the review channel and tags the mod role. Moderators approve or reject it there. An approved note is posted in the confessions channel, and the author's name stays off that post. The buttons stay on the newest post. Set both channels here, or in Discord with /confession-review and /confession-channel. Those two commands are limited to moderators.
 	</P>
 </PageIntro>
 <Card size="xl" class="flex-col p-5">
@@ -53,7 +53,7 @@
 			after="Save confessions to use it."
 			oncreated={(channel) => { cfg.reviewChannelId = channel.id; }}
 		/>
-		<Field label="Confessions channel" hint="Approved confessions are posted here. A channel you create here stays visible to members.">
+		<Field label="Confessions channel" hint="Approved confessions are posted here. Saving posts Submit a confession!, Submit a poll!, and Reply in this channel. A channel you create here stays visible to members.">
 			<ChannelSelect channels={data.bundle.channels} bind:value={cfg.channelId} />
 		</Field>
 		<CreateChannel

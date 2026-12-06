@@ -133,6 +133,7 @@ func (b *Bot) setConfessionChannel(s *discordgo.Session, i *discordgo.Interactio
 		editReply(s, i, "I could not load confessions for this server.")
 		return
 	}
+	previous := cfg
 	if review {
 		cfg.ReviewChannelID = channel.ID
 	} else {
@@ -157,7 +158,17 @@ func (b *Bot) setConfessionChannel(s *discordgo.Session, i *discordgo.Interactio
 		editReply(s, i, "Moderators will review confessions in "+name+". Only moderators should be able to read it.")
 		return
 	}
-	editReply(s, i, "Approved confessions will be posted in "+name+".")
+	placed, err := b.PlaceConfessionButtons(ctx, previous, cfg)
+	if err != nil {
+		b.log.Error("confession buttons", "guild", i.GuildID, "err", err)
+		editReply(s, i, err.Error())
+		return
+	}
+	if !placed.Enabled {
+		editReply(s, i, "Approved confessions will be posted in "+name+" once confessions are on.")
+		return
+	}
+	editReply(s, i, "Approved confessions will be posted in "+name+". I put Submit a confession!, Submit a poll!, and Reply in that channel.")
 }
 
 func (b *Bot) reviewConfession(s *discordgo.Session, i *discordgo.InteractionCreate) {
@@ -228,7 +239,7 @@ func (b *Bot) reviewConfession(s *discordgo.Session, i *discordgo.InteractionCre
 			}
 			file = downloaded
 		}
-		messageID, err := b.sendConfession(publicChannel, "", noMentions, publicConfessionEmbed(claimed.Body), submitConfessionButton(), file)
+		messageID, err := b.sendConfession(publicChannel, "", noMentions, publicConfessionEmbed(claimed.Body), confessionChannelButtons(), file)
 		if err != nil {
 			if releaseErr := b.store.ReleaseConfession(ctx, claimed.ID); releaseErr != nil {
 				b.log.Error("confession release", "guild", i.GuildID, "err", releaseErr)
@@ -243,6 +254,7 @@ func (b *Bot) reviewConfession(s *discordgo.Session, i *discordgo.InteractionCre
 			followupEphemeral(s, i, "I posted it, then could not save the record, so I removed the post.")
 			return
 		}
+		b.attachConfessionButtons(ctx, cfg, messageID)
 	}
 	b.finishConfessionReview(i, claimed)
 	if status == domain.ConfessionApproved {
