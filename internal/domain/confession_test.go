@@ -26,6 +26,31 @@ func TestCleanConfession(t *testing.T) {
 	}
 }
 
+func TestCleanPoll(t *testing.T) {
+	got, err := CleanPoll("  Tea or coffee?  ", "Tea\n\nCoffee")
+	if err != nil || got != "Tea or coffee?\n- Tea\n- Coffee" {
+		t.Fatalf("poll: %q %v", got, err)
+	}
+	if _, err := CleanPoll("", "Tea\nCoffee"); err == nil {
+		t.Fatal("blank question should fail")
+	}
+	if _, err := CleanPoll("Tea or coffee?", "Tea"); err == nil {
+		t.Fatal("one choice should fail")
+	}
+	if _, err := CleanPoll("hello @everyone", "Tea\nCoffee"); err != nil || strings.Contains(mustPoll(t, "hello @everyone", "Tea\nCoffee"), "@everyone") {
+		t.Fatal("broadcast ping should be neutralized")
+	}
+}
+
+func mustPoll(t *testing.T, question, options string) string {
+	t.Helper()
+	got, err := CleanPoll(question, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
 func TestValidateConfessionChannels(t *testing.T) {
 	if err := ValidateConfessionChannels("", ""); err != nil {
 		t.Fatal(err)

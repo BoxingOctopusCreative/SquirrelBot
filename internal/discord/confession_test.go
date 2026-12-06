@@ -74,17 +74,19 @@ func TestReviewMentionTagsOnlyTheModRole(t *testing.T) {
 	}
 }
 
-func TestSubmitConfessionButton(t *testing.T) {
-	raw, err := json.Marshal(submitConfessionButton())
+func TestConfessionChannelButtons(t *testing.T) {
+	raw, err := json.Marshal(confessionChannelButtons())
 	if err != nil {
 		t.Fatal(err)
 	}
 	body := string(raw)
-	if !strings.Contains(body, "Submit a Confession") || !strings.Contains(body, confessionOpenID) {
-		t.Fatalf("button %s", body)
+	for _, piece := range []string{"Submit a confession!", "Submit a poll!", "Reply", confessionOpenID, confessionPollID, confessionReplyID} {
+		if !strings.Contains(body, piece) {
+			t.Fatalf("missing %s in %s", piece, body)
+		}
 	}
 	if strings.Contains(body, "123456789012345678") {
-		t.Fatal("the public button should not carry an author id")
+		t.Fatal("the public buttons should not carry an author id")
 	}
 }
 

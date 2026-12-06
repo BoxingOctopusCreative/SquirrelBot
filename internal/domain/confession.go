@@ -48,6 +48,45 @@ func CleanConfession(text string) (string, error) {
 	return out, nil
 }
 
+// CleanPoll turns a question and one choice per line into the text moderators review.
+func CleanPoll(question, options string) (string, error) {
+	question = strings.TrimSpace(question)
+	if question == "" {
+		return "", fmt.Errorf("write a question")
+	}
+	if utf8.RuneCountInString(question) > 300 {
+		return "", fmt.Errorf("a question can be 300 characters")
+	}
+	question, err := CleanConfession(question)
+	if err != nil {
+		return "", err
+	}
+	var lines []string
+	for _, line := range strings.Split(options, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if utf8.RuneCountInString(line) > 80 {
+			return "", fmt.Errorf("each choice can be 80 characters")
+		}
+		lines = append(lines, line)
+	}
+	if len(lines) < 2 {
+		return "", fmt.Errorf("add at least two choices")
+	}
+	if len(lines) > 10 {
+		return "", fmt.Errorf("a poll can have 10 choices")
+	}
+	var b strings.Builder
+	b.WriteString(question)
+	for _, line := range lines {
+		b.WriteString("\n- ")
+		b.WriteString(line)
+	}
+	return CleanConfession(b.String())
+}
+
 // ValidateConfessionChannels checks the review channel and the public confessions channel.
 func ValidateConfessionChannels(reviewID, publicID string) error {
 	if !OptionalSnowflake(reviewID) {

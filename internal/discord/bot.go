@@ -167,6 +167,7 @@ func (b *Bot) registerCommands(s *discordgo.Session, appID string) error {
 func (b *Bot) onReady(s *discordgo.Session, r *discordgo.Ready) {
 	b.ready.Store(true)
 	go b.RestoreIntroButtons(context.Background())
+	go b.RestoreConfessionButtons(context.Background())
 	if err := s.UpdateWatchStatus(0, "the canopy"); err != nil {
 		b.log.Warn("set status", "err", err)
 	}

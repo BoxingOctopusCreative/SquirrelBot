@@ -16,6 +16,7 @@ type ConfessionConfig struct {
 	Enabled         bool   `json:"enabled"`
 	ReviewChannelID string `json:"reviewChannelId"`
 	ChannelID       string `json:"channelId"`
+	ButtonMessageID string `json:"-"`
 }
 
 type Confession struct {
@@ -36,9 +37,9 @@ type Confession struct {
 func (s *Store) GetConfessionConfig(ctx context.Context, guildID string) (ConfessionConfig, error) {
 	var cfg ConfessionConfig
 	err := s.pool.QueryRow(ctx, `
-		SELECT guild_id, enabled, review_channel_id, channel_id
+		SELECT guild_id, enabled, review_channel_id, channel_id, button_message_id
 		FROM confession_configs WHERE guild_id = $1`, guildID).Scan(
-		&cfg.GuildID, &cfg.Enabled, &cfg.ReviewChannelID, &cfg.ChannelID,
+		&cfg.GuildID, &cfg.Enabled, &cfg.ReviewChannelID, &cfg.ChannelID, &cfg.ButtonMessageID,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ConfessionConfig{GuildID: guildID, Enabled: true}, nil
@@ -48,15 +49,61 @@ func (s *Store) GetConfessionConfig(ctx context.Context, guildID string) (Confes
 
 func (s *Store) SaveConfessionConfig(ctx context.Context, cfg ConfessionConfig) error {
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO confession_configs (guild_id, enabled, review_channel_id, channel_id)
-		VALUES ($1, $2, $3, $4)
+		INSERT INTO confession_configs (guild_id, enabled, review_channel_id, channel_id, button_message_id)
+		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (guild_id) DO UPDATE SET
 			enabled = EXCLUDED.enabled,
 			review_channel_id = EXCLUDED.review_channel_id,
-			channel_id = EXCLUDED.channel_id`,
-		cfg.GuildID, cfg.Enabled, cfg.ReviewChannelID, cfg.ChannelID,
+			channel_id = EXCLUDED.channel_id,
+			button_message_id = EXCLUDED.button_message_id`,
+		cfg.GuildID, cfg.Enabled, cfg.ReviewChannelID, cfg.ChannelID, cfg.ButtonMessageID,
 	)
 	return err
+}
+
+func (s *Store) SetConfessionButtonMessage(ctx context.Context, guildID, messageID string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE confession_configs SET button_message_id = $2 WHERE guild_id = $1`, guildID, messageID)
+	return err
+}
+
+func (s *Store) ListActiveConfessionConfigs(ctx context.Context) ([]ConfessionConfig, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT guild_id, enabled, review_channel_id, channel_id, button_message_id
+		FROM confession_configs
+		WHERE enabled AND channel_id <> ''`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ConfessionConfig
+	for rows.Next() {
+		var cfg ConfessionConfig
+		if err := rows.Scan(&cfg.GuildID, &cfg.Enabled, &cfg.ReviewChannelID, &cfg.ChannelID, &cfg.ButtonMessageID); err != nil {
+			return nil, err
+		}
+		out = append(out, cfg)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) ConfessionByPublicMessage(ctx context.Context, guildID, messageID string) (Confession, bool, error) {
+	if messageID == "" {
+		return Confession{}, false, nil
+	}
+	item, err := scanConfession(s.pool.QueryRow(ctx, `
+		SELECT id, guild_id, author_id, author_name, body, status,
+		       review_channel_id, review_message_id, public_channel_id, public_message_id,
+		       reviewer_id, reviewer_name
+		FROM confessions
+		WHERE guild_id = $1 AND public_message_id = $2`, guildID, messageID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Confession{}, false, nil
+	}
+	if err != nil {
+		return Confession{}, false, err
+	}
+	return item, true, nil
 }
 
 func (s *Store) CountPendingConfessions(ctx context.Context, guildID, authorID string) (int, error) {
