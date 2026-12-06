@@ -227,6 +227,52 @@ func TestIntroductions(t *testing.T) {
 		t.Fatalf("rebuilt button %#v", messages)
 	}
 
+	voice := stack.Discord.AddChannel(harness.GuildID, "", "lounge", int(discordgo.ChannelTypeGuildVoice))
+	status, body = call(t, http.MethodPut, guild+"/introductions", map[string]any{
+		"enabled": true, "channelName": "introductions", "channelId": voice, "template": template,
+	}, stack.Cookie)
+	must(t, status, body, http.StatusBadRequest)
+	if !strings.Contains(string(body), "Pick a text channel in this server.") {
+		t.Fatalf("body %s", body)
+	}
+
+	picked := stack.Discord.AddChannel(harness.GuildID, "", "say-hello", int(discordgo.ChannelTypeGuildText))
+	status, body = call(t, http.MethodPut, guild+"/introductions", map[string]any{
+		"enabled": true, "channelName": "introductions", "channelId": picked, "template": template,
+	}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	if asMap(t, body)["channelId"] != picked {
+		t.Fatalf("picked %#v", asMap(t, body))
+	}
+	if messages := stack.Discord.Messages(picked); len(messages) != 1 || messages[0].Content != "Introduce yourself." {
+		t.Fatalf("picked button %#v", messages)
+	}
+	if _, buttons := countIntroPosts(newID); buttons != 0 {
+		t.Fatal("the old channel kept its button")
+	}
+	if channel, _ := stack.Discord.Channel(picked); channel.Name != "say-hello" || stack.Discord.Denies(picked, harness.GuildID, send) {
+		t.Fatalf("a picked channel was renamed or locked %#v", channel)
+	}
+	status, body = call(t, http.MethodPut, guild+"/introductions", map[string]any{
+		"enabled": true, "channelName": "introductions", "channelId": picked, "template": "Hello {{name}}",
+	}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	if channel, _ := stack.Discord.Channel(picked); channel.Name != "say-hello" || stack.Discord.Denies(picked, harness.GuildID, send) {
+		t.Fatalf("saving again renamed or locked the picked channel %#v", channel)
+	}
+
+	status, body = call(t, http.MethodPut, guild+"/introductions", map[string]any{
+		"enabled": true, "channelName": "fresh-intros", "channelId": "", "template": template,
+	}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	freshID, _ := asMap(t, body)["channelId"].(string)
+	if freshID == "" || freshID == picked || !stack.Discord.Denies(freshID, harness.GuildID, send) {
+		t.Fatalf("create after pick %#v", asMap(t, body))
+	}
+	if _, buttons := countIntroPosts(picked); buttons != 0 {
+		t.Fatal("the picked channel kept its button")
+	}
+
 	_, casesAfter := call(t, http.MethodGet, guild+"/cases", nil, stack.Cookie)
 	if string(casesBefore) != string(casesAfter) {
 		t.Fatal("an introduction opened a case")
