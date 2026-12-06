@@ -407,24 +407,48 @@ func managerRoleError(c *fiber.Ctx, err error) error {
 }
 
 func (s *Server) permissions(c *fiber.Ctx, session store.Session, guildID string) (int64, bool) {
-	guilds, ok := s.access.get(session.ID)
-	if !ok {
-		list, err := s.discordGuilds(c.UserContext(), session.AccessToken)
-		if err != nil {
-			return 0, false
-		}
-		guilds = map[string]int64{}
-		for _, guild := range list {
-			bits, _ := strconv.ParseInt(string(guild.Permissions), 10, 64)
-			if guild.Owner {
-				bits |= domain.PermAdministrator
-			}
-			guilds[guild.ID] = bits
-		}
-		s.access.set(session.ID, guilds)
+	list, err := s.sessionGuilds(c.UserContext(), session)
+	if err != nil {
+		return 0, false
 	}
-	bits, found := guilds[guildID]
-	return bits, found
+	for _, guild := range list {
+		if guild.ID == guildID {
+			return guildBits(guild), true
+		}
+	}
+	return 0, false
+}
+
+// sessionGuilds lists the servers Discord shows for this session.
+// Discord rate-limits users/@me/guilds per user, and one dashboard load asks for it from
+// parallel requests. Requests for the same session share one Discord call, and a failed
+// refresh reuses the last list until it goes stale.
+func (s *Server) sessionGuilds(ctx context.Context, session store.Session) ([]discordGuild, error) {
+	unlock := s.access.lock(session.ID)
+	defer unlock()
+	if list, ok := s.access.get(session.ID); ok {
+		return list, nil
+	}
+	list, err := s.discordGuilds(ctx, session.AccessToken)
+	if err != nil {
+		if !errors.Is(err, errUnauthorized) {
+			if last, ok := s.access.last(session.ID); ok {
+				s.log.Warn("discord guilds, using last list", "err", err)
+				return last, nil
+			}
+		}
+		return nil, err
+	}
+	s.access.set(session.ID, list)
+	return list, nil
+}
+
+func guildBits(guild discordGuild) int64 {
+	bits, _ := strconv.ParseInt(string(guild.Permissions), 10, 64)
+	if guild.Owner {
+		bits |= domain.PermAdministrator
+	}
+	return bits
 }
 
 func (s *Server) me(c *fiber.Ctx) error {
@@ -439,7 +463,7 @@ func (s *Server) me(c *fiber.Ctx) error {
 
 func (s *Server) guilds(c *fiber.Ctx) error {
 	session := c.Locals("session").(store.Session)
-	list, err := s.discordGuilds(c.UserContext(), session.AccessToken)
+	list, err := s.sessionGuilds(c.UserContext(), session)
 	if err != nil {
 		if errors.Is(err, errUnauthorized) {
 			return fail(c, fiber.StatusUnauthorized, "Sign in again.")
@@ -453,13 +477,8 @@ func (s *Server) guilds(c *fiber.Ctx) error {
 		IconURL string `json:"iconUrl"`
 	}
 	out := []item{}
-	cached := map[string]int64{}
 	for _, guild := range list {
-		bits, _ := strconv.ParseInt(string(guild.Permissions), 10, 64)
-		if guild.Owner {
-			bits |= domain.PermAdministrator
-		}
-		cached[guild.ID] = bits
+		bits := guildBits(guild)
 		if _, err := s.store.GetGuild(c.UserContext(), guild.ID); err != nil {
 			continue
 		}
@@ -474,7 +493,6 @@ func (s *Server) guilds(c *fiber.Ctx) error {
 		}
 		out = append(out, item{ID: guild.ID, Name: guild.Name, IconURL: iconURL(guild.ID, guild.Icon)})
 	}
-	s.access.set(session.ID, cached)
 	return c.JSON(fiber.Map{"guilds": out})
 }
 
@@ -524,37 +542,79 @@ func randomID() (string, error) {
 	return hex.EncodeToString(buf), nil
 }
 
+const (
+	accessFresh = 45 * time.Second
+	// accessStale bounds how long a revoked permission can survive while Discord refuses refreshes.
+	accessStale = 5 * time.Minute
+)
+
 type accessCache struct {
 	mu    sync.Mutex
 	items map[string]accessEntry
+	busy  map[string]*accessLock
 }
 
 type accessEntry struct {
-	guilds map[string]int64
-	exp    time.Time
+	guilds  []discordGuild
+	fetched time.Time
+}
+
+type accessLock struct {
+	mu      sync.Mutex
+	waiters int
 }
 
 func newAccessCache() *accessCache {
-	return &accessCache{items: map[string]accessEntry{}}
+	return &accessCache{items: map[string]accessEntry{}, busy: map[string]*accessLock{}}
 }
 
-func (c *accessCache) get(sessionID string) (map[string]int64, bool) {
+// lock holds off other requests for the same session until the returned func runs.
+func (c *accessCache) lock(sessionID string) func() {
+	c.mu.Lock()
+	l := c.busy[sessionID]
+	if l == nil {
+		l = &accessLock{}
+		c.busy[sessionID] = l
+	}
+	l.waiters++
+	c.mu.Unlock()
+	l.mu.Lock()
+	return func() {
+		l.mu.Unlock()
+		c.mu.Lock()
+		l.waiters--
+		if l.waiters == 0 {
+			delete(c.busy, sessionID)
+		}
+		c.mu.Unlock()
+	}
+}
+
+func (c *accessCache) get(sessionID string) ([]discordGuild, bool) {
+	return c.within(sessionID, accessFresh)
+}
+
+func (c *accessCache) last(sessionID string) ([]discordGuild, bool) {
+	return c.within(sessionID, accessStale)
+}
+
+func (c *accessCache) within(sessionID string, age time.Duration) ([]discordGuild, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	entry, ok := c.items[sessionID]
-	if !ok || time.Now().After(entry.exp) {
+	if !ok || time.Since(entry.fetched) > age {
 		return nil, false
 	}
 	return entry.guilds, true
 }
 
-func (c *accessCache) set(sessionID string, guilds map[string]int64) {
+func (c *accessCache) set(sessionID string, guilds []discordGuild) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if len(c.items) > 500 {
 		c.items = map[string]accessEntry{}
 	}
-	c.items[sessionID] = accessEntry{guilds: guilds, exp: time.Now().Add(45 * time.Second)}
+	c.items[sessionID] = accessEntry{guilds: guilds, fetched: time.Now()}
 }
 
 func (c *accessCache) drop(sessionID string) {
