@@ -411,7 +411,7 @@ func (b *Bot) canAssign(guildID, roleID string) error {
 	if err != nil {
 		return errors.New("I could not read my own roles.")
 	}
-	if domain.TopRolePosition(positions, botMember.Roles) <= target.Position {
+	if !domain.OutranksRole(positions, botMember.Roles, roleID) {
 		return errors.New("Move my role above that role, then try again.")
 	}
 	return nil

@@ -610,23 +610,131 @@ func TestDashboardJourney(t *testing.T) {
 		"enabled": true,
 	}, stack.Cookie)
 	must(t, status, body, http.StatusOK)
-	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/reaction-roles/channel", map[string]any{
-		"channelId": harness.GeneralChannelID,
+	reactionPath := "/api/guilds/" + harness.GuildID + "/reaction-roles"
+	messageText := func(channelID, messageID string) (string, bool) {
+		for _, message := range stack.Discord.Messages(channelID) {
+			if message.ID == messageID {
+				return message.Content, true
+			}
+		}
+		return "", false
+	}
+	status, body = call(t, http.MethodPost, reactionPath+"/sets", map[string]any{
+		"channelId": harness.AnnounceChannelID, "body": "Pick your **DM** preference.",
 	}, stack.Cookie)
-	must(t, status, body, http.StatusOK)
-	status, body = call(t, http.MethodPost, "/api/guilds/"+harness.GuildID+"/reaction-roles", map[string]any{
+	must(t, status, body, http.StatusCreated)
+	dmSet := asMap(t, body)
+	dmSetID := strconv.Itoa(int(dmSet["id"].(float64)))
+	dmMessageID, _ := dmSet["messageId"].(string)
+	if text, ok := messageText(harness.AnnounceChannelID, dmMessageID); !ok || text != "Pick your **DM** preference." {
+		t.Fatalf("set message %q %v", text, ok)
+	}
+	status, body = call(t, http.MethodPost, reactionPath+"/sets", map[string]any{
+		"channelId": harness.AnnounceChannelID, "body": "Pick your spaces.",
+		"allowRoleIds": []string{harness.MemberRoleID, harness.MemberRoleID}, "blockRoleIds": []string{harness.ModRoleID},
+	}, stack.Cookie)
+	must(t, status, body, http.StatusCreated)
+	spaceSet := asMap(t, body)
+	spaceSetID := strconv.Itoa(int(spaceSet["id"].(float64)))
+	if allow := spaceSet["allowRoleIds"].([]any); len(allow) != 1 || allow[0] != harness.MemberRoleID {
+		t.Fatalf("allow list %s", body)
+	}
+	status, body = call(t, http.MethodPost, reactionPath+"/sets", map[string]any{
+		"channelId": harness.AnnounceChannelID, "allowRoleIds": []string{"not-a-role"},
+	}, stack.Cookie)
+	must(t, status, body, http.StatusBadRequest)
+
+	status, body = call(t, http.MethodPost, reactionPath+"/sets/"+dmSetID+"/roles", map[string]any{
 		"emoji": "🔥", "roleId": harness.MemberRoleID,
 	}, stack.Cookie)
 	must(t, status, body, http.StatusCreated)
-	reactionID := int(asMap(t, body)["id"].(float64))
-	status, body = call(t, http.MethodGet, "/api/guilds/"+harness.GuildID+"/reaction-roles", nil, stack.Cookie)
-	must(t, status, body, http.StatusOK)
-	if !strings.Contains(string(body), "🔥") {
-		t.Fatalf("reactions %s", body)
+	reactionID := strconv.Itoa(int(asMap(t, body)["id"].(float64)))
+	status, body = call(t, http.MethodPost, reactionPath+"/sets/"+spaceSetID+"/roles", map[string]any{
+		"emoji": "🔥", "roleId": helperID,
+	}, stack.Cookie)
+	must(t, status, body, http.StatusCreated)
+	if text, _ := messageText(harness.AnnounceChannelID, dmMessageID); !strings.HasPrefix(text, "Pick your **DM** preference.\n\n🔥 ") {
+		t.Fatalf("set lines %q", text)
 	}
-	status, _ = call(t, http.MethodDelete, "/api/guilds/"+harness.GuildID+"/reaction-roles/"+strconv.Itoa(reactionID), nil, stack.Cookie)
+
+	status, body = call(t, http.MethodGet, reactionPath, nil, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	var listed struct {
+		Sets []struct {
+			ID    int `json:"id"`
+			Roles []struct {
+				Emoji  string `json:"emoji"`
+				RoleID string `json:"roleId"`
+			} `json:"roles"`
+		} `json:"sets"`
+	}
+	if err := json.Unmarshal(body, &listed); err != nil || len(listed.Sets) != 2 {
+		t.Fatalf("sets %s", body)
+	}
+	if listed.Sets[0].Roles[0].RoleID != harness.MemberRoleID || listed.Sets[1].Roles[0].RoleID != helperID {
+		t.Fatalf("each set keeps its own 🔥 role %s", body)
+	}
+
+	status, body = call(t, http.MethodPut, reactionPath+"/sets/"+dmSetID, map[string]any{
+		"channelId": harness.AnnounceChannelID, "body": "DM preferences", "embed": true,
+		"embedTitle": "Communication", "embedColor": 0x5865F2,
+	}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	if asMap(t, body)["messageId"] != dmMessageID {
+		t.Fatalf("same channel should edit in place %s", body)
+	}
+	if text, _ := messageText(harness.AnnounceChannelID, dmMessageID); !strings.HasPrefix(text, "Communication\nDM preferences") {
+		t.Fatalf("embed edit %q", text)
+	}
+	status, body = call(t, http.MethodPut, reactionPath+"/sets/"+dmSetID, map[string]any{
+		"channelId": harness.GeneralChannelID, "body": "DM preferences",
+	}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	movedID, _ := asMap(t, body)["messageId"].(string)
+	if movedID == "" || movedID == dmMessageID {
+		t.Fatalf("move should post a new message %s", body)
+	}
+	if _, ok := messageText(harness.AnnounceChannelID, dmMessageID); ok {
+		t.Fatal("old set message should be deleted after a move")
+	}
+	if text, _ := messageText(harness.GeneralChannelID, movedID); !strings.Contains(text, "🔥") {
+		t.Fatalf("moved message %q", text)
+	}
+
+	for i := 0; i < 19; i++ {
+		status, body = call(t, http.MethodPost, reactionPath+"/sets/"+dmSetID+"/roles", map[string]any{
+			"emoji": string(rune(0x1F600 + i)), "roleId": harness.MemberRoleID,
+		}, stack.Cookie)
+		must(t, status, body, http.StatusCreated)
+	}
+	status, body = call(t, http.MethodPost, reactionPath+"/sets/"+dmSetID+"/roles", map[string]any{
+		"emoji": "🌰", "roleId": harness.MemberRoleID,
+	}, stack.Cookie)
+	must(t, status, body, http.StatusBadRequest)
+	status, body = call(t, http.MethodPost, reactionPath+"/sets/"+spaceSetID+"/roles", map[string]any{
+		"emoji": "🌰", "roleId": harness.MemberRoleID,
+	}, stack.Cookie)
+	must(t, status, body, http.StatusCreated)
+
+	status, _ = call(t, http.MethodDelete, reactionPath+"/sets/"+spaceSetID+"/roles/"+reactionID, nil, stack.Cookie)
+	if status != http.StatusNotFound {
+		t.Fatalf("a role from another set should not delete %d", status)
+	}
+	status, _ = call(t, http.MethodDelete, reactionPath+"/sets/"+dmSetID+"/roles/"+reactionID, nil, stack.Cookie)
 	if status != http.StatusNoContent {
 		t.Fatalf("delete reaction %d", status)
+	}
+	status, _ = call(t, http.MethodDelete, reactionPath+"/sets/"+dmSetID, nil, stack.Cookie)
+	if status != http.StatusNoContent {
+		t.Fatalf("delete set %d", status)
+	}
+	if _, ok := messageText(harness.GeneralChannelID, movedID); ok {
+		t.Fatal("deleting a set should delete its message")
+	}
+	status, body = call(t, http.MethodGet, reactionPath, nil, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	if err := json.Unmarshal(body, &listed); err != nil || len(listed.Sets) != 1 {
+		t.Fatalf("sets after delete %s", body)
 	}
 
 	status, body = call(t, http.MethodGet, "/api/guilds/"+harness.GuildID+"/members?q=fern", nil, stack.Cookie)

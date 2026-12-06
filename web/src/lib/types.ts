@@ -29,8 +29,6 @@ export type Guild = {
 	announcementsEnabled: boolean;
 	reactionsEnabled: boolean;
 	purgeEnabled: boolean;
-	reactionChannelId: string;
-	reactionMessageId: string;
 	updatedAt: string;
 };
 
@@ -308,10 +306,22 @@ export type GateMember = {
 
 export type ReactionRole = {
 	id: number;
-	channelId: string;
-	messageId: string;
+	setId: number;
 	emoji: string;
 	roleId: string;
+};
+
+export type ReactionSet = {
+	id: number;
+	channelId: string;
+	messageId: string;
+	body: string;
+	embed: boolean;
+	embedTitle: string;
+	embedColor: number;
+	allowRoleIds: string[];
+	blockRoleIds: string[];
+	roles: ReactionRole[];
 };
 
 export type CustomCommand = {

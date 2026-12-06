@@ -56,7 +56,10 @@ func (s *Server) channelRoute(w http.ResponseWriter, r *http.Request, parts []st
 	}
 	if parts[3] == "reactions" {
 		s.mu.Lock()
-		_, ok := s.messages[messageID]
+		item, ok := s.messages[messageID]
+		if ok && r.Method == http.MethodDelete && len(parts) == 6 && parts[5] != "@me" {
+			item.removedReactions = append(item.removedReactions, parts[4]+"|"+parts[5])
+		}
 		s.mu.Unlock()
 		if !ok {
 			writeJSON(w, http.StatusNotFound, map[string]any{"message": "Unknown Message", "code": 10008})
@@ -242,11 +245,20 @@ func (s *Server) oneMessage(w http.ResponseWriter, r *http.Request, channelID, m
 		writeJSON(w, http.StatusOK, item.json())
 	case http.MethodPatch:
 		var body struct {
-			Content    *string         `json:"content"`
+			Content *string `json:"content"`
+			Embeds  []struct {
+				Title       string `json:"title"`
+				Description string `json:"description"`
+			} `json:"embeds"`
 			Components json.RawMessage `json:"components"`
 		}
 		if readJSON(r, &body) && body.Content != nil {
 			item.content = *body.Content
+			if item.content == "" {
+				for _, embed := range body.Embeds {
+					item.content = strings.TrimSpace(strings.Join([]string{item.content, embed.Title, embed.Description}, "\n"))
+				}
+			}
 		}
 		if len(body.Components) > 0 {
 			item.customIDs, item.labels = componentFields(body.Components)
@@ -356,6 +368,7 @@ func (s *Server) messageCopies(channelID string) []Message {
 			ID: item.id, ChannelID: item.channelID, AuthorID: item.authorID, Content: item.content,
 			MentionUsers: append([]string{}, item.mentionUsers...), MentionParse: append([]string{}, item.mentionParse...),
 			CustomIDs: append([]string{}, item.customIDs...), Labels: append([]string{}, item.labels...),
+			RemovedReactions: append([]string{}, item.removedReactions...),
 		})
 	}
 	return out

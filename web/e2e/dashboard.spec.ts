@@ -579,11 +579,18 @@ test.describe('dashboard', () => {
 		await page.getByLabel('Reaction roles on').check();
 		await page.getByRole('button', { name: 'Save', exact: true }).click();
 		await expect(page.getByText('Saved. Reaction roles updated.')).toBeVisible();
+		await page.getByRole('button', { name: 'New Role Set' }).click();
 		await page.getByPlaceholder('Channel name').fill('pick-roles');
 		await page.getByRole('button', { name: 'Create Channel' }).click();
 		await expect(page.getByText(/Created #pick-roles/)).toBeVisible();
-		await page.getByRole('button', { name: 'Save Channel' }).click();
-		await expect(page.getByText('Roles channel saved.')).toBeVisible();
+		await page.getByLabel('Message', { exact: true }).fill('Pick your **DM** preference.');
+		await page.getByLabel('Send as an embed').check();
+		await page.getByLabel('Embed title', { exact: true }).fill('Communication');
+		await page.getByLabel('Allowed roles').selectOption({ label: 'Members' });
+		await page.getByRole('button', { name: 'Save and Post' }).click();
+		await expect(page.getByText('Saved. SquirrelBot posted the roles message.')).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Edit Role Set' })).toBeVisible();
+		await expect(page.getByText('#pick-roles · 0 of 20 reactions')).toBeVisible();
 		await page.getByPlaceholder('Role name').fill('Helpers');
 		await page.getByRole('button', { name: 'Create Role' }).click();
 		await expect(page.getByText('Created Helpers.')).toBeVisible();
@@ -607,7 +614,13 @@ test.describe('dashboard', () => {
 		await emojiField.fill('🔥');
 		await page.getByRole('button', { name: 'Add Reaction Role' }).click();
 		await expect(page.getByText('Saved. The bot posted the reaction.')).toBeVisible();
-		await expect(page.getByText(/🔥/)).toBeVisible();
+		await expect(page.getByText('#pick-roles · 1 of 20 reactions')).toBeVisible();
+		await expect(page.getByText('🔥 · Helpers')).toBeVisible();
+		await page.getByRole('button', { name: 'Close' }).click();
+		await page.getByRole('button', { name: 'New Role Set' }).click();
+		await expect(page.getByRole('heading', { name: 'New Role Set' })).toBeVisible();
+		await page.getByRole('button', { name: 'Save and Post' }).click();
+		await expect(page.getByText('Pick a channel for this role set.')).toBeVisible();
 	});
 
 	test('shows the firecall case', async ({ page }) => {

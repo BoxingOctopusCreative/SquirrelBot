@@ -8,7 +8,7 @@ Moderation follows the usual staff tools: warn, kick, ban, timeout, case history
 
 Each server can give the bot its own display name and avatar. Members of that server see them in place of the application name and picture. The username stays the same on every server.
 
-Reaction roles live in a channel the admin picks. SquirrelBot posts one message there. Clicking a reaction grants the role. Removing the reaction takes it away. The reaction roles page can create a new role or use one that already exists. The dashboard can create a logging, announcements, roles, or starboard channel under a name you choose. A logging channel is hidden from members.
+Reaction roles come in role sets. Each set is one message in a channel the admin picks, with up to 20 reactions. Add as many sets as you need. Clicking a reaction grants the role. Removing the reaction takes it away. Each set has its own message text, an optional embed with a title and color, an allowed roles list, and a blocked roles list. When a member without an allowed role, or with a blocked role, clicks a reaction, SquirrelBot removes the reaction and grants nothing. The reaction roles page can create a new role or use one that already exists. The dashboard can create a logging, announcements, roles, or starboard channel under a name you choose. A logging channel is hidden from members.
 
 Starboard reposts a message after enough reactions of the emoji an admin picks. The default emoji is ⭐ and the default limit is 3. A member's reaction on their own message does not count unless the server allows it. Images from NSFW channels stay out unless that is turned on. Channels on the ignore list are skipped, and the starboard channel itself is never posted.
 

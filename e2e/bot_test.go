@@ -1099,6 +1099,89 @@ func scheduleRow(t *testing.T, body []byte, channelID string) map[string]any {
 	return nil
 }
 
+func TestReactionRoleSetGates(t *testing.T) {
+	base := "/api/guilds/" + harness.GuildID
+	status, body := call(t, http.MethodPut, base+"/reaction-roles/enabled", map[string]any{"enabled": true}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	status, body = call(t, http.MethodPost, base+"/roles", map[string]any{"name": "Acorn Club"}, stack.Cookie)
+	if status != http.StatusCreated && status != http.StatusOK {
+		t.Fatalf("role %d %s", status, body)
+	}
+	clubID := asMap(t, body)["id"].(string)
+	status, body = call(t, http.MethodPost, base+"/reaction-roles/sets", map[string]any{
+		"channelId": harness.AnnounceChannelID, "body": "Join the club.",
+		"allowRoleIds": []string{harness.MemberRoleID}, "blockRoleIds": []string{harness.ModRoleID},
+	}, stack.Cookie)
+	must(t, status, body, http.StatusCreated)
+	set := asMap(t, body)
+	setID := fmt.Sprint(int(set["id"].(float64)))
+	messageID := set["messageId"].(string)
+	status, body = call(t, http.MethodPost, base+"/reaction-roles/sets/"+setID+"/roles", map[string]any{
+		"emoji": "🌰", "roleId": clubID,
+	}, stack.Cookie)
+	must(t, status, body, http.StatusCreated)
+
+	react := func(userID string, added bool, member *discordgo.Member) {
+		reaction := &discordgo.MessageReaction{
+			UserID: userID, MessageID: messageID, ChannelID: harness.AnnounceChannelID, GuildID: harness.GuildID,
+			Emoji: discordgo.Emoji{Name: "🌰"},
+		}
+		if added {
+			stack.Bot.HandleReactionAdd(&discordgo.MessageReactionAdd{MessageReaction: reaction, Member: member})
+		} else {
+			stack.Bot.HandleReactionRemove(&discordgo.MessageReactionRemove{MessageReaction: reaction})
+		}
+	}
+	hasClub := func(userID string) bool {
+		member, ok := stack.Discord.Member(harness.GuildID, userID)
+		return ok && domain.ContainsID(member.Roles, clubID)
+	}
+	removed := func(userID string) bool {
+		for _, message := range stack.Discord.Messages(harness.AnnounceChannelID) {
+			if message.ID == messageID {
+				for _, entry := range message.RemovedReactions {
+					if entry == "🌰|"+userID {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	}
+
+	react(harness.TargetUserID, true, &discordgo.Member{Roles: []string{harness.MemberRoleID}})
+	if !hasClub(harness.TargetUserID) || removed(harness.TargetUserID) {
+		t.Fatal("an allowed member should get the role and keep the reaction")
+	}
+	react(harness.TargetUserID, false, nil)
+	if hasClub(harness.TargetUserID) {
+		t.Fatal("removing the reaction should drop the role")
+	}
+
+	if err := stack.Bot.Session().GuildMemberRoleAdd(harness.GuildID, harness.UserID, clubID); err != nil {
+		t.Fatal(err)
+	}
+	react(harness.UserID, true, nil)
+	if !removed(harness.UserID) {
+		t.Fatal("a member without an allowed role should have the reaction removed")
+	}
+	react(harness.UserID, false, nil)
+	if !hasClub(harness.UserID) {
+		t.Fatal("the bot's own reaction removal should not take away a role the member already had")
+	}
+
+	if err := stack.Bot.Session().GuildMemberRoleAdd(harness.GuildID, harness.GuestUserID, harness.ModRoleID); err != nil {
+		t.Fatal(err)
+	}
+	react(harness.GuestUserID, true, nil)
+	if hasClub(harness.GuestUserID) || !removed(harness.GuestUserID) {
+		t.Fatal("a blocked role should win over an allowed role")
+	}
+	if err := stack.Bot.Session().GuildMemberRoleRemove(harness.GuildID, harness.GuestUserID, harness.ModRoleID); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func lifetimeRow(t *testing.T, body []byte, channelID string) map[string]any {
 	t.Helper()
 	for _, item := range asMap(t, body)["lifetimes"].([]any) {

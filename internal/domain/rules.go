@@ -170,6 +170,24 @@ func TopRolePosition(positions map[string]int, roleIDs []string) int {
 	return top
 }
 
+// OutranksRole reports whether any of the given roles sits above targetID.
+// Discord lets roles share a position and ranks the older role (lower id) higher.
+func OutranksRole(positions map[string]int, roleIDs []string, targetID string) bool {
+	target := positions[targetID]
+	for _, id := range roleIDs {
+		if id == targetID {
+			continue
+		}
+		if positions[id] > target {
+			return true
+		}
+		if positions[id] == target && (len(id) < len(targetID) || len(id) == len(targetID) && id < targetID) {
+			return true
+		}
+	}
+	return false
+}
+
 // ApplyTemplate replaces the small set of placeholders used in welcome, leave, and gate messages.
 func ApplyTemplate(template string, values map[string]string) string {
 	pairs := make([]string, 0, len(values)*2)

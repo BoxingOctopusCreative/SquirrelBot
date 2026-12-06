@@ -31,6 +31,7 @@ type Bot struct {
 	ready   atomic.Bool
 	spam    *spamTracker
 	muted   *recentIDs
+	refused *recentIDs
 	xp      *xpGrants
 	voices  *voiceRoster
 	once    sync.Once
@@ -66,6 +67,7 @@ func New(token string, st *store.Store, log *slog.Logger) (*Bot, error) {
 		log:     log,
 		spam:    newSpamTracker(),
 		muted:   newRecentIDs(),
+		refused: newRecentIDs(),
 		xp:      newXPGrants(),
 		voices:  newVoiceRoster(),
 	}
@@ -135,6 +137,16 @@ func (b *Bot) HandleMessageDelete(event *discordgo.MessageDelete) {
 // HandleMessage runs custom commands and automod for one message.
 func (b *Bot) HandleMessage(m *discordgo.MessageCreate) {
 	b.onMessage(b.session, m)
+}
+
+// HandleReactionAdd runs reaction roles and the starboard for one added reaction.
+func (b *Bot) HandleReactionAdd(event *discordgo.MessageReactionAdd) {
+	b.onReactionAdd(b.session, event)
+}
+
+// HandleReactionRemove runs reaction roles and the starboard for one removed reaction.
+func (b *Bot) HandleReactionRemove(event *discordgo.MessageReactionRemove) {
+	b.onReactionRemove(b.session, event)
 }
 
 // HandleMemberRemove runs the leave message and member-leave log for one departure.

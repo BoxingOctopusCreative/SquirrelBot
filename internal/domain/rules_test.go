@@ -72,6 +72,25 @@ func TestTopRolePosition(t *testing.T) {
 	}
 }
 
+func TestOutranksRole(t *testing.T) {
+	positions := map[string]int{"1568007779296481400": 2, "1568493595244368006": 1, "1579168908060131470": 1, "99": 1}
+	if !OutranksRole(positions, []string{"1568493595244368006"}, "1579168908060131470") {
+		t.Fatal("an older role at the same position ranks higher")
+	}
+	if OutranksRole(positions, []string{"1579168908060131470"}, "1568493595244368006") {
+		t.Fatal("a newer role at the same position ranks lower")
+	}
+	if !OutranksRole(positions, []string{"99"}, "1579168908060131470") {
+		t.Fatal("a shorter snowflake is older")
+	}
+	if !OutranksRole(positions, []string{"1579168908060131470", "1568007779296481400"}, "1568493595244368006") {
+		t.Fatal("a higher position ranks higher")
+	}
+	if OutranksRole(positions, []string{"1579168908060131470"}, "1579168908060131470") {
+		t.Fatal("a role does not outrank itself")
+	}
+}
+
 func TestPermissions(t *testing.T) {
 	if !CanManageGuild(PermAdministrator) {
 		t.Fatal("administrators can manage the server")
