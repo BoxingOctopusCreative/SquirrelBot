@@ -61,6 +61,8 @@ type Message struct {
 	MentionParse []string
 	CustomIDs    []string
 	Labels       []string
+	// RemovedReactions lists "emoji|userID" for each member reaction the bot removed.
+	RemovedReactions []string
 }
 
 // Server answers the Discord REST and OAuth calls the bot and dashboard make.
@@ -137,6 +139,8 @@ type messageState struct {
 	mentionParse []string
 	customIDs    []string
 	labels       []string
+
+	removedReactions []string
 }
 
 type interactionState struct {
