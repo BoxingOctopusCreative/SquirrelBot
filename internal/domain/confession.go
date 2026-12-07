@@ -87,16 +87,22 @@ func CleanPoll(question, options string) (string, error) {
 	return CleanConfession(b.String())
 }
 
-// ValidateConfessionChannels checks the review channel and the public confessions channel.
-func ValidateConfessionChannels(reviewID, publicID string) error {
+// ValidateConfessionChannels checks the review channel, the public channel, and the log channel.
+func ValidateConfessionChannels(reviewID, publicID, logID string) error {
 	if !OptionalSnowflake(reviewID) {
 		return fmt.Errorf("the review channel is not a valid id")
 	}
 	if !OptionalSnowflake(publicID) {
 		return fmt.Errorf("the confessions channel is not a valid id")
 	}
+	if !OptionalSnowflake(logID) {
+		return fmt.Errorf("the log channel is not a valid id")
+	}
 	if reviewID != "" && reviewID == publicID {
 		return fmt.Errorf("use a different channel for review and for posted confessions")
+	}
+	if logID != "" && (logID == reviewID || logID == publicID) {
+		return fmt.Errorf("use a different channel for the confession log")
 	}
 	return nil
 }

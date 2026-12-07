@@ -16,6 +16,7 @@ type ConfessionConfig struct {
 	Enabled         bool   `json:"enabled"`
 	ReviewChannelID string `json:"reviewChannelId"`
 	ChannelID       string `json:"channelId"`
+	LogChannelID    string `json:"logChannelId"`
 	ButtonMessageID string `json:"-"`
 }
 
@@ -37,9 +38,9 @@ type Confession struct {
 func (s *Store) GetConfessionConfig(ctx context.Context, guildID string) (ConfessionConfig, error) {
 	var cfg ConfessionConfig
 	err := s.pool.QueryRow(ctx, `
-		SELECT guild_id, enabled, review_channel_id, channel_id, button_message_id
+		SELECT guild_id, enabled, review_channel_id, channel_id, log_channel_id, button_message_id
 		FROM confession_configs WHERE guild_id = $1`, guildID).Scan(
-		&cfg.GuildID, &cfg.Enabled, &cfg.ReviewChannelID, &cfg.ChannelID, &cfg.ButtonMessageID,
+		&cfg.GuildID, &cfg.Enabled, &cfg.ReviewChannelID, &cfg.ChannelID, &cfg.LogChannelID, &cfg.ButtonMessageID,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ConfessionConfig{GuildID: guildID, Enabled: true}, nil
@@ -49,14 +50,15 @@ func (s *Store) GetConfessionConfig(ctx context.Context, guildID string) (Confes
 
 func (s *Store) SaveConfessionConfig(ctx context.Context, cfg ConfessionConfig) error {
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO confession_configs (guild_id, enabled, review_channel_id, channel_id, button_message_id)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO confession_configs (guild_id, enabled, review_channel_id, channel_id, log_channel_id, button_message_id)
+		VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (guild_id) DO UPDATE SET
 			enabled = EXCLUDED.enabled,
 			review_channel_id = EXCLUDED.review_channel_id,
 			channel_id = EXCLUDED.channel_id,
+			log_channel_id = EXCLUDED.log_channel_id,
 			button_message_id = EXCLUDED.button_message_id`,
-		cfg.GuildID, cfg.Enabled, cfg.ReviewChannelID, cfg.ChannelID, cfg.ButtonMessageID,
+		cfg.GuildID, cfg.Enabled, cfg.ReviewChannelID, cfg.ChannelID, cfg.LogChannelID, cfg.ButtonMessageID,
 	)
 	return err
 }
@@ -69,7 +71,7 @@ func (s *Store) SetConfessionButtonMessage(ctx context.Context, guildID, message
 
 func (s *Store) ListActiveConfessionConfigs(ctx context.Context) ([]ConfessionConfig, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT guild_id, enabled, review_channel_id, channel_id, button_message_id
+		SELECT guild_id, enabled, review_channel_id, channel_id, log_channel_id, button_message_id
 		FROM confession_configs
 		WHERE enabled AND channel_id <> ''`)
 	if err != nil {
@@ -79,7 +81,7 @@ func (s *Store) ListActiveConfessionConfigs(ctx context.Context) ([]ConfessionCo
 	var out []ConfessionConfig
 	for rows.Next() {
 		var cfg ConfessionConfig
-		if err := rows.Scan(&cfg.GuildID, &cfg.Enabled, &cfg.ReviewChannelID, &cfg.ChannelID, &cfg.ButtonMessageID); err != nil {
+		if err := rows.Scan(&cfg.GuildID, &cfg.Enabled, &cfg.ReviewChannelID, &cfg.ChannelID, &cfg.LogChannelID, &cfg.ButtonMessageID); err != nil {
 			return nil, err
 		}
 		out = append(out, cfg)

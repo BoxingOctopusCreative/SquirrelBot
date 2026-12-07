@@ -96,6 +96,8 @@ func (b *Bot) routeCommand(s *discordgo.Session, i *discordgo.InteractionCreate)
 		b.setConfessionReview(s, i)
 	case "confession-channel":
 		b.setConfessionBoard(s, i)
+	case "confession-log":
+		b.setConfessionLog(s, i)
 	case "gate":
 		b.gateCommand(s, i)
 	case "rank":

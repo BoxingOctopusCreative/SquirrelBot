@@ -90,6 +90,42 @@ func TestConfessionChannelButtons(t *testing.T) {
 	}
 }
 
+func TestConfessionLogEmbedRecordsTheDecision(t *testing.T) {
+	approved := confessionLogEmbed(store.Confession{
+		GuildID: "1563178517187923998", AuthorID: "123456789012345678", AuthorName: "Acorn",
+		Body: "I ate the last acorn", Status: domain.ConfessionApproved, ReviewerName: "Mod",
+		PublicChannelID: "1579212793671061514", PublicMessageID: "1579218801130471717",
+	}, true)
+	if approved.Title != "Confession approved" {
+		t.Fatalf("title %s", approved.Title)
+	}
+	raw, err := json.Marshal(approved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(raw)
+	for _, piece := range []string{"Acorn", "123456789012345678", "Approved by Mod", "The review message has the file.", "https://discord.com/channels/1563178517187923998/1579212793671061514/1579218801130471717"} {
+		if !strings.Contains(body, piece) {
+			t.Fatalf("missing %s in %s", piece, body)
+		}
+	}
+	rejected := confessionLogEmbed(store.Confession{
+		AuthorID: "123456789012345678", AuthorName: "Acorn", Body: "nope",
+		Status: domain.ConfessionRejected, ReviewerName: "Mod",
+	}, false)
+	if rejected.Title != "Confession rejected" {
+		t.Fatalf("title %s", rejected.Title)
+	}
+	raw, err = json.Marshal(rejected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = string(raw)
+	if strings.Contains(body, "discord.com/channels") || strings.Contains(body, "The review message has the file.") {
+		t.Fatalf("rejected log should not invent a post or a file: %s", body)
+	}
+}
+
 func TestConfessionFormComponents(t *testing.T) {
 	raw, err := json.Marshal(confessionFormComponents())
 	if err != nil {

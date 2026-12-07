@@ -140,7 +140,7 @@ export const helpSets: HelpSet[] = [
 				id: 'confessions',
 				title: 'Confessions',
 				body: [
-					'Any member can submit a confession with /confession, or with the buttons in the confessions channel. Saving that channel posts Submit a confession!, Submit a poll!, and Reply there. A confession can include text and an optional file. A poll asks for a question and choices. A reply sends a reply. Each one goes to a review channel and tags the mod role. Moderators approve or reject it. An approved note is posted without the author\'s name, and the buttons stay on the newest post. A review channel created from the dashboard is hidden from members. A moderator chooses the review channel with /confession-review and the public channel with /confession-channel.'
+					'Any member can submit a confession with /confession, or with the buttons in the confessions channel. Saving that channel posts Submit a confession!, Submit a poll!, and Reply there. A confession can include text and an optional file. A poll asks for a question and choices. A reply sends a reply. Each one goes to a review channel and tags the mod role. Moderators approve or reject it. An approved note is posted without the author\'s name, and the buttons stay on the newest post. The log channel keeps each decision, including who sent it. A review channel or log channel created from the dashboard is hidden from members. A moderator chooses the review channel with /confession-review, the public channel with /confession-channel, and the log channel with /confession-log.'
 				]
 			},
 			{

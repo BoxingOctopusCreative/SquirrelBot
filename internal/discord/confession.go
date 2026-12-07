@@ -60,7 +60,11 @@ func (b *Bot) beginConfession(s *discordgo.Session, i *discordgo.InteractionCrea
 		_ = respondEphemeral(s, i, "You already have confessions waiting. A moderator needs to review those first.")
 		return false
 	}
-	return deferReply(s, i, true) == nil
+	if err := deferReply(s, i, true); err != nil {
+		b.log.Warn("confession defer", "guild", i.GuildID, "err", err)
+		return false
+	}
+	return true
 }
 
 func (b *Bot) postConfession(s *discordgo.Session, i *discordgo.InteractionCreate, body string, file *confessionFile) {
@@ -87,6 +91,7 @@ func (b *Bot) postConfession(s *discordgo.Session, i *discordgo.InteractionCreat
 	content, mentions := reviewMention(guild.ModRoleID)
 	messageID, err := b.sendConfession(cfg.ReviewChannelID, content, mentions, reviewConfessionEmbed(created), confessionButtons(created.ID), file)
 	if err != nil {
+		b.log.Error("confession review post", "guild", i.GuildID, "channel", cfg.ReviewChannelID, "err", err)
 		_ = b.store.DeleteConfession(ctx, created.ID)
 		editReply(s, i, err.Error())
 		return
@@ -102,14 +107,18 @@ func (b *Bot) postConfession(s *discordgo.Session, i *discordgo.InteractionCreat
 }
 
 func (b *Bot) setConfessionReview(s *discordgo.Session, i *discordgo.InteractionCreate) {
-	b.setConfessionChannel(s, i, true)
+	b.setConfessionChannel(s, i, "review")
 }
 
 func (b *Bot) setConfessionBoard(s *discordgo.Session, i *discordgo.InteractionCreate) {
-	b.setConfessionChannel(s, i, false)
+	b.setConfessionChannel(s, i, "public")
 }
 
-func (b *Bot) setConfessionChannel(s *discordgo.Session, i *discordgo.InteractionCreate, review bool) {
+func (b *Bot) setConfessionLog(s *discordgo.Session, i *discordgo.InteractionCreate) {
+	b.setConfessionChannel(s, i, "log")
+}
+
+func (b *Bot) setConfessionChannel(s *discordgo.Session, i *discordgo.InteractionCreate, kind string) {
 	if _, ok := b.permit(i, access{perm: domain.PermModerateMembers, mod: true, admin: true}); !ok {
 		return
 	}
@@ -134,12 +143,15 @@ func (b *Bot) setConfessionChannel(s *discordgo.Session, i *discordgo.Interactio
 		return
 	}
 	previous := cfg
-	if review {
+	switch kind {
+	case "review":
 		cfg.ReviewChannelID = channel.ID
-	} else {
+	case "log":
+		cfg.LogChannelID = channel.ID
+	default:
 		cfg.ChannelID = channel.ID
 	}
-	if err := domain.ValidateConfessionChannels(cfg.ReviewChannelID, cfg.ChannelID); err != nil {
+	if err := domain.ValidateConfessionChannels(cfg.ReviewChannelID, cfg.ChannelID, cfg.LogChannelID); err != nil {
 		editReply(s, i, err.Error())
 		return
 	}
@@ -154,8 +166,12 @@ func (b *Bot) setConfessionChannel(s *discordgo.Session, i *discordgo.Interactio
 	} else {
 		name = "#" + name
 	}
-	if review {
+	if kind == "review" {
 		editReply(s, i, "Moderators will review confessions in "+name+". Only moderators should be able to read it.")
+		return
+	}
+	if kind == "log" {
+		editReply(s, i, "Approved and rejected confessions will be recorded in "+name+". Only moderators should be able to read it.")
 		return
 	}
 	placed, err := b.PlaceConfessionButtons(ctx, previous, cfg)
@@ -255,13 +271,15 @@ func (b *Bot) reviewConfession(s *discordgo.Session, i *discordgo.InteractionCre
 			return
 		}
 		b.attachConfessionButtons(ctx, cfg, messageID)
+		claimed.PublicMessageID = messageID
 	}
 	b.finishConfessionReview(i, claimed)
+	note := b.logConfessionDecision(cfg, claimed, i.Message)
 	if status == domain.ConfessionApproved {
-		followupEphemeral(s, i, "Posted.")
+		followupEphemeral(s, i, "Posted."+note)
 		return
 	}
-	followupEphemeral(s, i, "Rejected.")
+	followupEphemeral(s, i, "Rejected."+note)
 }
 
 func (b *Bot) finishConfessionReview(i *discordgo.InteractionCreate, item store.Confession) {
@@ -366,6 +384,41 @@ func reviewConfessionEmbed(item store.Confession) *discordgo.MessageEmbed {
 		})
 	}
 	return embed
+}
+
+func confessionLogEmbed(item store.Confession, hasFile bool) *discordgo.MessageEmbed {
+	embed := reviewConfessionEmbed(item)
+	if hasFile {
+		embed.Fields = append(embed.Fields, &discordgo.MessageEmbedField{
+			Name:  "File",
+			Value: "The review message has the file.",
+		})
+	}
+	if item.PublicMessageID != "" && domain.ValidSnowflake(item.PublicChannelID) && domain.ValidSnowflake(item.GuildID) {
+		embed.Fields = append(embed.Fields, &discordgo.MessageEmbedField{
+			Name:  "Post",
+			Value: fmt.Sprintf("https://discord.com/channels/%s/%s/%s", item.GuildID, item.PublicChannelID, item.PublicMessageID),
+		})
+	}
+	return embed
+}
+
+// logConfessionDecision copies a finished confession into the log channel.
+// The decision stands even when the log post fails. The returned note is empty on success.
+func (b *Bot) logConfessionDecision(cfg store.ConfessionConfig, item store.Confession, review *discordgo.Message) string {
+	if b == nil || b.session == nil || !domain.ValidSnowflake(cfg.LogChannelID) {
+		return ""
+	}
+	_, hasFile := firstAttachment(review)
+	_, err := b.session.ChannelMessageSendComplex(cfg.LogChannelID, &discordgo.MessageSend{
+		Embeds:          []*discordgo.MessageEmbed{confessionLogEmbed(item, hasFile)},
+		AllowedMentions: noMentions,
+	})
+	if err != nil {
+		b.log.Warn("confession log", "guild", item.GuildID, "err", err)
+		return " I could not write the confession log."
+	}
+	return ""
 }
 
 func publicConfessionEmbed(body string) *discordgo.MessageEmbed {

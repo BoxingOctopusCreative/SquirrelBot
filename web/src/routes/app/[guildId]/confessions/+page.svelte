@@ -37,7 +37,7 @@
 <svelte:head><title>Confessions · SquirrelBot</title></svelte:head>
 <PageIntro kicker="Community" title="Confessions">
 	<P>
-		Members send a note with /confession, or with the buttons in the confessions channel. Saving that channel posts Submit a confession!, Submit a poll!, and Reply there. Submit a confession! opens a form for the text and an optional file. Submit a poll! asks for a question and choices. Reply sends a reply. Each one lands in the review channel and tags the mod role. Moderators approve or reject it there. An approved note is posted in the confessions channel, and the author's name stays off that post. The buttons stay on the newest post. Set both channels here, or in Discord with /confession-review and /confession-channel. Those two commands are limited to moderators.
+		Members send a note with /confession, or with the buttons in the confessions channel. Saving that channel posts Submit a confession!, Submit a poll!, and Reply there. Submit a confession! opens a form for the text and an optional file. Submit a poll! asks for a question and choices. Reply sends a reply. Each one lands in the review channel and tags the mod role. Moderators approve or reject it there. An approved note is posted in the confessions channel, and the author's name stays off that post. The buttons stay on the newest post. The log channel keeps each decision, including who sent it. Set the channels here, or in Discord with /confession-review, /confession-channel, and /confession-log. Those commands are limited to moderators.
 	</P>
 </PageIntro>
 <Card size="xl" class="flex-col p-5">
@@ -61,6 +61,15 @@
 			purpose="confessions"
 			after="Save confessions to use it."
 			oncreated={(channel) => { cfg.channelId = channel.id; }}
+		/>
+		<Field label="Log channel" hint="Approved and rejected confessions are recorded here, including who sent them. A channel you create here is hidden from members.">
+			<ChannelSelect channels={data.bundle.channels} bind:value={cfg.logChannelId} />
+		</Field>
+		<CreateChannel
+			guildId={data.bundle.guild.id}
+			purpose="confession-log"
+			after="Save confessions to use it."
+			oncreated={(channel) => { cfg.logChannelId = channel.id; }}
 		/>
 		<div class="flex flex-wrap items-center gap-3">
 			<Button type="submit" disabled={busy}>Save Confessions</Button>
