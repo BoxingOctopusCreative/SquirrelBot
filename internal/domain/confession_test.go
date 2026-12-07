@@ -52,19 +52,29 @@ func mustPoll(t *testing.T, question, options string) string {
 }
 
 func TestValidateConfessionChannels(t *testing.T) {
-	if err := ValidateConfessionChannels("", ""); err != nil {
+	if err := ValidateConfessionChannels("", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	review := "777777777777777771"
 	public := "777777777777777772"
-	if err := ValidateConfessionChannels(review, public); err != nil {
+	logID := "777777777777777773"
+	if err := ValidateConfessionChannels(review, public, logID); err != nil {
 		t.Fatal(err)
 	}
-	if err := ValidateConfessionChannels(review, review); err == nil {
+	if err := ValidateConfessionChannels(review, review, ""); err == nil {
 		t.Fatal("the same channel should fail")
 	}
-	if err := ValidateConfessionChannels("nope", ""); err == nil {
+	if err := ValidateConfessionChannels(review, public, review); err == nil {
+		t.Fatal("the log channel should not match review")
+	}
+	if err := ValidateConfessionChannels(review, public, public); err == nil {
+		t.Fatal("the log channel should not match the public channel")
+	}
+	if err := ValidateConfessionChannels("nope", "", ""); err == nil {
 		t.Fatal("bad review id should fail")
+	}
+	if err := ValidateConfessionChannels(review, public, "nope"); err == nil {
+		t.Fatal("bad log id should fail")
 	}
 }
 

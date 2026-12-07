@@ -52,6 +52,10 @@ func TestSetupPurpose(t *testing.T) {
 	if !ok || private {
 		t.Fatal("confessions should be public")
 	}
+	_, private, ok = SetupPurpose("confession-log")
+	if !ok || !private {
+		t.Fatal("confession log should be private")
+	}
 	_, private, ok = SetupPurpose("ticket-panel")
 	if !ok || private {
 		t.Fatal("ticket panel should be public")

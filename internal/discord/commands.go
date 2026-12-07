@@ -90,6 +90,8 @@ func commandDefs() []*discordgo.ApplicationCommand {
 			channel("channel", "Private channel for the mod team", true)),
 		cmd("confession-channel", "Set the channel where approved confessions are posted",
 			channel("channel", "Channel members can read", true)),
+		cmd("confession-log", "Set the channel where approved and rejected confessions are recorded",
+			channel("channel", "Private channel for the mod team", true)),
 		cmd("gate", "Check the application deadline or post the application message",
 			&discordgo.ApplicationCommandOption{
 				Type: discordgo.ApplicationCommandOptionString, Name: "action", Description: "What to do", Required: true,

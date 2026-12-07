@@ -131,6 +131,7 @@ export type ConfessionConfig = {
 	enabled: boolean;
 	reviewChannelId: string;
 	channelId: string;
+	logChannelId: string;
 };
 
 export type TicketChannel = {

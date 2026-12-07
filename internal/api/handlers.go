@@ -770,7 +770,7 @@ func (s *Server) putConfessions(c *fiber.Ctx) error {
 		return fail(c, fiber.StatusBadRequest, "Could not read that request.")
 	}
 	cfg.GuildID = c.Params("guildID")
-	if err := domain.ValidateConfessionChannels(cfg.ReviewChannelID, cfg.ChannelID); err != nil {
+	if err := domain.ValidateConfessionChannels(cfg.ReviewChannelID, cfg.ChannelID, cfg.LogChannelID); err != nil {
 		return fail(c, fiber.StatusBadRequest, err.Error())
 	}
 	existing, err := s.store.GetConfessionConfig(c.UserContext(), cfg.GuildID)
