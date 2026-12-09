@@ -6,6 +6,7 @@
 	import Notice from '#lib/Notice.svelte';
 	import PageIntro from '#lib/PageIntro.svelte';
 	import type { Bundle, ReactionSet } from '#lib/types';
+	import { storedEmojiFace } from '#lib/emoji/catalog';
 	import ReactionSetEditor from './ReactionSetEditor.svelte';
 
 	let { data }: { data: { bundle: Bundle; sets: ReactionSet[] } } = $props();
@@ -86,7 +87,9 @@
 			<div class="grid gap-1">
 				<strong>{channelName(set.channelId)} · {set.roles.length} of 20 reactions</strong>
 				<span class="text-sm text-gray-600 dark:text-gray-300">
-					{set.roles.length ? set.roles.map((item) => `${item.emoji} ${roleName(item.roleId)}`).join(', ') : 'No reactions yet.'}
+					{set.roles.length
+						? set.roles.map((item) => `${storedEmojiFace(item.emoji, data.bundle.emojis ?? []).label} ${roleName(item.roleId)}`).join(', ')
+						: 'No reactions yet.'}
 				</span>
 				{#if !set.messageId}<span class="text-sm">Not posted yet. Edit and save it to post the message.</span>{/if}
 			</div>

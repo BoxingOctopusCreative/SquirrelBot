@@ -3,6 +3,7 @@ package discord
 import (
 	"context"
 	"errors"
+	"net/url"
 
 	"github.com/BoxingOctopus/squirrelbot/internal/domain"
 	"github.com/bwmarrin/discordgo"
@@ -60,7 +61,7 @@ func (b *Bot) grantReactionRole(ctx context.Context, guildID, channelID, userID,
 		}
 		if err != nil || member == nil || !domain.MayPickUp(member.Roles, set.AllowRoleIDs, set.BlockRoleIDs) {
 			b.refused.mark(refusal)
-			if err := b.session.MessageReactionRemove(channelID, messageID, key, userID); err != nil {
+			if err := b.session.MessageReactionRemove(channelID, messageID, reactionAPIEmoji(key), userID); err != nil {
 				b.refused.seen(refusal)
 			}
 			return true
@@ -138,14 +139,14 @@ func (b *Bot) PlaceReaction(guildID, channelID, messageID, emoji, roleID string)
 	if err := b.canAssign(guildID, roleID); err != nil {
 		return err
 	}
-	if err := b.session.MessageReactionAdd(channelID, messageID, emoji); err != nil {
+	if err := b.session.MessageReactionAdd(channelID, messageID, reactionAPIEmoji(emoji)); err != nil {
 		switch statusOf(err) {
 		case 403:
 			return errors.New("I need Add Reactions in that channel, and my role must sit above the role you picked.")
 		case 404:
 			return errors.New("That message is gone, or I cannot see the channel.")
 		default:
-			return errors.New("Discord refused that emoji. For a custom emoji, use name:id from this server.")
+			return errors.New("Discord refused that emoji.")
 		}
 	}
 	return nil
@@ -155,7 +156,16 @@ func (b *Bot) LiftReaction(channelID, messageID, emoji string) {
 	if b.session == nil {
 		return
 	}
-	_ = b.session.MessageReactionRemove(channelID, messageID, emoji, "@me")
+	_ = b.session.MessageReactionRemove(channelID, messageID, reactionAPIEmoji(emoji), "@me")
+}
+
+// reactionAPIEmoji encodes a server emoji for Discord's reaction route.
+// The route treats name:id as one path segment, so the colon has to be escaped.
+func reactionAPIEmoji(emoji string) string {
+	if _, _, ok := domain.SplitCustomEmoji(emoji); !ok {
+		return emoji
+	}
+	return url.QueryEscape(emoji)
 }
 
 func emojiKey(emoji discordgo.Emoji) string {

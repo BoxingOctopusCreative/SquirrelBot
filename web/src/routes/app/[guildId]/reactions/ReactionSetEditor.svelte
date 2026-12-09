@@ -7,6 +7,7 @@
 	import CreateChannel from '#lib/CreateChannel.svelte';
 	import CreateRole from '#lib/CreateRole.svelte';
 	import EmojiField from '#lib/EmojiField.svelte';
+	import { storedEmojiFace } from '#lib/emoji/catalog';
 	import Field from '#lib/Field.svelte';
 	import IdMultiSelect from '#lib/IdMultiSelect.svelte';
 	import Notice from '#lib/Notice.svelte';
@@ -183,7 +184,7 @@
 		<Heading tag="h3" class="text-lg font-semibold">Reactions</Heading>
 		<P class="text-sm">A message holds up to 20 reactions. Add another role set for more roles.</P>
 		<form class="grid gap-4" onsubmit={addRole}>
-			<Field label="Emoji" hint="Type :rofl: or :flag_ca:, or open the picker. A server emoji is name:id.">
+			<Field label="Emoji" hint="Type :rofl: or :flag_ca:, or open the picker. Custom emoji from this server are in the picker too.">
 				<EmojiField bind:value={emoji} emojis={bundle.emojis ?? []} serverName={bundle.guild.name} required />
 			</Field>
 			<Field label="Role" hint="Pick a role, or create one.">
@@ -202,8 +203,12 @@
 		</form>
 		<section class="grid gap-3">
 			{#each set.roles as item (item.id)}
+				{@const face = storedEmojiFace(item.emoji, bundle.emojis ?? [])}
 				<Card size="xl" class="flex-row items-center justify-between gap-3 p-4">
-					<strong>{item.emoji} · {roleName(item.roleId)}</strong>
+					<strong class="inline-flex items-center gap-2">
+						{#if face.image}<img src={face.image} alt="" class="h-6 w-6 object-contain" />{/if}
+						{face.label} · {roleName(item.roleId)}
+					</strong>
 					<Button color="red" size="sm" type="button" onclick={() => removeRole(item.id)}>Delete</Button>
 				</Card>
 			{:else}

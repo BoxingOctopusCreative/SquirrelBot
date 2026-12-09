@@ -118,7 +118,7 @@ export const helpSets: HelpSet[] = [
 				id: 'reaction-roles',
 				title: 'Reaction Roles',
 				body: [
-					'Reaction roles come in role sets. Each set is one message in a channel someone who can manage the bot picks, with up to 20 reactions. A server can have many sets. Adding a reaction grants the role. Removing the reaction removes the role. The role can be a new one or one that already exists.',
+					'Reaction roles come in role sets. Each set is one message in a channel someone who can manage the bot picks, with up to 20 reactions. A server can have many sets. The emoji can be a standard emoji or a custom emoji from this server. Adding a reaction grants the role. Removing the reaction removes the role. The role can be a new one or one that already exists.',
 					'Each set has its own message text, and it can go out as an embed with a title and color. A set can allow only members with certain roles, or block members with certain roles. A blocked role wins over an allowed one. When a member can\'t pick up a role, the bot removes their reaction.'
 				]
 			},

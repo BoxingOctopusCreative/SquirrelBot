@@ -170,10 +170,14 @@ func (s *Server) createReactionRole(c *fiber.Ctx) error {
 	if err := c.BodyParser(&body); err != nil {
 		return fail(c, fiber.StatusBadRequest, "Could not read that request.")
 	}
-	body.Emoji = strings.TrimSpace(body.Emoji)
-	if !validEmoji(body.Emoji) || !domain.ValidSnowflake(body.RoleID) {
-		return fail(c, fiber.StatusBadRequest, "Choose an emoji and a role.")
+	emoji, err := s.reactionEmoji(c.Params("guildID"), body.Emoji)
+	if err != nil || !domain.ValidSnowflake(body.RoleID) {
+		if err == nil {
+			err = errors.New("Choose an emoji and a role.")
+		}
+		return fail(c, fiber.StatusBadRequest, err.Error())
 	}
+	body.Emoji = emoji
 	if err := s.requireBot(); err != nil {
 		return fail(c, fiber.StatusServiceUnavailable, err.Error())
 	}
@@ -279,6 +283,32 @@ func (s *Server) refreshReactionSet(ctx context.Context, guildID string, setID i
 	}
 }
 
+// reactionEmoji keeps a unicode emoji and rewrites a server emoji to the name Discord has now.
+// A custom emoji has to belong to this guild.
+func (s *Server) reactionEmoji(guildID, emoji string) (string, error) {
+	emoji = strings.TrimSpace(emoji)
+	if !validEmoji(emoji) {
+		return "", errors.New("Choose an emoji and a role.")
+	}
+	_, id, custom := domain.SplitCustomEmoji(emoji)
+	if !custom {
+		return emoji, nil
+	}
+	if s.bot == nil || s.bot.Session() == nil {
+		return "", errors.New("I could not load this server's emoji.")
+	}
+	found, err := s.bot.Session().GuildEmojis(guildID)
+	if err != nil {
+		return "", errors.New("I could not load this server's emoji.")
+	}
+	for _, item := range found {
+		if item != nil && item.ID == id && item.Name != "" {
+			return item.Name + ":" + item.ID, nil
+		}
+	}
+	return "", errors.New("Choose an emoji from this server.")
+}
+
 func (s *Server) reactionView(set store.ReactionSet) domain.ReactionPanel {
 	names := map[string]string{}
 	if len(set.Roles) > 0 {
@@ -289,9 +319,22 @@ func (s *Server) reactionView(set store.ReactionSet) domain.ReactionPanel {
 			names = found
 		}
 	}
+	animated := map[string]bool{}
+	if s.bot != nil && s.bot.Session() != nil {
+		emojis, err := s.bot.Session().GuildEmojis(set.GuildID)
+		if err != nil {
+			s.log.Warn("reaction emoji", "guild", set.GuildID, "err", err)
+		}
+		for _, emoji := range emojis {
+			if emoji != nil && emoji.ID != "" {
+				animated[emoji.ID] = emoji.Animated
+			}
+		}
+	}
 	lines := make([]domain.ReactionLine, len(set.Roles))
 	for i, item := range set.Roles {
-		lines[i] = domain.ReactionLine{Emoji: item.Emoji, RoleName: names[item.RoleID]}
+		_, id, custom := domain.SplitCustomEmoji(item.Emoji)
+		lines[i] = domain.ReactionLine{Emoji: item.Emoji, RoleName: names[item.RoleID], Animated: custom && animated[id]}
 	}
 	return domain.ReactionPanelView(set.Body, set.EmbedTitle, set.EmbedColor, set.Embed, lines)
 }
