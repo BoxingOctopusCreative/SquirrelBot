@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
-	import { Button, Card, Checkbox, Heading, P, Textarea } from 'flowbite-svelte';
+	import { Button, Card, Checkbox, Heading, P } from 'flowbite-svelte';
 	import { untrack } from 'svelte';
 	import { sendJSON, when } from '#lib/api';
 	import ChannelSelect from '#lib/ChannelSelect.svelte';
@@ -12,6 +12,7 @@
 	import NumberInput from '#lib/NumberInput.svelte';
 	import PageIntro from '#lib/PageIntro.svelte';
 	import RoleSelect from '#lib/RoleSelect.svelte';
+	import TextArea from '#lib/TextArea.svelte';
 	import type { Bundle, LevelEvent, LevelReward, LevelSettings, LevelStanding } from '#lib/types';
 
 	let { data }: { data: { bundle: Bundle; leaderboard: LevelStanding[]; events: LevelEvent[]; total: number } } =
@@ -193,7 +194,7 @@
 			oncreated={(channel) => { settings.announceChannelId = channel.id; }}
 		/>
 		<Field label="Level-up message" hint="Leave this empty for the default. Variables: mention, user, level, server, xp.">
-			<Textarea bind:value={settings.message} maxlength={500} rows={3} />
+			<TextArea bind:value={settings.message} maxlength={500} rows={3} />
 		</Field>
 		<div class="grid gap-4 md:grid-cols-2">
 			<Field label="Only announce above level" hint="0 announces every level. 15 announces 16 and up.">

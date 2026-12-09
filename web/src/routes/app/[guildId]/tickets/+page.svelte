@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { A, Button, Card, Checkbox, Heading, Input, P, Textarea } from 'flowbite-svelte';
+	import { A, Button, Card, Checkbox, Heading, P } from 'flowbite-svelte';
 	import { refreshAll } from '$app/navigation';
 	import { untrack } from 'svelte';
 	import { sendJSON, when } from '#lib/api';
@@ -9,6 +9,8 @@
 	import Notice from '#lib/Notice.svelte';
 	import PageIntro from '#lib/PageIntro.svelte';
 	import RoleSelect from '#lib/RoleSelect.svelte';
+	import TextArea from '#lib/TextArea.svelte';
+	import TextInput from '#lib/TextInput.svelte';
 	import type { Bundle, Ticket, TicketChannel, TicketConfig } from '#lib/types';
 
 	type LaneDraft = TicketChannel & { key: string };
@@ -139,18 +141,18 @@
 			}}
 		/>
 		<Field label="Panel title">
-			<Input bind:value={cfg.panelTitle} maxlength={80} required />
+			<TextInput bind:value={cfg.panelTitle} maxlength={80} required />
 		</Field>
 		<Field label="Panel message">
-			<Textarea bind:value={cfg.panelBody} maxlength={800} required rows={6} />
+			<TextArea bind:value={cfg.panelBody} maxlength={800} required rows={6} />
 		</Field>
 		{#each lanes as lane, index (lane.key)}
 			<Card size="xl" class="flex-col gap-4 border p-4">
 				<Field label="Name">
-					<Input bind:value={lane.name} maxlength={80} required />
+					<TextInput bind:value={lane.name} maxlength={80} required />
 				</Field>
 				<Field label="Purpose">
-					<Textarea bind:value={lane.purpose} maxlength={200} required rows={3} />
+					<TextArea bind:value={lane.purpose} maxlength={200} required rows={3} />
 				</Field>
 				<Checkbox bind:checked={lane.enabled}>Ticket channel on</Checkbox>
 				{#if lane.enabled && (!lane.categoryId || !lane.supportRoleId)}

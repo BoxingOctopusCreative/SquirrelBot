@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Card, Checkbox, Heading, Input, P } from 'flowbite-svelte';
+	import { Button, Card, Checkbox, Heading, P } from 'flowbite-svelte';
 	import { refreshAll } from '$app/navigation';
 	import { untrack } from 'svelte';
 	import { sendJSON } from '#lib/api';
@@ -8,6 +8,7 @@
 	import Field from '#lib/Field.svelte';
 	import Notice from '#lib/Notice.svelte';
 	import PageIntro from '#lib/PageIntro.svelte';
+	import TextInput from '#lib/TextInput.svelte';
 	import type { Bundle, ConfessionConfig, ConfessionRoom } from '#lib/types';
 
 	let { data }: { data: { bundle: Bundle } } = $props();
@@ -136,7 +137,7 @@
 		<Heading tag="h2" class="text-xl font-semibold">{editing === 'new' ? 'New Confession Room' : 'Edit Confession Room'}</Heading>
 		<form class="grid gap-4" onsubmit={saveRoom}>
 			<Field label="Room name" hint="A short name for this confession room, such as General or Venting.">
-				<Input bind:value={name} maxlength={80} placeholder="Confessions" required />
+				<TextInput bind:value={name} maxlength={80} placeholder="Confessions" required />
 			</Field>
 			<Field label="Review channel" hint="Each confession tags the mod role from Welcome. A channel you create here is hidden from members. The mod role and admin role from Welcome can read it.">
 				<ChannelSelect channels={data.bundle.channels} bind:value={reviewChannelId} />

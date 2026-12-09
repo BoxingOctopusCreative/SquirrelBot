@@ -599,7 +599,7 @@ test.describe('dashboard', () => {
 		await page.getByRole('button', { name: 'Create Role' }).click();
 		await expect(page.getByText('Created Helpers.')).toBeVisible();
 		const emojiField = page.getByRole('combobox', { name: 'Emoji' });
-		await page.getByRole('button', { name: 'Emoji Picker' }).click();
+		await page.locator('.emoji-field').getByRole('button', { name: 'Emoji Picker' }).click();
 		const picker = page.getByRole('dialog', { name: 'Emoji Picker' });
 		await picker.getByRole('textbox', { name: 'Search emojis' }).fill('rofl');
 		await picker.getByRole('button', { name: 'rofl', exact: true }).click();

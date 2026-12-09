@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
-	import { Button, Input, Label } from 'flowbite-svelte';
+	import { Button, Label } from 'flowbite-svelte';
 	import { sendJSON } from '#lib/api';
 	import Notice from '#lib/Notice.svelte';
+	import TextInput from '#lib/TextInput.svelte';
 	import type { Channel } from '#lib/types';
 
 	let {
@@ -62,7 +63,7 @@
 <div class="grid gap-1.5">
 	<Label for={inputId}>{fieldLabel}</Label>
 	<div class="flex flex-wrap items-center gap-2">
-		<Input
+		<TextInput
 			id={inputId}
 			class="w-48"
 			bind:value={channelName}
