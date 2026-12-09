@@ -27,6 +27,7 @@ type ReactionBinding struct {
 type ReactionLine struct {
 	Emoji    string
 	RoleName string
+	Animated bool
 }
 
 // ReactionPanel is the message SquirrelBot posts for one role set.
@@ -38,12 +39,32 @@ type ReactionPanel struct {
 	Embed bool
 }
 
+// SplitCustomEmoji reports a server emoji stored as name:id.
+func SplitCustomEmoji(emoji string) (name, id string, ok bool) {
+	name, id, found := strings.Cut(strings.TrimSpace(emoji), ":")
+	if !found || name == "" || strings.ContainsAny(name, " \n\t") || strings.Contains(id, ":") || !ValidSnowflake(id) {
+		return "", "", false
+	}
+	return name, id, true
+}
+
+// SameReactionEmoji matches a stored emoji to a reaction.
+// A server emoji matches by id, so a renamed emoji still grants the role.
+func SameReactionEmoji(stored, got string) bool {
+	if stored == got {
+		return true
+	}
+	_, storedID, storedCustom := SplitCustomEmoji(stored)
+	_, gotID, gotCustom := SplitCustomEmoji(got)
+	return storedCustom && gotCustom && storedID == gotID
+}
+
 // ApplyReaction returns the role for an emoji.
 // grant is true when the member added the reaction.
 // ok is false when the emoji is not bound.
 func ApplyReaction(bindings []ReactionBinding, emoji string, added bool) (roleID string, grant bool, ok bool) {
 	for _, binding := range bindings {
-		if binding.Emoji == emoji {
+		if SameReactionEmoji(binding.Emoji, emoji) {
 			return binding.RoleID, added, true
 		}
 	}
@@ -102,7 +123,7 @@ func ReactionPanelView(body, title string, color int, embed bool, lines []Reacti
 			name = "role"
 		}
 		b.WriteString("\n")
-		b.WriteString(DisplayEmoji(line.Emoji))
+		b.WriteString(DisplayEmoji(line.Emoji, line.Animated))
 		b.WriteString(" ")
 		b.WriteString(name)
 	}
@@ -121,10 +142,14 @@ func ReactionPanelView(body, title string, color int, embed bool, lines []Reacti
 }
 
 // DisplayEmoji turns a stored custom emoji (name:id) into Discord message text.
-func DisplayEmoji(emoji string) string {
-	name, id, ok := strings.Cut(emoji, ":")
-	if !ok || name == "" || id == "" {
+// Animated server emoji uses the animated form.
+func DisplayEmoji(emoji string, animated bool) string {
+	name, id, ok := SplitCustomEmoji(emoji)
+	if !ok {
 		return emoji
+	}
+	if animated {
+		return "<a:" + name + ":" + id + ">"
 	}
 	return "<:" + name + ":" + id + ">"
 }

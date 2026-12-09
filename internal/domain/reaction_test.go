@@ -22,6 +22,19 @@ func TestApplyReaction(t *testing.T) {
 	if _, _, ok := ApplyReaction(bindings, "🍌", true); ok {
 		t.Fatal("unknown emoji should not match")
 	}
+
+	custom := []ReactionBinding{{Emoji: "acorn:123456789012345678", RoleID: "helpers"}}
+	role, grant, ok = ApplyReaction(custom, "acorn:123456789012345678", true)
+	if !ok || !grant || role != "helpers" {
+		t.Fatalf("custom emoji got %s grant=%v ok=%v", role, grant, ok)
+	}
+	role, grant, ok = ApplyReaction(custom, "renamed:123456789012345678", true)
+	if !ok || !grant || role != "helpers" {
+		t.Fatalf("renamed custom emoji got %s grant=%v ok=%v", role, grant, ok)
+	}
+	if _, _, ok := ApplyReaction(custom, "acorn:123456789012345679", true); ok {
+		t.Fatal("a different server emoji should not match")
+	}
 }
 
 func TestMayPickUp(t *testing.T) {
@@ -76,6 +89,7 @@ func TestReactionPanelView(t *testing.T) {
 	lines := []ReactionLine{
 		{Emoji: "🍎", RoleName: "Member"},
 		{Emoji: "canopy:123456789012345678", RoleName: "@everyone"},
+		{Emoji: "spark:123456789012345679", RoleName: "Boosters", Animated: true},
 	}
 	view := ReactionPanelView("", "Ignored", 0xFF0000, false, lines)
 	if view.Embed || view.Title != "" || view.Color != 0 {
@@ -86,6 +100,9 @@ func TestReactionPanelView(t *testing.T) {
 	}
 	if !strings.Contains(view.Text, "<:canopy:123456789012345678> @\u200beveryone") {
 		t.Fatalf("custom emoji line: %s", view.Text)
+	}
+	if !strings.Contains(view.Text, "<a:spark:123456789012345679> Boosters") {
+		t.Fatalf("animated emoji line: %s", view.Text)
 	}
 
 	view = ReactionPanelView("Pick your spaces.", "Spaces", 0x00FF00, true, lines)

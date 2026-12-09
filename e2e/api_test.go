@@ -636,6 +636,7 @@ func TestDashboardJourney(t *testing.T) {
 	must(t, status, body, http.StatusCreated)
 	spaceSet := asMap(t, body)
 	spaceSetID := strconv.Itoa(int(spaceSet["id"].(float64)))
+	spaceMessageID, _ := spaceSet["messageId"].(string)
 	if allow := spaceSet["allowRoleIds"].([]any); len(allow) != 1 || allow[0] != harness.MemberRoleID {
 		t.Fatalf("allow list %s", body)
 	}
@@ -655,6 +656,28 @@ func TestDashboardJourney(t *testing.T) {
 	must(t, status, body, http.StatusCreated)
 	if text, _ := messageText(harness.AnnounceChannelID, dmMessageID); !strings.HasPrefix(text, "Pick your **DM** preference.\n\n🔥 ") {
 		t.Fatalf("set lines %q", text)
+	}
+	status, body = call(t, http.MethodPost, reactionPath+"/sets/"+spaceSetID+"/roles", map[string]any{
+		"emoji": "oldname:" + harness.EmojiID, "roleId": helperID,
+	}, stack.Cookie)
+	must(t, status, body, http.StatusCreated)
+	if asMap(t, body)["emoji"] != "acorn:"+harness.EmojiID {
+		t.Fatalf("server emoji should use the current name %s", body)
+	}
+	if text, _ := messageText(harness.AnnounceChannelID, spaceMessageID); !strings.Contains(text, "<:acorn:"+harness.EmojiID+">") {
+		t.Fatalf("custom emoji line %q", text)
+	}
+	status, body = call(t, http.MethodPost, reactionPath+"/sets/"+spaceSetID+"/roles", map[string]any{
+		"emoji": "nope:999999999999999999", "roleId": helperID,
+	}, stack.Cookie)
+	must(t, status, body, http.StatusBadRequest)
+	stack.Discord.AddEmoji(harness.GuildID, "131313131313131313", "spark", true)
+	status, body = call(t, http.MethodPost, reactionPath+"/sets/"+spaceSetID+"/roles", map[string]any{
+		"emoji": "spark:131313131313131313", "roleId": helperID,
+	}, stack.Cookie)
+	must(t, status, body, http.StatusCreated)
+	if text, _ := messageText(harness.AnnounceChannelID, spaceMessageID); !strings.Contains(text, "<a:spark:131313131313131313>") {
+		t.Fatalf("animated emoji line %q", text)
 	}
 
 	status, body = call(t, http.MethodGet, reactionPath, nil, stack.Cookie)
