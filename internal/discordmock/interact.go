@@ -30,8 +30,18 @@ func (s *Server) webhookRoute(w http.ResponseWriter, r *http.Request, parts []st
 	}
 	token := parts[1]
 	if len(parts) == 2 && r.Method == http.MethodPost {
-		id := s.allocID()
-		writeJSON(w, http.StatusOK, (&messageState{id: id, content: "ok", timestamp: time.Now().UTC()}).json())
+		var body struct {
+			Content string `json:"content"`
+		}
+		_ = readJSON(r, &body)
+		s.mu.Lock()
+		id := s.tokensByID[token]
+		if item := s.interactions[id]; item != nil && body.Content != "" && item.content == "" && len(item.edits) == 0 {
+			item.edits = append(item.edits, body.Content)
+		}
+		s.mu.Unlock()
+		messageID := s.allocID()
+		writeJSON(w, http.StatusOK, (&messageState{id: messageID, content: body.Content, timestamp: time.Now().UTC()}).json())
 		return
 	}
 	if len(parts) == 4 && parts[2] == "messages" && parts[3] == "@original" && r.Method == http.MethodPatch {

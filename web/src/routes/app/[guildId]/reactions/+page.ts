@@ -1,10 +1,7 @@
 import { getJSON } from '#lib/api';
-import type { ReactionRole } from '#lib/types';
+import type { ReactionSet } from '#lib/types';
 
 export async function load({ fetch, params }) {
-	const body = await getJSON<{ reactionRoles: ReactionRole[] }>(
-		fetch,
-		`/api/guilds/${params.guildId}/reaction-roles`
-	);
-	return { reactionRoles: body.reactionRoles };
+	const body = await getJSON<{ sets: ReactionSet[] }>(fetch, `/api/guilds/${params.guildId}/reaction-roles`);
+	return { sets: body.sets };
 }

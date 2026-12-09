@@ -8,7 +8,7 @@ Moderation follows the usual staff tools: warn, kick, ban, timeout, case history
 
 Each server can give the bot its own display name and avatar. Members of that server see them in place of the application name and picture. The username stays the same on every server.
 
-Reaction roles live in a channel the admin picks. SquirrelBot posts one message there. Clicking a reaction grants the role. Removing the reaction takes it away. The reaction roles page can create a new role or use one that already exists. The dashboard can create a logging, announcements, roles, or starboard channel under a name you choose. A logging channel is hidden from members.
+Reaction roles come in role sets. Each set is one message in a channel the admin picks, with up to 20 reactions. Add as many sets as you need. Clicking a reaction grants the role. Removing the reaction takes it away. Each set has its own message text, an optional embed with a title and color, an allowed roles list, and a blocked roles list. When a member without an allowed role, or with a blocked role, clicks a reaction, SquirrelBot removes the reaction and grants nothing. The reaction roles page can create a new role or use one that already exists. The dashboard can create a logging, announcements, roles, or starboard channel under a name you choose. A logging channel is hidden from members.
 
 Starboard reposts a message after enough reactions of the emoji an admin picks. The default emoji is ⭐ and the default limit is 3. A member's reaction on their own message does not count unless the server allows it. Images from NSFW channels stay out unless that is turned on. Channels on the ignore list are skipped, and the starboard channel itself is never posted.
 
@@ -16,7 +16,7 @@ Levels track XP from chat. The default is 15 to 25 XP per message, and one grant
 
 Anonymous confessions start with `/confession`, or with the Submit a Confession button on an approved post. That button opens a form for the text and an optional file. The note goes to a review channel, tags the mod role, and shows Approve and Reject. An approved note is posted in the confessions channel without the author's name, with the same button for the next person. A review channel created from the dashboard is hidden from members. Moderators choose either channel in the dashboard, or with `/confession-review` and `/confession-channel`.
 
-Support tickets start from a panel posted in a channel the server chooses. Open a ticket asks for a subject and what the member needs, then opens a private channel under a category for that member and the support role. The mod role and admin role can manage tickets too. Staff claim a ticket, then close it with a reason. Closing saves a transcript in the dashboard, posts a copy in the transcript channel, and deletes the ticket channel ten seconds later. Reopen before then puts the ticket back. Put the bot's role above the support role.
+A server can offer more than one ticket channel, each with its own purpose. Support tickets start from a panel posted in a channel the server chooses. Open a ticket asks for a subject and what the member needs, then opens a private channel under that channel's category for that member and that channel's support role. The mod role and admin role can manage tickets too. Staff claim a ticket, then close it with a reason. Closing saves a transcript in the dashboard, including the ticket channel name and purpose captured when it was opened, posts a copy in the transcript channel, and deletes the ticket channel ten seconds later. Reopen before then puts the ticket back. Put the bot's role above the support role.
 
 Three jobs get extra attention:
 
@@ -73,7 +73,7 @@ The chart is `deploy/helm/squirrelbot`. It runs one replica with the Recreate st
 
 `--set` and a private values file make the chart create the Secret. To use a Secret that already exists, set `existingSecret` to its name. The chart then mounts that Secret and does not create one. The keys are `DATABASE_URL`, `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, and `SESSION_SECRET`.
 
-`deploy/flux/squirrelbot-kustomization.yaml` is a Flux Kustomization for the published chart. It reconciles `deploy/flux/squirrelbot`. Create a Secret named `squirrelbot` in the `squirrelbot` namespace before the first reconcile, with those keys. Point `sourceRef` at your Flux GitRepository when it is not named `flux-system`. Pin `version` in the HelmRelease to stop automatic upgrades.
+`deploy/flux/squirrelbot-kustomization.yaml` is an example Flux Kustomization for the published chart. It reconciles `deploy/flux/squirrelbot`, which uses placeholder values. Copy both into your own Flux repository and set `publicUrl` before you use them. Create a Secret named `squirrelbot` in the `squirrelbot` namespace before the first reconcile, with those keys. Point `sourceRef` at your Flux GitRepository when it is not named `flux-system`. Pin `version` in the HelmRelease to stop automatic upgrades.
 
 ```sh
 helm upgrade --install squirrelbot deploy/helm/squirrelbot \
@@ -116,6 +116,8 @@ gh label create release:none  --color CCCCCC --description "Merge without making
 ```
 
 The release tags the merge commit. It sets `version` and `appVersion` on the Helm chart it publishes. `deploy/helm/squirrelbot/Chart.yaml` on `main` stays as it was in that merge.
+
+Flux deploys each published chart to production. The HelmRelease lives in `BoxingOctopus/boc-eng-infra` under `apps/squirrelbot`. Flux polls GHCR every 10 minutes. The release workflow also calls a Flux webhook receiver, so a new chart usually rolls out within a minute. The webhook needs two repository secrets: `FLUX_RECEIVER_URL` is the receiver URL, and `FLUX_RECEIVER_TOKEN` matches the `token` key of the `squirrelbot-receiver` Secret in the cluster. Without them the release skips the webhook and Flux picks up the chart on its next poll.
 
 Each release includes:
 

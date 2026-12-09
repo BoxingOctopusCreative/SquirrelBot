@@ -2,9 +2,15 @@
 	import { page } from '$app/state';
 	import { Sidebar, SidebarGroup, SidebarItem } from 'flowbite-svelte';
 	import type { Snippet } from 'svelte';
+	import { setGuildEmojis } from '#lib/emoji/context';
 	import type { Bundle } from '#lib/types';
 
 	let { data, children }: { data: { bundle: Bundle }; children: Snippet } = $props();
+
+	setGuildEmojis(() => ({
+		emojis: data.bundle.emojis,
+		serverName: data.bundle.guild.name
+	}));
 
 	let id = $derived(data.bundle.guild.id);
 	let path = $derived(page.url.pathname.replace(/\/$/, ''));

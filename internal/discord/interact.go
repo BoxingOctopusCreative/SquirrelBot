@@ -40,6 +40,10 @@ func (b *Bot) onInteraction(s *discordgo.Session, i *discordgo.InteractionCreate
 			b.verifyMember(s, i)
 		case customID == confessionOpenID:
 			b.openConfessionForm(s, i)
+		case customID == confessionPollID:
+			b.openConfessionPoll(s, i)
+		case customID == confessionReplyID:
+			b.openConfessionReply(s, i)
 		case strings.HasPrefix(customID, "sb:confess:"):
 			b.reviewConfession(s, i)
 		case strings.HasPrefix(customID, "sb:ticket:"):
@@ -92,6 +96,8 @@ func (b *Bot) routeCommand(s *discordgo.Session, i *discordgo.InteractionCreate)
 		b.setConfessionReview(s, i)
 	case "confession-channel":
 		b.setConfessionBoard(s, i)
+	case "confession-log":
+		b.setConfessionLog(s, i)
 	case "gate":
 		b.gateCommand(s, i)
 	case "rank":
@@ -411,7 +417,7 @@ func (b *Bot) canAssign(guildID, roleID string) error {
 	if err != nil {
 		return errors.New("I could not read my own roles.")
 	}
-	if domain.TopRolePosition(positions, botMember.Roles) <= target.Position {
+	if !domain.OutranksRole(positions, botMember.Roles, roleID) {
 		return errors.New("Move my role above that role, then try again.")
 	}
 	return nil

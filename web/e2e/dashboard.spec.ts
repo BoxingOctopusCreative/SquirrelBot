@@ -42,6 +42,7 @@ test.describe('signed out', () => {
 		await expect(page.getByText('What SquirrelBot can do on a server.')).toBeVisible();
 		await expect(page.locator('.help-layout h2')).toHaveCount(4);
 		await expect(page.locator('.help-layout h3')).toHaveCount(17);
+		await expect(page.getByText('more than one ticket channel')).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Overview' })).toHaveCount(0);
 		const text = await page.locator('body').innerText();
 		for (const secret of ['1099847429206', 'DISCORD_TOKEN', 'DISCORD_CLIENT_SECRET', 'SESSION_SECRET']) {
@@ -102,10 +103,12 @@ test.describe('signed out', () => {
 
 	test('terms still shows its date and links to help', async ({ page }) => {
 		await page.goto('/terms');
-		await expect(page.getByText('Effective November 7, 2026')).toBeVisible();
+		await expect(page.getByText('Effective December 1, 2026')).toBeVisible();
+		await expect(page.getByText('A member chooses a ticket channel.')).toBeVisible();
 		await expect(page.getByRole('navigation', { name: 'Site pages' }).getByRole('link', { name: 'Help' })).toHaveAttribute('href', '/help');
 		await page.goto('/privacy');
 		await expect(page.getByText('sb_session')).toBeVisible();
+		await expect(page.getByText('purpose captured when it was opened')).toBeVisible();
 	});
 
 	test('help stays usable on a narrow screen and a wide screen', async ({ page }) => {
@@ -339,6 +342,9 @@ test.describe('dashboard', () => {
 	test('saves confession channels', async ({ page }) => {
 		await openGuild(page);
 		await page.getByRole('link', { name: 'Confessions' }).click();
+		await expect(page.getByLabel('Confessions on')).toBeChecked();
+		await page.getByRole('button', { name: 'New Confession Room' }).click();
+		await page.getByLabel('Room name').fill('General');
 		const names = page.getByPlaceholder('Channel name');
 		await names.nth(0).fill('confession-review');
 		await page.getByRole('button', { name: 'Create Channel' }).nth(0).click();
@@ -346,10 +352,11 @@ test.describe('dashboard', () => {
 		await names.nth(1).fill('confessions');
 		await page.getByRole('button', { name: 'Create Channel' }).nth(1).click();
 		await expect(page.getByText(/Created #confessions/)).toBeVisible();
-		await expect(page.getByLabel('Confessions on')).toBeChecked();
-		await page.getByRole('button', { name: 'Save Confessions' }).click();
+		await page.getByRole('button', { name: 'Create Room' }).click();
 		await expect(page.getByText('Saved.')).toBeVisible();
 		await page.reload();
+		await expect(page.getByText('General')).toBeVisible();
+		await page.getByRole('button', { name: 'Edit' }).first().click();
 		await expect(page.getByLabel('Review channel')).toHaveValue(/.+/);
 		await expect(page.getByLabel('Confessions channel')).not.toHaveValue('');
 	});
@@ -360,6 +367,8 @@ test.describe('dashboard', () => {
 		const panel = page.getByRole('combobox', { name: /Panel channel/ });
 		await panel.selectOption({ label: '#general' });
 		await expect(panel.locator('option:checked')).toHaveText('#general');
+		await page.getByLabel('Name', { exact: true }).fill('Help');
+		await page.getByLabel('Purpose').fill('Tell us what you need.');
 		await page.getByLabel('Category name').fill('tickets');
 		await page.getByRole('button', { name: 'Create Category' }).click();
 		await expect(page.getByText(/Created the tickets category/)).toBeVisible();
@@ -380,6 +389,90 @@ test.describe('dashboard', () => {
 		await expect(page.getByRole('combobox', { name: /Support role/ })).toHaveValue(/.+/);
 		await expect(page.getByRole('heading', { name: 'Open tickets' })).toBeVisible();
 		await expect(page.getByText('No open tickets.')).toBeVisible();
+	});
+
+	test('reorders ticket channels and refuses a blank name', async ({ page }) => {
+		await openGuild(page);
+		await page.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: 'Support Tickets' }).click();
+		await page.getByLabel('Name', { exact: true }).fill('Billing');
+		await page.getByLabel('Purpose').fill('Bills and refunds');
+		await page.getByRole('button', { name: 'Add a Ticket Channel' }).click();
+		await page.getByLabel('Name', { exact: true }).nth(1).fill('Account help');
+		await page.getByLabel('Purpose').nth(1).fill('Login and access');
+		await page.getByRole('button', { name: 'Move Up' }).nth(1).click();
+		await page.getByRole('button', { name: 'Save Tickets' }).click();
+		await expect(page.getByText('Saved. Support tickets updated.')).toBeVisible();
+		await page.reload();
+		await expect(page.getByLabel('Name', { exact: true }).nth(0)).toHaveValue('Account help');
+		await expect(page.getByLabel('Name', { exact: true }).nth(1)).toHaveValue('Billing');
+		await page.getByLabel('Name', { exact: true }).nth(0).fill('   ');
+		await page.getByRole('button', { name: 'Save Tickets' }).click();
+		await expect(page.getByText('Name the ticket channel.')).toBeVisible();
+		await page.reload();
+		await expect(page.getByLabel('Name', { exact: true }).nth(0)).toHaveValue('Account help');
+	});
+
+	test('shows a named open ticket and leaves an older ticket unlabeled', async ({ page }) => {
+		await page.route('**/api/guilds/*/tickets', async (route) => {
+			if (route.request().method() !== 'GET') {
+				await route.continue();
+				return;
+			}
+			await route.fulfill({
+				json: {
+					open: [
+						{
+							id: 11,
+							number: 4,
+							openerId: '1',
+							openerName: 'Acorn',
+							subject: 'Map pin',
+							body: 'The pin is missing.',
+							status: 'open',
+							channelId: '',
+							claimerId: '',
+							claimerName: '',
+							closedById: '',
+							closedByName: '',
+							closeReason: '',
+							transcript: '',
+							channelName: 'Billing',
+							channelPurpose: 'Bills and refunds',
+							createdAt: '2026-12-01T12:00:00Z'
+						}
+					],
+					closed: [
+						{
+							id: 10,
+							number: 3,
+							openerId: '2',
+							openerName: 'Fern',
+							subject: 'Old request',
+							body: 'This ticket predates ticket channels.',
+							status: 'closed',
+							channelId: '',
+							claimerId: '',
+							claimerName: '',
+							closedById: '',
+							closedByName: '',
+							closeReason: '',
+							transcript: '',
+							channelName: '',
+							channelPurpose: '',
+							createdAt: '2026-11-01T12:00:00Z',
+							closedAt: '2026-11-01T13:00:00Z'
+						}
+					]
+				}
+			});
+		});
+		await openGuild(page);
+		await page.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: 'Support Tickets' }).click();
+		await expect(page.getByRole('heading', { name: 'Ticket 4: Map pin' })).toBeVisible();
+		await expect(page.getByText('Billing: Bills and refunds')).toBeVisible();
+		const closed = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Closed tickets' }) });
+		await expect(closed.getByRole('heading', { name: 'Ticket 3: Old request' })).toBeVisible();
+		await expect(closed).not.toContainText('Billing');
 	});
 
 	test('saves the starboard', async ({ page }) => {
@@ -490,16 +583,23 @@ test.describe('dashboard', () => {
 		await page.getByLabel('Reaction roles on').check();
 		await page.getByRole('button', { name: 'Save', exact: true }).click();
 		await expect(page.getByText('Saved. Reaction roles updated.')).toBeVisible();
+		await page.getByRole('button', { name: 'New Role Set' }).click();
 		await page.getByPlaceholder('Channel name').fill('pick-roles');
 		await page.getByRole('button', { name: 'Create Channel' }).click();
 		await expect(page.getByText(/Created #pick-roles/)).toBeVisible();
-		await page.getByRole('button', { name: 'Save Channel' }).click();
-		await expect(page.getByText('Roles channel saved.')).toBeVisible();
+		await page.getByLabel('Message', { exact: true }).fill('Pick your **DM** preference.');
+		await page.getByLabel('Send as an embed').check();
+		await page.getByLabel('Embed title', { exact: true }).fill('Communication');
+		await page.getByLabel('Allowed roles').selectOption({ label: 'Members' });
+		await page.getByRole('button', { name: 'Save and Post' }).click();
+		await expect(page.getByText('Saved. SquirrelBot posted the roles message.')).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Edit Role Set' })).toBeVisible();
+		await expect(page.getByText('#pick-roles · 0 of 20 reactions')).toBeVisible();
 		await page.getByPlaceholder('Role name').fill('Helpers');
 		await page.getByRole('button', { name: 'Create Role' }).click();
 		await expect(page.getByText('Created Helpers.')).toBeVisible();
 		const emojiField = page.getByRole('combobox', { name: 'Emoji' });
-		await page.getByRole('button', { name: 'Emoji Picker' }).click();
+		await page.locator('.emoji-field').getByRole('button', { name: 'Emoji Picker' }).click();
 		const picker = page.getByRole('dialog', { name: 'Emoji Picker' });
 		await picker.getByRole('textbox', { name: 'Search emojis' }).fill('rofl');
 		await picker.getByRole('button', { name: 'rofl', exact: true }).click();
@@ -518,7 +618,13 @@ test.describe('dashboard', () => {
 		await emojiField.fill('🔥');
 		await page.getByRole('button', { name: 'Add Reaction Role' }).click();
 		await expect(page.getByText('Saved. The bot posted the reaction.')).toBeVisible();
-		await expect(page.getByText(/🔥/)).toBeVisible();
+		await expect(page.getByText('#pick-roles · 1 of 20 reactions')).toBeVisible();
+		await expect(page.getByText('🔥 · Helpers')).toBeVisible();
+		await page.getByRole('button', { name: 'Close' }).click();
+		await page.getByRole('button', { name: 'New Role Set' }).click();
+		await expect(page.getByRole('heading', { name: 'New Role Set' })).toBeVisible();
+		await page.getByRole('button', { name: 'Save and Post' }).click();
+		await expect(page.getByText('Pick a channel for this role set.')).toBeVisible();
 	});
 
 	test('shows the firecall case', async ({ page }) => {
@@ -536,12 +642,12 @@ test.describe('dashboard', () => {
 		await page.getByLabel('Timed purge on').check();
 		await page.getByRole('button', { name: 'Save', exact: true }).click();
 		await expect(page.getByText('Saved. Timed purge updated.')).toBeVisible();
-		await page.getByLabel('Channel').selectOption({ label: '#general' });
-		await page.getByLabel('Interval').selectOption({ label: '1 hour' });
+		const createForm = page.locator('form').first();
+		await createForm.getByLabel('Channel').selectOption({ label: '#general' });
+		await createForm.getByLabel('Interval').selectOption({ label: '1 hour' });
 		await page.getByRole('button', { name: 'Save Schedule' }).click();
 		await expect(page.getByText('Saved. Schedule updated.')).toBeVisible();
 		const row = page.locator('li').filter({ hasText: '#general' });
-		const createForm = page.locator('form').first();
 		await expect(row.getByText('1 hour')).toBeVisible();
 		await expect(page.getByText(/Deleted \d+ messages/)).toHaveCount(0);
 		await row.getByRole('button', { name: 'Edit' }).click();
@@ -557,11 +663,50 @@ test.describe('dashboard', () => {
 		await createForm.getByLabel('Channel').selectOption({ label: '#announcements' });
 		await createForm.getByLabel('Interval').selectOption({ label: 'Custom' });
 		await expect(createForm.getByText('The shortest schedule is once a minute')).toBeVisible();
+		await createForm.getByLabel('Cron schedule').fill('0 0 1 1 *');
+		await expect(createForm.getByText('a custom schedule has to run at least once every 30 days')).toBeVisible();
 		await createForm.getByLabel('Cron schedule').fill('* * * * *');
+		await expect(createForm.getByText('First wipes after you save, in your local time:')).toBeVisible();
 		await createForm.getByRole('button', { name: 'Save Schedule' }).click();
 		await expect(page.getByText('Saved. Schedule updated.')).toBeVisible();
-		await expect(page.locator('li').filter({ hasText: '#announcements' }).getByText('* * * * *')).toBeVisible();
+		const custom = page.locator('li').filter({ hasText: '#announcements' });
+		await expect(custom.getByText('* * * * *')).toBeVisible();
+		await expect(custom.getByText('After that:')).toBeVisible();
 		await expect(row.getByRole('button', { name: 'Remove' })).toBeVisible();
+	});
+
+	test('sets a message lifetime', async ({ page }) => {
+		await openGuild(page);
+		await page.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: 'Timed Channel Purge' }).click();
+		await expect(page.getByRole('heading', { name: 'Message Lifetime' })).toBeVisible();
+		const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save Lifetime' }) });
+		await form.getByLabel('Channel').selectOption({ label: '#general' });
+		await form.getByLabel('Messages last').selectOption({ label: '15 minutes' });
+		await form.getByRole('button', { name: 'Save Lifetime' }).click();
+		await expect(page.getByText('Saved. Message lifetime updated.')).toBeVisible();
+		const row = page.locator('li').filter({ hasText: 'messages last 15 minutes' });
+		await expect(row).toContainText('#general');
+		await row.getByRole('button', { name: 'Remove' }).click();
+		await expect(page.getByText('Saved. Message lifetime removed.')).toBeVisible();
+		await expect(page.locator('li').filter({ hasText: 'messages last' })).toHaveCount(0);
+	});
+
+	test('sets self-destructing posts', async ({ page }) => {
+		await openGuild(page);
+		await page.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: 'Timed Channel Purge' }).click();
+		await expect(page.getByRole('heading', { name: 'Self-Destructing Posts' })).toBeVisible();
+		const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save Timer' }) });
+		await form.getByLabel('Channel').selectOption({ label: '#general' });
+		await form.getByLabel('Self-destruct after').selectOption({ label: '4 hours' });
+		await form.getByRole('button', { name: 'Save Timer' }).click();
+		await expect(page.getByText('Saved. Self-destruct timer updated.')).toBeVisible();
+		const row = page.locator('li').filter({ hasText: 'posts self-destruct after 4 hours' });
+		await expect(row).toContainText('#general');
+		await expect(row).toContainText('Waiting: 0.');
+		await expect(row).toContainText('Posts from before you saved self-destruct at');
+		await row.getByRole('button', { name: 'Remove' }).click();
+		await expect(page.getByText('Saved. Self-destruct timer removed.')).toBeVisible();
+		await expect(page.locator('li').filter({ hasText: 'posts self-destruct after' })).toHaveCount(0);
 	});
 
 	test('saves an introduction template', async ({ page }) => {

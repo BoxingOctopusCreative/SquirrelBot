@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Card, Checkbox, Heading, Helper, Input, Label, P, Textarea } from 'flowbite-svelte';
+	import { Button, Card, Checkbox, Heading, Helper, Input, Label, P } from 'flowbite-svelte';
 	import { refreshAll } from '$app/navigation';
 	import { untrack } from 'svelte';
 	import { sendJSON, when } from '#lib/api';
@@ -8,6 +8,8 @@
 	import Notice from '#lib/Notice.svelte';
 	import NumberInput from '#lib/NumberInput.svelte';
 	import PageIntro from '#lib/PageIntro.svelte';
+	import TextArea from '#lib/TextArea.svelte';
+	import TextInput from '#lib/TextInput.svelte';
 	import type { Bundle, GateMember } from '#lib/types';
 
 	let { data }: { data: { bundle: Bundle; pending: GateMember[]; recent: GateMember[] } } = $props();
@@ -90,7 +92,7 @@
 			{#each questions as _, index (index)}
 				<div class="flex flex-wrap items-center gap-2">
 					<Label for="question-{index}" class="w-32">Question {index + 2}</Label>
-					<Input id="question-{index}" class="min-w-48 flex-1" bind:value={questions[index]} maxlength={45} placeholder="Question" required />
+					<TextInput id="question-{index}" class="min-w-48 flex-1" bind:value={questions[index]} maxlength={45} placeholder="Question" required />
 					<Button color="alternative" type="button" onclick={() => removeQuestion(index)}>Remove</Button>
 				</div>
 			{/each}
@@ -102,9 +104,9 @@
 			<Field label="Hours to comply"><NumberInput min={1} max={720} bind:value={deadlineHours} /></Field>
 			<Field label="Warn this many hours before" hint="0 skips the warning."><NumberInput min={0} max={719} bind:value={warnHours} /></Field>
 		</div>
-		<Field label="Kick reason"><Input bind:value={gate.kickReason} maxlength={400} required /></Field>
+		<Field label="Kick reason"><TextInput bind:value={gate.kickReason} maxlength={400} required /></Field>
 		<Field label="Direct message on join" hint="Placeholders: {'{server} {duration}'}">
-			<Textarea bind:value={gate.dmMessage} rows={6} />
+			<TextArea bind:value={gate.dmMessage} rows={6} />
 		</Field>
 		<Field label="Log channel"><ChannelSelect channels={data.bundle.channels} bind:value={gate.logChannelId} /></Field>
 		<fieldset class="grid gap-2">

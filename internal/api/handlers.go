@@ -103,6 +103,10 @@ func (s *Server) bundle(c *fiber.Ctx) error {
 	if err != nil {
 		return fail(c, fiber.StatusInternalServerError, "Could not load confessions.")
 	}
+	confessionRooms, err := s.store.ListConfessionRooms(ctx, guildID)
+	if err != nil {
+		return fail(c, fiber.StatusInternalServerError, "Could not load confession rooms.")
+	}
 	tickets, err := s.store.GetTicketConfig(ctx, guildID)
 	if err != nil {
 		return fail(c, fiber.StatusInternalServerError, "Could not load tickets.")
@@ -116,9 +120,10 @@ func (s *Server) bundle(c *fiber.Ctx) error {
 		"guild": guild, "counts": counts, "nextKick": nextKick,
 		"channels": channels, "categories": categories, "roles": roles, "emojis": emojis, "gate": gate, "automod": automod,
 		"logging": logs, "escalationRoles": escalationRoles, "starboard": starboard, "levels": levels,
-		"confessions":    confessions,
-		"tickets":        tickets,
-		"managerRoleIds": managerRoles, "manageServer": manageServer,
+		"confessions":     confessions,
+		"confessionRooms": confessionRooms,
+		"tickets":         tickets,
+		"managerRoleIds":  managerRoles, "manageServer": manageServer,
 	})
 }
 
@@ -770,9 +775,6 @@ func (s *Server) putConfessions(c *fiber.Ctx) error {
 		return fail(c, fiber.StatusBadRequest, "Could not read that request.")
 	}
 	cfg.GuildID = c.Params("guildID")
-	if err := domain.ValidateConfessionChannels(cfg.ReviewChannelID, cfg.ChannelID); err != nil {
-		return fail(c, fiber.StatusBadRequest, err.Error())
-	}
 	existing, err := s.store.GetConfessionConfig(c.UserContext(), cfg.GuildID)
 	if err != nil {
 		return fail(c, fiber.StatusInternalServerError, "Could not save confessions.")
@@ -785,7 +787,138 @@ func (s *Server) putConfessions(c *fiber.Ctx) error {
 	if err != nil {
 		return fail(c, fiber.StatusInternalServerError, "Could not save confessions.")
 	}
+	if s.bot != nil && s.bot.Ready() {
+		if err := s.bot.SyncConfessionButtons(c.UserContext(), cfg.GuildID, saved.Enabled); err != nil {
+			return fail(c, confessionButtonStatus(err), err.Error())
+		}
+	}
 	return c.JSON(saved)
+}
+
+func (s *Server) createConfessionRoom(c *fiber.Ctx) error {
+	var room store.ConfessionRoom
+	if err := c.BodyParser(&room); err != nil {
+		return fail(c, fiber.StatusBadRequest, "Could not read that request.")
+	}
+	guildID := c.Params("guildID")
+	name, err := domain.CleanConfessionRoomName(room.Name)
+	if err != nil {
+		return fail(c, fiber.StatusBadRequest, err.Error())
+	}
+	if err := domain.ValidateConfessionChannels(room.ReviewChannelID, room.ChannelID, room.LogChannelID); err != nil {
+		return fail(c, fiber.StatusBadRequest, err.Error())
+	}
+	rooms, err := s.store.ListConfessionRooms(c.UserContext(), guildID)
+	if err != nil {
+		return fail(c, fiber.StatusInternalServerError, "Could not save confession room.")
+	}
+	if len(rooms) >= domain.MaxConfessionRooms {
+		return fail(c, fiber.StatusBadRequest, "A server can have up to "+strconv.Itoa(domain.MaxConfessionRooms)+" confession rooms.")
+	}
+	room.GuildID = guildID
+	room.Name = name
+	room.ButtonMessageID = ""
+	created, err := s.store.CreateConfessionRoom(c.UserContext(), room)
+	if err != nil {
+		if errors.Is(err, store.ErrConfessionRoomTaken) {
+			return fail(c, fiber.StatusBadRequest, "Another confession room already uses that name or confessions channel.")
+		}
+		return fail(c, fiber.StatusInternalServerError, "Could not save confession room.")
+	}
+	if s.bot != nil && s.bot.Ready() {
+		cfg, err := s.store.GetConfessionConfig(c.UserContext(), guildID)
+		if err != nil {
+			return fail(c, fiber.StatusInternalServerError, "Could not load confessions.")
+		}
+		placed, err := s.bot.PlaceConfessionButtons(c.UserContext(), cfg.Enabled, store.ConfessionRoom{GuildID: guildID}, created)
+		if err != nil {
+			return fail(c, confessionButtonStatus(err), err.Error())
+		}
+		created = placed
+	}
+	return c.Status(fiber.StatusCreated).JSON(created)
+}
+
+func (s *Server) updateConfessionRoom(c *fiber.Ctx) error {
+	roomID, err := strconv.ParseInt(c.Params("roomID"), 10, 64)
+	if err != nil || roomID < 1 {
+		return fail(c, fiber.StatusBadRequest, "Invalid confession room id.")
+	}
+	var body store.ConfessionRoom
+	if err := c.BodyParser(&body); err != nil {
+		return fail(c, fiber.StatusBadRequest, "Could not read that request.")
+	}
+	guildID := c.Params("guildID")
+	name, err := domain.CleanConfessionRoomName(body.Name)
+	if err != nil {
+		return fail(c, fiber.StatusBadRequest, err.Error())
+	}
+	if err := domain.ValidateConfessionChannels(body.ReviewChannelID, body.ChannelID, body.LogChannelID); err != nil {
+		return fail(c, fiber.StatusBadRequest, err.Error())
+	}
+	existing, err := s.store.GetConfessionRoom(c.UserContext(), guildID, roomID)
+	if errors.Is(err, store.ErrNotFound) {
+		return fail(c, fiber.StatusNotFound, "Confession room not found.")
+	}
+	if err != nil {
+		return fail(c, fiber.StatusInternalServerError, "Could not save confession room.")
+	}
+	next := existing
+	next.Name = name
+	next.ReviewChannelID = body.ReviewChannelID
+	next.ChannelID = body.ChannelID
+	next.LogChannelID = body.LogChannelID
+	saved, err := s.store.UpdateConfessionRoom(c.UserContext(), next)
+	if err != nil {
+		if errors.Is(err, store.ErrConfessionRoomTaken) {
+			return fail(c, fiber.StatusBadRequest, "Another confession room already uses that name or confessions channel.")
+		}
+		return fail(c, fiber.StatusInternalServerError, "Could not save confession room.")
+	}
+	if s.bot != nil && s.bot.Ready() {
+		cfg, err := s.store.GetConfessionConfig(c.UserContext(), guildID)
+		if err != nil {
+			return fail(c, fiber.StatusInternalServerError, "Could not load confessions.")
+		}
+		placed, err := s.bot.PlaceConfessionButtons(c.UserContext(), cfg.Enabled, existing, saved)
+		if err != nil {
+			return fail(c, confessionButtonStatus(err), err.Error())
+		}
+		saved = placed
+	}
+	return c.JSON(saved)
+}
+
+func (s *Server) deleteConfessionRoom(c *fiber.Ctx) error {
+	roomID, err := strconv.ParseInt(c.Params("roomID"), 10, 64)
+	if err != nil || roomID < 1 {
+		return fail(c, fiber.StatusBadRequest, "Invalid confession room id.")
+	}
+	guildID := c.Params("guildID")
+	existing, err := s.store.GetConfessionRoom(c.UserContext(), guildID, roomID)
+	if errors.Is(err, store.ErrNotFound) {
+		return fail(c, fiber.StatusNotFound, "Confession room not found.")
+	}
+	if err != nil {
+		return fail(c, fiber.StatusInternalServerError, "Could not delete confession room.")
+	}
+	if s.bot != nil && s.bot.Ready() {
+		s.bot.RetireConfessionRoom(c.UserContext(), existing)
+	}
+	if err := s.store.DeleteConfessionRoom(c.UserContext(), guildID, roomID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return fail(c, fiber.StatusNotFound, "Confession room not found.")
+		}
+		return fail(c, fiber.StatusInternalServerError, "Could not delete confession room.")
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func confessionButtonStatus(err error) int {
+	if err != nil && (err.Error() == "Could not save confessions." || err.Error() == "Could not load confession rooms.") {
+		return fiber.StatusInternalServerError
+	}
+	return fiber.StatusBadGateway
 }
 
 func (s *Server) listTickets(c *fiber.Ctx) error {
@@ -798,19 +931,21 @@ func (s *Server) listTickets(c *fiber.Ctx) error {
 
 func (s *Server) putTickets(c *fiber.Ctx) error {
 	var cfg store.TicketConfig
-	if err := c.BodyParser(&cfg); err != nil {
+	if err := c.BodyParser(&cfg); err != nil || cfg.Channels == nil {
 		return fail(c, fiber.StatusBadRequest, "Could not read that request.")
 	}
 	cfg.GuildID = c.Params("guildID")
-	if err := domain.ValidateTicketChannels(cfg.PanelChannelID, cfg.CategoryID, cfg.SupportRoleID, cfg.LogChannelID); err != nil {
+	title, body, err := domain.PrepareTicketPanel(cfg.PanelTitle, cfg.PanelBody)
+	if err != nil {
 		return fail(c, fiber.StatusBadRequest, err.Error())
 	}
-	title, body, err := domain.PrepareTicketPanel(cfg.PanelTitle, cfg.PanelBody)
+	lanes, err := domain.PrepareTicketLanes(cfg.PanelChannelID, ticketLanes(cfg.Channels))
 	if err != nil {
 		return fail(c, fiber.StatusBadRequest, err.Error())
 	}
 	cfg.PanelTitle = title
 	cfg.PanelBody = body
+	cfg.Channels = ticketChannels(lanes)
 	existing, err := s.store.GetTicketConfig(c.UserContext(), cfg.GuildID)
 	if err != nil {
 		return fail(c, fiber.StatusInternalServerError, "Could not save tickets.")
@@ -824,6 +959,9 @@ func (s *Server) putTickets(c *fiber.Ctx) error {
 		cfg.PanelMessageID = ""
 	}
 	if err := s.store.SaveTicketConfig(c.UserContext(), cfg); err != nil {
+		if errors.Is(err, store.ErrTicketChannelUnknown) || errors.Is(err, store.ErrTicketChannelBusy) || err.Error() == "Ticket channel names have to be different." {
+			return fail(c, fiber.StatusBadRequest, err.Error())
+		}
 		return fail(c, fiber.StatusInternalServerError, "Could not save tickets.")
 	}
 	saved, err := s.store.GetTicketConfig(c.UserContext(), cfg.GuildID)
@@ -841,17 +979,40 @@ func (s *Server) postTicketPanel(c *fiber.Ctx) error {
 	if err != nil {
 		return fail(c, fiber.StatusInternalServerError, "Could not load tickets.")
 	}
-	if err := domain.TicketReady(cfg.PanelChannelID, cfg.CategoryID, cfg.SupportRoleID); err != nil {
+	if err := domain.TicketPanelReady(cfg.PanelChannelID, ticketLanes(cfg.Channels)); err != nil {
 		return fail(c, fiber.StatusBadRequest, err.Error())
 	}
 	if err := s.bot.PostTicketPanel(c.Params("guildID")); err != nil {
 		code := fiber.StatusBadGateway
-		if err.Error() == "Choose a category for ticket channels." || err.Error() == "The support role is missing. Pick it again in the dashboard." {
+		switch err.Error() {
+		case "Choose a panel channel.", "Turn on a ticket channel with a category and a support role.", "Choose a category for ticket channels.", "The support role is missing. Pick it again in the dashboard.", "This category is full. Discord allows 50 channels in a category. Close or delete a ticket, then try again.":
 			code = fiber.StatusBadRequest
 		}
 		return fail(c, code, err.Error())
 	}
 	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func ticketLanes(channels []store.TicketChannel) []domain.TicketLane {
+	lanes := make([]domain.TicketLane, len(channels))
+	for i, channel := range channels {
+		lanes[i] = domain.TicketLane{
+			ID: channel.ID, Name: channel.Name, Purpose: channel.Purpose, Enabled: channel.Enabled,
+			CategoryID: channel.CategoryID, SupportRoleID: channel.SupportRoleID, LogChannelID: channel.LogChannelID,
+		}
+	}
+	return lanes
+}
+
+func ticketChannels(lanes []domain.TicketLane) []store.TicketChannel {
+	channels := make([]store.TicketChannel, len(lanes))
+	for i, lane := range lanes {
+		channels[i] = store.TicketChannel{
+			ID: lane.ID, Name: lane.Name, Purpose: lane.Purpose, Enabled: lane.Enabled,
+			CategoryID: lane.CategoryID, SupportRoleID: lane.SupportRoleID, LogChannelID: lane.LogChannelID,
+		}
+	}
+	return channels
 }
 
 func (s *Server) createSetupChannel(c *fiber.Ctx) error {
@@ -926,289 +1087,6 @@ func (s *Server) createRole(c *fiber.Ctx) error {
 		status = fiber.StatusCreated
 	}
 	return c.Status(status).JSON(roleDTO{ID: id, Name: name, Position: position, Managed: false, Created: created})
-}
-
-func (s *Server) reactionRoles(c *fiber.Ctx) error {
-	items, err := s.store.ListReactionRoles(c.UserContext(), c.Params("guildID"))
-	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load reaction roles.")
-	}
-	return c.JSON(fiber.Map{"reactionRoles": items})
-}
-
-func (s *Server) setReactionChannel(c *fiber.Ctx) error {
-	var body struct {
-		ChannelID string `json:"channelId"`
-	}
-	if err := c.BodyParser(&body); err != nil {
-		return fail(c, fiber.StatusBadRequest, "Could not read that request.")
-	}
-	if !domain.ValidSnowflake(body.ChannelID) {
-		return fail(c, fiber.StatusBadRequest, "Pick a roles channel.")
-	}
-	if err := s.requireBot(); err != nil {
-		return fail(c, fiber.StatusServiceUnavailable, err.Error())
-	}
-	guild, err := s.store.GetGuild(c.UserContext(), c.Params("guildID"))
-	if errors.Is(err, store.ErrNotFound) {
-		return fail(c, fiber.StatusNotFound, "Unknown server.")
-	} else if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save the roles channel.")
-	}
-	if guild.ReactionChannelID == body.ChannelID {
-		return c.JSON(fiber.Map{"channelId": body.ChannelID, "messageId": guild.ReactionMessageID})
-	}
-	items, err := s.store.ListReactionRoles(c.UserContext(), guild.ID)
-	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save the roles channel.")
-	}
-	if len(items) > domain.MaxReactionRoles {
-		return fail(c, fiber.StatusBadRequest, "That message can hold 20 reactions. Delete some before moving the channel.")
-	}
-	if len(items) == 0 {
-		if guild.ReactionMessageID != "" {
-			s.bot.RemoveReactionPanel(guild.ReactionChannelID, guild.ReactionMessageID)
-		}
-		if err := s.store.SetReactionPanel(c.UserContext(), guild.ID, body.ChannelID, ""); err != nil {
-			return fail(c, fiber.StatusInternalServerError, "Could not save the roles channel.")
-		}
-		return c.JSON(fiber.Map{"channelId": body.ChannelID, "messageId": ""})
-	}
-	if duplicateEmoji(items) {
-		return fail(c, fiber.StatusBadRequest, "Two reactions use the same emoji. Delete one before moving the channel.")
-	}
-	messageID, err := s.bot.PublishReactionPanel(body.ChannelID, "", s.reactionLines(guild.ID, items))
-	if err != nil {
-		return fail(c, fiber.StatusBadGateway, err.Error())
-	}
-	for _, item := range items {
-		if err := s.bot.PlaceReaction(guild.ID, body.ChannelID, messageID, item.Emoji, item.RoleID); err != nil {
-			s.bot.RemoveReactionPanel(body.ChannelID, messageID)
-			return fail(c, fiber.StatusBadGateway, err.Error())
-		}
-	}
-	if err := s.store.RetargetReactionRoles(c.UserContext(), guild.ID, body.ChannelID, messageID); err != nil {
-		s.bot.RemoveReactionPanel(body.ChannelID, messageID)
-		return fail(c, fiber.StatusInternalServerError, "Could not save the roles channel.")
-	}
-	if err := s.store.SetReactionPanel(c.UserContext(), guild.ID, body.ChannelID, messageID); err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save the roles channel.")
-	}
-	if guild.ReactionMessageID != "" {
-		s.bot.RemoveReactionPanel(guild.ReactionChannelID, guild.ReactionMessageID)
-	} else {
-		for _, item := range items {
-			s.bot.LiftReaction(item.ChannelID, item.MessageID, item.Emoji)
-		}
-	}
-	return c.JSON(fiber.Map{"channelId": body.ChannelID, "messageId": messageID})
-}
-
-func (s *Server) createReactionRole(c *fiber.Ctx) error {
-	var body struct {
-		Emoji  string `json:"emoji"`
-		RoleID string `json:"roleId"`
-	}
-	if err := c.BodyParser(&body); err != nil {
-		return fail(c, fiber.StatusBadRequest, "Could not read that request.")
-	}
-	body.Emoji = strings.TrimSpace(body.Emoji)
-	if !validEmoji(body.Emoji) || !domain.ValidSnowflake(body.RoleID) {
-		return fail(c, fiber.StatusBadRequest, "Choose an emoji and a role.")
-	}
-	if err := s.requireBot(); err != nil {
-		return fail(c, fiber.StatusServiceUnavailable, err.Error())
-	}
-	guild, err := s.store.GetGuild(c.UserContext(), c.Params("guildID"))
-	if errors.Is(err, store.ErrNotFound) {
-		return fail(c, fiber.StatusNotFound, "Unknown server.")
-	} else if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save that reaction role.")
-	}
-	if !domain.ValidSnowflake(guild.ReactionChannelID) {
-		return fail(c, fiber.StatusBadRequest, "Pick a roles channel first.")
-	}
-	items, err := s.store.ListReactionRoles(c.UserContext(), guild.ID)
-	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save that reaction role.")
-	}
-	existed := false
-	for _, item := range items {
-		if item.Emoji == body.Emoji {
-			existed = true
-			break
-		}
-	}
-	if !existed && len(items) >= domain.MaxReactionRoles {
-		return fail(c, fiber.StatusBadRequest, "That message can hold 20 reactions. Delete one before adding another.")
-	}
-	messageID, err := s.ensureReactionMessage(c.UserContext(), guild, items)
-	if err != nil {
-		return fail(c, fiber.StatusBadGateway, err.Error())
-	}
-	if !existed {
-		if err := s.bot.PlaceReaction(guild.ID, guild.ReactionChannelID, messageID, body.Emoji, body.RoleID); err != nil {
-			if len(items) == 0 {
-				s.bot.RemoveReactionPanel(guild.ReactionChannelID, messageID)
-				_ = s.store.SetReactionPanel(c.UserContext(), guild.ID, guild.ReactionChannelID, "")
-			}
-			return fail(c, fiber.StatusBadGateway, err.Error())
-		}
-	}
-	saved, err := s.store.AddReactionRole(c.UserContext(), store.ReactionRole{
-		GuildID: guild.ID, ChannelID: guild.ReactionChannelID, MessageID: messageID,
-		Emoji: body.Emoji, RoleID: body.RoleID,
-	})
-	if err != nil {
-		if !existed {
-			s.bot.LiftReaction(guild.ReactionChannelID, messageID, body.Emoji)
-			if len(items) == 0 {
-				s.bot.RemoveReactionPanel(guild.ReactionChannelID, messageID)
-				_ = s.store.SetReactionPanel(c.UserContext(), guild.ID, guild.ReactionChannelID, "")
-			}
-		}
-		return fail(c, fiber.StatusInternalServerError, "Could not save that reaction role.")
-	}
-	next := make([]store.ReactionRole, 0, len(items)+1)
-	replaced := false
-	for _, item := range items {
-		if item.Emoji == body.Emoji {
-			item.RoleID = body.RoleID
-			item.ChannelID = guild.ReactionChannelID
-			item.MessageID = messageID
-			replaced = true
-		}
-		next = append(next, item)
-	}
-	if !replaced {
-		next = append(next, saved)
-	}
-	if _, err := s.bot.PublishReactionPanel(guild.ReactionChannelID, messageID, s.reactionLines(guild.ID, next)); err != nil {
-		s.log.Warn("reaction panel", "guild", guild.ID, "err", err)
-	}
-	return c.Status(fiber.StatusCreated).JSON(saved)
-}
-
-func (s *Server) deleteReactionRole(c *fiber.Ctx) error {
-	id, ok := pathID(c, "reactionID")
-	if !ok {
-		return fail(c, fiber.StatusNotFound, "Unknown reaction role.")
-	}
-	item, err := s.store.DeleteReactionRole(c.UserContext(), c.Params("guildID"), id)
-	if errors.Is(err, store.ErrNotFound) {
-		return fail(c, fiber.StatusNotFound, "Unknown reaction role.")
-	} else if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not delete that reaction role.")
-	}
-	if s.bot != nil && s.bot.Ready() {
-		s.bot.LiftReaction(item.ChannelID, item.MessageID, item.Emoji)
-		s.refreshReactionPanel(c, item.GuildID, item.ChannelID, item.MessageID)
-	}
-	return c.SendStatus(fiber.StatusNoContent)
-}
-
-func (s *Server) ensureReactionMessage(ctx context.Context, guild store.Guild, items []store.ReactionRole) (string, error) {
-	messageID, err := s.bot.PublishReactionPanel(guild.ReactionChannelID, guild.ReactionMessageID, s.reactionLines(guild.ID, items))
-	if err != nil {
-		return "", err
-	}
-	if messageID == guild.ReactionMessageID {
-		return messageID, nil
-	}
-	if duplicateEmoji(items) {
-		s.bot.RemoveReactionPanel(guild.ReactionChannelID, messageID)
-		return "", errors.New("Two reactions use the same emoji. Delete one before continuing.")
-	}
-	for _, item := range items {
-		if err := s.bot.PlaceReaction(guild.ID, guild.ReactionChannelID, messageID, item.Emoji, item.RoleID); err != nil {
-			s.bot.RemoveReactionPanel(guild.ReactionChannelID, messageID)
-			return "", err
-		}
-	}
-	if len(items) > 0 {
-		if err := s.store.RetargetReactionRoles(ctx, guild.ID, guild.ReactionChannelID, messageID); err != nil {
-			s.bot.RemoveReactionPanel(guild.ReactionChannelID, messageID)
-			return "", err
-		}
-	}
-	if err := s.store.SetReactionPanel(ctx, guild.ID, guild.ReactionChannelID, messageID); err != nil {
-		return "", err
-	}
-	if guild.ReactionMessageID != "" {
-		s.bot.RemoveReactionPanel(guild.ReactionChannelID, guild.ReactionMessageID)
-	} else {
-		for _, item := range items {
-			s.bot.LiftReaction(item.ChannelID, item.MessageID, item.Emoji)
-		}
-	}
-	return messageID, nil
-}
-
-func (s *Server) refreshReactionPanel(c *fiber.Ctx, guildID, channelID, messageID string) {
-	items, err := s.store.ListReactionRoles(c.UserContext(), guildID)
-	if err != nil {
-		s.log.Warn("reaction panel", "guild", guildID, "err", err)
-		return
-	}
-	onMessage := make([]store.ReactionRole, 0, len(items))
-	for _, item := range items {
-		if item.MessageID == messageID {
-			onMessage = append(onMessage, item)
-		}
-	}
-	guild, err := s.store.GetGuild(c.UserContext(), guildID)
-	if err != nil {
-		s.log.Warn("reaction panel", "guild", guildID, "err", err)
-		return
-	}
-	if len(onMessage) == 0 {
-		s.bot.RemoveReactionPanel(channelID, messageID)
-		if guild.ReactionMessageID == messageID && guild.ReactionChannelID != "" {
-			_ = s.store.SetReactionPanel(c.UserContext(), guildID, guild.ReactionChannelID, "")
-		}
-		return
-	}
-	if _, err := s.bot.PublishReactionPanel(channelID, messageID, s.reactionLines(guildID, onMessage)); err != nil {
-		s.log.Warn("reaction panel", "guild", guildID, "err", err)
-	}
-}
-
-func (s *Server) reactionLines(guildID string, items []store.ReactionRole) []domain.ReactionLine {
-	names, err := s.bot.RoleNames(guildID)
-	if err != nil {
-		s.log.Warn("reaction role names", "guild", guildID, "err", err)
-		names = map[string]string{}
-	}
-	ordered := append([]store.ReactionRole{}, items...)
-	sort.Slice(ordered, func(i, j int) bool {
-		if ordered[i].ID == 0 {
-			return false
-		}
-		if ordered[j].ID == 0 {
-			return true
-		}
-		return ordered[i].ID < ordered[j].ID
-	})
-	lines := make([]domain.ReactionLine, len(ordered))
-	for i, item := range ordered {
-		name := names[item.RoleID]
-		if name == "" {
-			name = "role"
-		}
-		lines[i] = domain.ReactionLine{Emoji: item.Emoji, RoleName: name}
-	}
-	return lines
-}
-
-func duplicateEmoji(items []store.ReactionRole) bool {
-	seen := map[string]bool{}
-	for _, item := range items {
-		if seen[item.Emoji] {
-			return true
-		}
-		seen[item.Emoji] = true
-	}
-	return false
 }
 
 func (s *Server) commands(c *fiber.Ctx) error {

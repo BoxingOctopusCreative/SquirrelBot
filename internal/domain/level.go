@@ -238,6 +238,57 @@ func KeptRewardRoles(rewards []LevelReward, level int, replace bool) []string {
 	return out
 }
 
+// LevelRoleChanges returns reward roles to add and to remove after a level change.
+// oldLevel is the level before the change. newLevel is the level after.
+// A role the member already holds stays when they have not reached it and did
+// not just drop below the level that grants it. Replace removes an earlier
+// reward once the member reaches a later one.
+// Pass oldLevel equal to newLevel when syncing to a known score: missing
+// rewards are granted, and a role above that level is left alone.
+func LevelRoleChanges(rewards []LevelReward, oldLevel, newLevel int, replace bool, have []string) (add, remove []string) {
+	if oldLevel < 0 {
+		oldLevel = 0
+	}
+	if newLevel < 0 {
+		newLevel = 0
+	}
+	keep := KeptRewardRoles(rewards, newLevel, replace)
+	keepSet := make(map[string]struct{}, len(keep))
+	for _, roleID := range keep {
+		keepSet[roleID] = struct{}{}
+	}
+	for _, roleID := range AllRewardRoles(rewards) {
+		has := ContainsID(have, roleID)
+		_, should := keepSet[roleID]
+		if should && !has {
+			add = append(add, roleID)
+			continue
+		}
+		if !should && has && dropRewardRole(rewards, roleID, oldLevel, newLevel, replace) {
+			remove = append(remove, roleID)
+		}
+	}
+	return add, remove
+}
+
+// dropRewardRole reports whether a held reward role should be taken away.
+// Drop it when the member fell below a level that grants it, or when replace
+// is on and this reward is at or below the new level but is not the one kept.
+func dropRewardRole(rewards []LevelReward, roleID string, oldLevel, newLevel int, replace bool) bool {
+	for _, reward := range rewards {
+		if reward.RoleID != roleID || reward.Level <= 0 {
+			continue
+		}
+		if reward.Level <= oldLevel && reward.Level > newLevel {
+			return true
+		}
+		if replace && reward.Level <= newLevel {
+			return true
+		}
+	}
+	return false
+}
+
 // AllRewardRoles returns each reward role once, in first-seen order.
 func AllRewardRoles(rewards []LevelReward) []string {
 	seen := make(map[string]struct{}, len(rewards))

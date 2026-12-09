@@ -60,6 +60,8 @@ func SetupPurpose(purpose string) (topic string, private bool, ok bool) {
 		return "Confessions waiting for a moderator.", true, true
 	case "confessions":
 		return "Anonymous confessions.", false, true
+	case "confession-log":
+		return "Approved and rejected confessions, including who sent them.", true, true
 	case "ticket-panel":
 		return "Open a support ticket here.", false, true
 	case "ticket-log":

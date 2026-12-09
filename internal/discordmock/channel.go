@@ -1,10 +1,15 @@
 package discordmock
 
 import (
+	"encoding/json"
+	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -51,7 +56,10 @@ func (s *Server) channelRoute(w http.ResponseWriter, r *http.Request, parts []st
 	}
 	if parts[3] == "reactions" {
 		s.mu.Lock()
-		_, ok := s.messages[messageID]
+		item, ok := s.messages[messageID]
+		if ok && r.Method == http.MethodDelete && len(parts) == 6 && parts[5] != "@me" {
+			item.removedReactions = append(item.removedReactions, parts[4]+"|"+parts[5])
+		}
 		s.mu.Unlock()
 		if !ok {
 			writeJSON(w, http.StatusNotFound, map[string]any{"message": "Unknown Message", "code": 10008})
@@ -76,15 +84,33 @@ func (s *Server) oneChannel(w http.ResponseWriter, r *http.Request, channelID st
 		writeJSON(w, http.StatusOK, channel.json())
 	case http.MethodPatch:
 		var body struct {
-			Name             string `json:"name"`
-			RateLimitPerUser *int   `json:"rate_limit_per_user"`
+			Name             string  `json:"name"`
+			ParentID         *string `json:"parent_id"`
+			RateLimitPerUser *int    `json:"rate_limit_per_user"`
+			Overwrites       *[]struct {
+				ID    string      `json:"id"`
+				Allow json.Number `json:"allow"`
+				Deny  json.Number `json:"deny"`
+			} `json:"permission_overwrites"`
 		}
 		if readJSON(r, &body) {
 			if body.Name != "" {
 				channel.name = body.Name
 			}
+			if body.ParentID != nil {
+				channel.parentID = *body.ParentID
+			}
 			if body.RateLimitPerUser != nil {
 				channel.rateLimit = *body.RateLimitPerUser
+			}
+			if body.Overwrites != nil {
+				overwrites := map[string]permBits{}
+				for _, item := range *body.Overwrites {
+					allow, _ := item.Allow.Int64()
+					deny, _ := item.Deny.Int64()
+					overwrites[item.ID] = permBits{allow: allow, deny: deny}
+				}
+				channel.overwrites = overwrites
 			}
 		}
 		writeJSON(w, http.StatusOK, channel.json())
@@ -98,6 +124,11 @@ func (s *Server) oneChannel(w http.ResponseWriter, r *http.Request, channelID st
 }
 
 func (s *Server) createMessage(w http.ResponseWriter, r *http.Request, channelID string) {
+	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if strings.HasPrefix(mediaType, "multipart/") {
+		s.createMultipartMessage(w, r, channelID)
+		return
+	}
 	var body struct {
 		Content         string `json:"content"`
 		AllowedMentions *struct {
@@ -108,6 +139,7 @@ func (s *Server) createMessage(w http.ResponseWriter, r *http.Request, channelID
 			Title       string `json:"title"`
 			Description string `json:"description"`
 		} `json:"embeds"`
+		Components json.RawMessage `json:"components"`
 	}
 	if !readJSON(r, &body) {
 		body.Content = ""
@@ -129,16 +161,68 @@ func (s *Server) createMessage(w http.ResponseWriter, r *http.Request, channelID
 			}
 		}
 	}
-	id := s.allocID()
+	now := time.Now().UTC()
+	id := s.messageID(now)
 	var mentionUsers, mentionParse []string
 	if body.AllowedMentions != nil {
 		mentionUsers = append([]string{}, body.AllowedMentions.Users...)
 		mentionParse = append([]string{}, body.AllowedMentions.Parse...)
 	}
 	s.mu.Lock()
+	customIDs, labels := componentFields(body.Components)
 	s.messages[id] = &messageState{
-		id: id, channelID: channelID, content: text, timestamp: time.Now().UTC(),
-		mentionUsers: mentionUsers, mentionParse: mentionParse,
+		id: id, channelID: channelID, content: text, timestamp: now,
+		mentionUsers: mentionUsers, mentionParse: mentionParse, customIDs: customIDs, labels: labels,
+	}
+	item := s.messages[id].json()
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (s *Server) createMultipartMessage(w http.ResponseWriter, r *http.Request, channelID string) {
+	_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "Invalid Form Body"})
+		return
+	}
+	reader := multipart.NewReader(r.Body, params["boundary"])
+	text := ""
+	var components json.RawMessage
+	for {
+		part, err := reader.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			break
+		}
+		body, _ := io.ReadAll(part)
+		switch part.FormName() {
+		case "payload_json":
+			var payload struct {
+				Content    string          `json:"content"`
+				Components json.RawMessage `json:"components"`
+			}
+			if json.Unmarshal(body, &payload) == nil {
+				text = payload.Content
+				components = payload.Components
+			}
+		default:
+			if len(body) > 0 {
+				if text != "" {
+					text += "\n"
+				}
+				text += string(body)
+			}
+		}
+	}
+	now := time.Now().UTC()
+	id := s.messageID(now)
+	customIDs, labels := componentFields(components)
+	s.mu.Lock()
+	s.messages[id] = &messageState{
+		id: id, channelID: channelID, content: text, timestamp: now,
+		customIDs: customIDs, labels: labels,
 	}
 	item := s.messages[id].json()
 	s.mu.Unlock()
@@ -162,9 +246,22 @@ func (s *Server) oneMessage(w http.ResponseWriter, r *http.Request, channelID, m
 	case http.MethodPatch:
 		var body struct {
 			Content *string `json:"content"`
+			Embeds  []struct {
+				Title       string `json:"title"`
+				Description string `json:"description"`
+			} `json:"embeds"`
+			Components json.RawMessage `json:"components"`
 		}
 		if readJSON(r, &body) && body.Content != nil {
 			item.content = *body.Content
+			if item.content == "" {
+				for _, embed := range body.Embeds {
+					item.content = strings.TrimSpace(strings.Join([]string{item.content, embed.Title, embed.Description}, "\n"))
+				}
+			}
+		}
+		if len(body.Components) > 0 {
+			item.customIDs, item.labels = componentFields(body.Components)
 		}
 		writeJSON(w, http.StatusOK, item.json())
 	case http.MethodDelete:
@@ -270,6 +367,8 @@ func (s *Server) messageCopies(channelID string) []Message {
 		out = append(out, Message{
 			ID: item.id, ChannelID: item.channelID, AuthorID: item.authorID, Content: item.content,
 			MentionUsers: append([]string{}, item.mentionUsers...), MentionParse: append([]string{}, item.mentionParse...),
+			CustomIDs: append([]string{}, item.customIDs...), Labels: append([]string{}, item.labels...),
+			RemovedReactions: append([]string{}, item.removedReactions...),
 		})
 	}
 	return out
@@ -288,10 +387,40 @@ func (s *Server) userRoute(w http.ResponseWriter, r *http.Request, parts []strin
 	s.miss(w, r)
 }
 
+func componentFields(raw json.RawMessage) ([]string, []string) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	var data any
+	if json.Unmarshal(raw, &data) != nil {
+		return nil, nil
+	}
+	var ids, labels []string
+	collectCustomIDs(data, &ids)
+	collectLabels(data, &labels)
+	return ids, labels
+}
+
+func collectLabels(value any, labels *[]string) {
+	switch item := value.(type) {
+	case map[string]any:
+		if label, ok := item["label"].(string); ok && label != "" {
+			*labels = append(*labels, label)
+		}
+		for _, child := range item {
+			collectLabels(child, labels)
+		}
+	case []any:
+		for _, child := range item {
+			collectLabels(child, labels)
+		}
+	}
+}
+
 func (c *channelState) json() map[string]any {
 	return map[string]any{
 		"id": c.id, "guild_id": c.guildID, "name": c.name, "type": c.kind,
-		"rate_limit_per_user": c.rateLimit,
+		"parent_id": c.parentID, "rate_limit_per_user": c.rateLimit,
 	}
 }
 

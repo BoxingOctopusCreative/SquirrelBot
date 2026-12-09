@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { A, Button, Card, Checkbox, Heading, Hr, Input, P, Textarea } from 'flowbite-svelte';
+	import { A, Button, Card, Checkbox, Heading, Hr, Input, P } from 'flowbite-svelte';
 	import { refreshAll } from '$app/navigation';
 	import { untrack } from 'svelte';
 	import { sendJSON, when } from '#lib/api';
@@ -9,6 +9,8 @@
 	import Notice from '#lib/Notice.svelte';
 	import PageIntro from '#lib/PageIntro.svelte';
 	import RoleSelect from '#lib/RoleSelect.svelte';
+	import TextArea from '#lib/TextArea.svelte';
+	import TextInput from '#lib/TextInput.svelte';
 	import type { Announcement, AnnouncementTemplate, Bundle } from '#lib/types';
 
 	let { data }: { data: { bundle: Bundle; announcements: Announcement[]; templates: AnnouncementTemplate[] } } =
@@ -186,8 +188,8 @@
 <Card size="xl" class="mb-6 flex-col p-5">
 	<form class="grid gap-4" onsubmit={(event) => { event.preventDefault(); publish(); }}>
 		<Field label="Channel"><ChannelSelect channels={data.bundle.channels} bind:value={channelId} allowEmpty={false} /></Field>
-		<Field label="Title"><Input bind:value={title} maxlength={256} required /></Field>
-		<Field label="Body"><Textarea bind:value={body} maxlength={4000} required rows={6} /></Field>
+		<Field label="Title"><TextInput bind:value={title} maxlength={256} required /></Field>
+		<Field label="Body"><TextArea bind:value={body} maxlength={4000} required rows={6} /></Field>
 		<div class="grid gap-4 md:grid-cols-2">
 			<Field label="Ping a role" hint="Leave empty to post quietly.">
 				<RoleSelect roles={data.bundle.roles} bind:value={pingRoleId} />
@@ -243,9 +245,9 @@
 			saveTemplate();
 		}}
 	>
-		<Field label="Name"><Input bind:value={templateName} maxlength={40} required /></Field>
-		<Field label="Title"><Input bind:value={templateTitle} maxlength={256} required /></Field>
-		<Field label="Body"><Textarea bind:value={templateBody} maxlength={4000} required rows={6} /></Field>
+		<Field label="Name"><TextInput bind:value={templateName} maxlength={40} required /></Field>
+		<Field label="Title"><TextInput bind:value={templateTitle} maxlength={256} required /></Field>
+		<Field label="Body"><TextArea bind:value={templateBody} maxlength={4000} required rows={6} /></Field>
 		<div class="flex flex-wrap items-center gap-3">
 			<Button type="submit" disabled={templateBusy}>{templateID === null ? 'Save Template' : 'Update Template'}</Button>
 			{#if templateID !== null}<Button color="alternative" type="button" onclick={clearTemplate}>Cancel</Button>{/if}
@@ -253,7 +255,7 @@
 		</div>
 	</form>
 	<Field label="Values for the next use" hint="One extra value per line, such as when=Tonight. Leave this empty when the template only needs server and author.">
-		<Textarea class="min-h-16" bind:value={templateValues} rows={3} />
+		<TextArea class="min-h-16" bind:value={templateValues} rows={3} />
 	</Field>
 	<section class="list grid gap-3">
 		{#each data.templates as item (item.id)}

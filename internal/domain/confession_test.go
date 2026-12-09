@@ -26,20 +26,55 @@ func TestCleanConfession(t *testing.T) {
 	}
 }
 
+func TestCleanPoll(t *testing.T) {
+	got, err := CleanPoll("  Tea or coffee?  ", "Tea\n\nCoffee")
+	if err != nil || got != "Tea or coffee?\n- Tea\n- Coffee" {
+		t.Fatalf("poll: %q %v", got, err)
+	}
+	if _, err := CleanPoll("", "Tea\nCoffee"); err == nil {
+		t.Fatal("blank question should fail")
+	}
+	if _, err := CleanPoll("Tea or coffee?", "Tea"); err == nil {
+		t.Fatal("one choice should fail")
+	}
+	if _, err := CleanPoll("hello @everyone", "Tea\nCoffee"); err != nil || strings.Contains(mustPoll(t, "hello @everyone", "Tea\nCoffee"), "@everyone") {
+		t.Fatal("broadcast ping should be neutralized")
+	}
+}
+
+func mustPoll(t *testing.T, question, options string) string {
+	t.Helper()
+	got, err := CleanPoll(question, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
 func TestValidateConfessionChannels(t *testing.T) {
-	if err := ValidateConfessionChannels("", ""); err != nil {
+	if err := ValidateConfessionChannels("", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	review := "777777777777777771"
 	public := "777777777777777772"
-	if err := ValidateConfessionChannels(review, public); err != nil {
+	logID := "777777777777777773"
+	if err := ValidateConfessionChannels(review, public, logID); err != nil {
 		t.Fatal(err)
 	}
-	if err := ValidateConfessionChannels(review, review); err == nil {
+	if err := ValidateConfessionChannels(review, review, ""); err == nil {
 		t.Fatal("the same channel should fail")
 	}
-	if err := ValidateConfessionChannels("nope", ""); err == nil {
+	if err := ValidateConfessionChannels(review, public, review); err == nil {
+		t.Fatal("the log channel should not match review")
+	}
+	if err := ValidateConfessionChannels(review, public, public); err == nil {
+		t.Fatal("the log channel should not match the public channel")
+	}
+	if err := ValidateConfessionChannels("nope", "", ""); err == nil {
 		t.Fatal("bad review id should fail")
+	}
+	if err := ValidateConfessionChannels(review, public, "nope"); err == nil {
+		t.Fatal("bad log id should fail")
 	}
 }
 

@@ -31,6 +31,7 @@ type Bot struct {
 	ready   atomic.Bool
 	spam    *spamTracker
 	muted   *recentIDs
+	refused *recentIDs
 	xp      *xpGrants
 	voices  *voiceRoster
 	once    sync.Once
@@ -66,6 +67,7 @@ func New(token string, st *store.Store, log *slog.Logger) (*Bot, error) {
 		log:     log,
 		spam:    newSpamTracker(),
 		muted:   newRecentIDs(),
+		refused: newRecentIDs(),
 		xp:      newXPGrants(),
 		voices:  newVoiceRoster(),
 	}
@@ -85,6 +87,7 @@ func New(token string, st *store.Store, log *slog.Logger) (*Bot, error) {
 	session.AddHandler(bot.onReactionRemove)
 	session.AddHandler(bot.onReactionRemoveAll)
 	session.AddHandler(bot.onVoiceState)
+	session.AddHandler(bot.onChannelUpdate)
 	return bot, nil
 }
 
@@ -136,6 +139,16 @@ func (b *Bot) HandleMessage(m *discordgo.MessageCreate) {
 	b.onMessage(b.session, m)
 }
 
+// HandleReactionAdd runs reaction roles and the starboard for one added reaction.
+func (b *Bot) HandleReactionAdd(event *discordgo.MessageReactionAdd) {
+	b.onReactionAdd(b.session, event)
+}
+
+// HandleReactionRemove runs reaction roles and the starboard for one removed reaction.
+func (b *Bot) HandleReactionRemove(event *discordgo.MessageReactionRemove) {
+	b.onReactionRemove(b.session, event)
+}
+
 // HandleMemberRemove runs the leave message and member-leave log for one departure.
 func (b *Bot) HandleMemberRemove(event *discordgo.GuildMemberRemove) {
 	b.onLeave(b.session, event)
@@ -154,6 +167,7 @@ func (b *Bot) registerCommands(s *discordgo.Session, appID string) error {
 func (b *Bot) onReady(s *discordgo.Session, r *discordgo.Ready) {
 	b.ready.Store(true)
 	go b.RestoreIntroButtons(context.Background())
+	go b.RestoreConfessionButtons(context.Background())
 	if err := s.UpdateWatchStatus(0, "the canopy"); err != nil {
 		b.log.Warn("set status", "err", err)
 	}

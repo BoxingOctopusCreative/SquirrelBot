@@ -173,6 +173,62 @@ func (s *Stack) MakePurgeDue(ctx context.Context, guildID, channelID string) err
 	return nil
 }
 
+// InterruptPurge leaves a schedule mid-wipe, as if the bot stopped after it
+// deleted every message newer than cursor.
+func (s *Stack) InterruptPurge(ctx context.Context, guildID, channelID, cursor string, removed int) error {
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE channel_purges
+		SET status = 'running', generation = generation + 1, cursor_id = $3, removed_count = $4, updated_at = now()
+		WHERE guild_id = $1 AND channel_id = $2`, guildID, channelID, cursor, removed)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return errors.New("no purge schedule")
+	}
+	return nil
+}
+
+// MakeExpiryDue moves a message lifetime's next sweep into the past.
+func (s *Stack) MakeExpiryDue(ctx context.Context, guildID, channelID string) error {
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE channel_expiries SET next_sweep_at = now() - interval '1 minute'
+		WHERE guild_id = $1 AND channel_id = $2`, guildID, channelID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return errors.New("no message lifetime")
+	}
+	return nil
+}
+
+// MakeSelfDestructsDue runs out every post timer in a channel.
+func (s *Stack) MakeSelfDestructsDue(ctx context.Context, channelID string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE self_destruct_posts SET delete_at = now() - interval '1 minute' WHERE channel_id = $1`, channelID)
+	return err
+}
+
+// MakeBacklogDue runs out the timer on posts that were in a channel before self-destruct.
+func (s *Stack) MakeBacklogDue(ctx context.Context, guildID, channelID string) error {
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE self_destruct_channels SET backlog_at = now() - interval '1 minute'
+		WHERE guild_id = $1 AND channel_id = $2 AND backlog_at IS NOT NULL`, guildID, channelID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return errors.New("no self-destruct backlog")
+	}
+	return nil
+}
+
+// Restart runs the recovery the bot does at startup.
+func (s *Stack) Restart(ctx context.Context) error {
+	return store.New(s.pool).RecoverStuckWork(ctx)
+}
+
 // Close stops the API and drops the database.
 func (s *Stack) Close() {
 	if s != nil && s.close != nil {

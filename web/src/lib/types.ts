@@ -29,8 +29,6 @@ export type Guild = {
 	announcementsEnabled: boolean;
 	reactionsEnabled: boolean;
 	purgeEnabled: boolean;
-	reactionChannelId: string;
-	reactionMessageId: string;
 	updatedAt: string;
 };
 
@@ -51,9 +49,29 @@ export type ChannelPurge = {
 	intervalSeconds: number;
 	state: 'paused' | 'scheduled' | 'running' | 'missing';
 	nextRunAt?: string | null;
+	upcoming: string[];
 	lastRunAt?: string | null;
 	removed: number;
 	skipped: number;
+	error: string;
+};
+export type MessageLifetime = {
+	channelId: string;
+	preset: string;
+	lifetimeSeconds: number;
+	state: 'paused' | 'active' | 'missing';
+	lastSweepAt?: string | null;
+	removed: number;
+	error: string;
+};
+export type SelfDestruct = {
+	channelId: string;
+	preset: string;
+	lifetimeSeconds: number;
+	state: 'paused' | 'active' | 'missing';
+	backlogAt?: string | null;
+	waiting: number;
+	removed: number;
 	error: string;
 };
 export type Role = { id: string; name: string; position: number; managed: boolean };
@@ -111,19 +129,34 @@ export type EscalationRole = {
 export type ConfessionConfig = {
 	guildId: string;
 	enabled: boolean;
+};
+
+export type ConfessionRoom = {
+	id: number;
+	guildId: string;
+	name: string;
 	reviewChannelId: string;
 	channelId: string;
+	logChannelId: string;
+};
+
+export type TicketChannel = {
+	id: number;
+	name: string;
+	purpose: string;
+	enabled: boolean;
+	categoryId: string;
+	supportRoleId: string;
+	logChannelId: string;
 };
 
 export type TicketConfig = {
 	guildId: string;
 	enabled: boolean;
 	panelChannelId: string;
-	categoryId: string;
-	supportRoleId: string;
-	logChannelId: string;
 	panelTitle: string;
 	panelBody: string;
+	channels: TicketChannel[];
 };
 
 export type Ticket = {
@@ -141,6 +174,8 @@ export type Ticket = {
 	closedByName: string;
 	closeReason: string;
 	transcript: string;
+	channelName: string;
+	channelPurpose: string;
 	createdAt: string;
 	closedAt?: string;
 };
@@ -218,6 +253,7 @@ export type Bundle = {
 	starboard: Starboard;
 	levels: LevelSettings;
 	confessions: ConfessionConfig;
+	confessionRooms: ConfessionRoom[];
 	tickets: TicketConfig;
 	managerRoleIds: string[];
 	manageServer: boolean;
@@ -278,10 +314,22 @@ export type GateMember = {
 
 export type ReactionRole = {
 	id: number;
-	channelId: string;
-	messageId: string;
+	setId: number;
 	emoji: string;
 	roleId: string;
+};
+
+export type ReactionSet = {
+	id: number;
+	channelId: string;
+	messageId: string;
+	body: string;
+	embed: boolean;
+	embedTitle: string;
+	embedColor: number;
+	allowRoleIds: string[];
+	blockRoleIds: string[];
+	roles: ReactionRole[];
 };
 
 export type CustomCommand = {

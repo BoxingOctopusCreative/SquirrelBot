@@ -47,6 +47,7 @@ type Channel struct {
 	GuildID          string
 	Name             string
 	Type             int
+	ParentID         string
 	RateLimitPerUser int
 }
 
@@ -58,6 +59,10 @@ type Message struct {
 	Content      string
 	MentionUsers []string
 	MentionParse []string
+	CustomIDs    []string
+	Labels       []string
+	// RemovedReactions lists "emoji|userID" for each member reaction the bot removed.
+	RemovedReactions []string
 }
 
 // Server answers the Discord REST and OAuth calls the bot and dashboard make.
@@ -111,6 +116,7 @@ type channelState struct {
 	guildID    string
 	name       string
 	kind       int
+	parentID   string
 	rateLimit  int
 	forbidden  bool
 	overwrites map[string]permBits
@@ -131,6 +137,10 @@ type messageState struct {
 	pinned       bool
 	mentionUsers []string
 	mentionParse []string
+	customIDs    []string
+	labels       []string
+
+	removedReactions []string
 }
 
 type interactionState struct {
@@ -207,6 +217,15 @@ func (s *Server) AddChannel(guildID, id, name string, kind int) string {
 	return id
 }
 
+// AddChildChannel stores a text channel under a category and returns its id.
+func (s *Server) AddChildChannel(guildID, parentID, name string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := s.allocID()
+	s.channels[id] = &channelState{id: id, guildID: guildID, name: name, kind: 0, parentID: parentID}
+	return id
+}
+
 // AddMember stores a guild member.
 func (s *Server) AddMember(guildID string, member Member) {
 	s.mu.Lock()
@@ -247,7 +266,7 @@ func (s *Server) AddMessage(channelID, authorID, content string) string {
 func (s *Server) AddMessageAt(channelID, authorID, content string, at time.Time, bot, pinned bool) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	id := s.allocID()
+	id := s.messageID(at)
 	s.messages[id] = &messageState{
 		id: id, channelID: channelID, authorID: authorID, content: content,
 		timestamp: at.UTC(), bot: bot, pinned: pinned,
@@ -276,6 +295,17 @@ func (s *Server) Denies(channelID, id string, bit int64) bool {
 		return false
 	}
 	return channel.overwrites[id].deny&bit != 0
+}
+
+// Allows reports whether a channel overwrite allows a permission bit.
+func (s *Server) Allows(channelID, id string, bit int64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	channel := s.channels[channelID]
+	if channel == nil {
+		return false
+	}
+	return channel.overwrites[id].allow&bit != 0
 }
 
 // RemoveChannel drops a channel. Later message reads report it unknown.
@@ -460,6 +490,19 @@ func (s *Server) allocID() string {
 	return strconv.FormatInt(atomic.AddInt64(&s.nextID, 1), 10)
 }
 
+const discordEpochMs = 1420070400000
+
+// messageID encodes the post time the way Discord does, so a before= query
+// built from a time finds the messages posted earlier.
+func (s *Server) messageID(at time.Time) string {
+	ms := at.UnixMilli() - discordEpochMs
+	if ms < 0 {
+		ms = 0
+	}
+	seq := uint64(atomic.AddInt64(&s.nextID, 1)) & 0x3FFFFF
+	return strconv.FormatUint(uint64(ms)<<22|seq, 10)
+}
+
 func (m memberState) copy() Member {
 	var timeout *time.Time
 	if m.timeout != nil {
@@ -473,7 +516,7 @@ func (m memberState) copy() Member {
 }
 
 func (c channelState) copy() Channel {
-	return Channel{ID: c.id, GuildID: c.guildID, Name: c.name, Type: c.kind, RateLimitPerUser: c.rateLimit}
+	return Channel{ID: c.id, GuildID: c.guildID, Name: c.name, Type: c.kind, ParentID: c.parentID, RateLimitPerUser: c.rateLimit}
 }
 
 func bearer(r *http.Request) string {

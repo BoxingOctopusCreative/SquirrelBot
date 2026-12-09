@@ -111,6 +111,15 @@ export function customImage(emoji: GuildEmoji): string {
 	return `https://cdn.discordapp.com/emojis/${emoji.id}.${ext}?size=48`;
 }
 
+export function storedEmojiFace(stored: string, custom: GuildEmoji[]): { label: string; image: string } {
+	const match = /^([^:\s]+):(\d{17,20})$/.exec(stored);
+	if (!match) return { label: stored, image: '' };
+	const guild = custom.find((emoji) => emoji.id === match[2]);
+	const name = guild?.name ?? match[1];
+	const image = guild ? customImage(guild) : `https://cdn.discordapp.com/emojis/${match[2]}.png?size=48`;
+	return { label: `:${name}:`, image };
+}
+
 export function customChoice(emoji: GuildEmoji): EmojiChoice | null {
 	if (!/^[\p{L}0-9_+-]{1,32}$/u.test(emoji.name) || !/^\d{17,20}$/.test(emoji.id)) return null;
 	const image = customImage(emoji);

@@ -3,6 +3,7 @@ package discord
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -88,12 +89,17 @@ func (m modalParagraph) MarshalJSON() ([]byte, error) {
 }
 
 type modalFileUpload struct {
-	CustomID string
+	CustomID  string
+	MaxValues int
 }
 
 func (modalFileUpload) Type() discordgo.ComponentType { return 19 }
 
 func (m modalFileUpload) MarshalJSON() ([]byte, error) {
+	maxValues := m.MaxValues
+	if maxValues <= 0 {
+		maxValues = 1
+	}
 	return json.Marshal(struct {
 		Type      int    `json:"type"`
 		CustomID  string `json:"custom_id"`
@@ -104,7 +110,7 @@ func (m modalFileUpload) MarshalJSON() ([]byte, error) {
 		Type:      19,
 		CustomID:  m.CustomID,
 		MinValues: 0,
-		MaxValues: 1,
+		MaxValues: maxValues,
 		Required:  false,
 	})
 }
@@ -128,15 +134,41 @@ func confessionFormComponents() []discordgo.MessageComponent {
 	}
 }
 
-func submitConfessionButton() []discordgo.MessageComponent {
+func pollFormComponents() []discordgo.MessageComponent {
 	return []discordgo.MessageComponent{
-		discordgo.ActionsRow{Components: []discordgo.MessageComponent{
-			discordgo.Button{
-				Label:    "Submit a Confession",
-				Style:    discordgo.PrimaryButton,
-				CustomID: confessionOpenID,
+		modalLabel{
+			Label: "Question",
+			Component: modalParagraph{
+				CustomID:    "question",
+				Placeholder: "What do you want to ask?",
+				MinLength:   1,
+				MaxLength:   300,
 			},
-		}},
+		},
+		modalLabel{
+			Label:       "Choices",
+			Description: "One choice per line. Two to ten.",
+			Component: modalParagraph{
+				CustomID:    "options",
+				Placeholder: "Yes\nNo",
+				MinLength:   1,
+				MaxLength:   500,
+			},
+		},
+	}
+}
+
+func replyFormComponents() []discordgo.MessageComponent {
+	return []discordgo.MessageComponent{
+		modalLabel{
+			Label: "Reply",
+			Component: modalParagraph{
+				CustomID:    "reply",
+				Placeholder: "What do you want to say?",
+				MinLength:   1,
+				MaxLength:   domain.MaxConfession,
+			},
+		},
 	}
 }
 
@@ -158,6 +190,32 @@ func (b *Bot) openConfessionForm(s *discordgo.Session, i *discordgo.InteractionC
 	}
 }
 
+func (b *Bot) openConfessionPoll(s *discordgo.Session, i *discordgo.InteractionCreate) {
+	b.openLabeledForm(s, i, confessionPollFormID, "Submit a poll", pollFormComponents())
+}
+
+func (b *Bot) openConfessionReply(s *discordgo.Session, i *discordgo.InteractionCreate) {
+	b.openLabeledForm(s, i, confessionReplyFormID, "Submit a Reply", replyFormComponents())
+}
+
+func (b *Bot) openLabeledForm(s *discordgo.Session, i *discordgo.InteractionCreate, customID, title string, components []discordgo.MessageComponent) {
+	if i.GuildID == "" || i.Member == nil || i.Member.User == nil || i.Member.User.Bot {
+		_ = respondEphemeral(s, i, "Use this button in a server.")
+		return
+	}
+	err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+		Type: discordgo.InteractionResponseModal,
+		Data: &discordgo.InteractionResponseData{
+			CustomID:   customID,
+			Title:      title,
+			Components: components,
+		},
+	})
+	if err != nil {
+		b.log.Warn("confession form", "guild", i.GuildID, "err", err)
+	}
+}
+
 func (b *Bot) onGatewayEvent(s *discordgo.Session, event *discordgo.Event) {
 	if event == nil || event.Type != "INTERACTION_CREATE" || len(event.RawData) == 0 {
 		return
@@ -166,12 +224,24 @@ func (b *Bot) onGatewayEvent(s *discordgo.Session, event *discordgo.Event) {
 		b.submitConfessionForm(s, interaction, form)
 		return
 	}
-	if interaction, customID, values, ok := ticketFormFromEvent(event.RawData); ok {
-		b.submitTicketFromGateway(s, interaction, customID, values)
+	if interaction, fields, ok := modalFieldsFromEvent(event.RawData, confessionPollFormID); ok {
+		b.submitConfessionPoll(s, interaction, fields)
+		return
+	}
+	if interaction, fields, ok := modalFieldsFromEvent(event.RawData, confessionReplyFormID); ok {
+		b.submitConfessionReply(s, interaction, fields)
+		return
+	}
+	if interaction, customID, values, files, ok := ticketFormFromEvent(event.RawData); ok {
+		b.submitTicketFromGateway(s, interaction, customID, values, files)
 		return
 	}
 	if interaction, customID, values, ok := introFormFromEvent(event.RawData); ok {
 		b.submitIntroFromGateway(s, interaction, customID, values)
+		return
+	}
+	if interaction, ok := introButtonFromEvent(event.RawData); ok && !discordgoParsedComponent(event.RawData) {
+		b.introComponent(s, &discordgo.InteractionCreate{Interaction: interaction})
 	}
 }
 
@@ -186,7 +256,8 @@ func (b *Bot) submitConfessionForm(s *discordgo.Session, interaction *discordgo.
 		_ = respondEphemeral(s, i, err.Error())
 		return
 	}
-	if !b.beginConfession(s, i) {
+	room, ok := b.beginConfession(s, i, "")
+	if !ok {
 		return
 	}
 	var file *confessionFile
@@ -200,7 +271,100 @@ func (b *Bot) submitConfessionForm(s *discordgo.Session, interaction *discordgo.
 		}
 		file = downloaded
 	}
-	b.postConfession(s, i, body, file)
+	b.postConfession(s, i, room, body, file)
+}
+
+func (b *Bot) submitConfessionPoll(s *discordgo.Session, interaction *discordgo.Interaction, fields map[string]string) {
+	i := &discordgo.InteractionCreate{Interaction: interaction}
+	body, err := domain.CleanPoll(fields["question"], fields["options"])
+	if err != nil {
+		_ = respondEphemeral(s, i, err.Error())
+		return
+	}
+	room, ok := b.beginConfession(s, i, "")
+	if !ok {
+		return
+	}
+	b.postConfession(s, i, room, body, nil)
+}
+
+func (b *Bot) submitConfessionReply(s *discordgo.Session, interaction *discordgo.Interaction, fields map[string]string) {
+	i := &discordgo.InteractionCreate{Interaction: interaction}
+	body, err := domain.CleanConfession(fields["reply"])
+	if err != nil {
+		if err.Error() == "write a confession" {
+			err = errors.New("write a reply")
+		}
+		_ = respondEphemeral(s, i, err.Error())
+		return
+	}
+	room, ok := b.beginConfession(s, i, "")
+	if !ok {
+		return
+	}
+	b.postConfession(s, i, room, body, nil)
+}
+
+func modalFieldsFromEvent(raw []byte, customID string) (*discordgo.Interaction, map[string]string, bool) {
+	var payload struct {
+		ID        string                    `json:"id"`
+		AppID     string                    `json:"application_id"`
+		Type      discordgo.InteractionType `json:"type"`
+		GuildID   string                    `json:"guild_id"`
+		ChannelID string                    `json:"channel_id"`
+		Token     string                    `json:"token"`
+		Member    *discordgo.Member         `json:"member"`
+		User      *discordgo.User           `json:"user"`
+		Data      struct {
+			CustomID   string          `json:"custom_id"`
+			Components json.RawMessage `json:"components"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil || payload.Type != discordgo.InteractionModalSubmit || payload.Data.CustomID != customID {
+		return nil, nil, false
+	}
+	fields := map[string]string{}
+	collectModalFields(payload.Data.Components, fields)
+	return &discordgo.Interaction{
+		ID:        payload.ID,
+		AppID:     payload.AppID,
+		Type:      payload.Type,
+		GuildID:   payload.GuildID,
+		ChannelID: payload.ChannelID,
+		Token:     payload.Token,
+		Member:    payload.Member,
+		User:      payload.User,
+	}, fields, true
+}
+
+func collectModalFields(raw json.RawMessage, fields map[string]string) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return
+	}
+	if raw[0] == '[' {
+		var items []json.RawMessage
+		if json.Unmarshal(raw, &items) != nil {
+			return
+		}
+		for _, item := range items {
+			collectModalFields(item, fields)
+		}
+		return
+	}
+	var part struct {
+		CustomID   string          `json:"custom_id"`
+		Value      string          `json:"value"`
+		Component  json.RawMessage `json:"component"`
+		Components json.RawMessage `json:"components"`
+	}
+	if json.Unmarshal(raw, &part) != nil {
+		return
+	}
+	if part.CustomID != "" && part.Value != "" {
+		fields[part.CustomID] = part.Value
+	}
+	collectModalFields(part.Component, fields)
+	collectModalFields(part.Components, fields)
 }
 
 func confessionFormFromEvent(raw []byte) (*discordgo.Interaction, confessionForm, bool) {
@@ -423,6 +587,25 @@ func cleanAttachmentName(name string) string {
 		out = string([]rune(out)[:80])
 	}
 	return out
+}
+
+func uniqueAttachmentName(name string, used map[string]int) string {
+	name = cleanAttachmentName(name)
+	key := strings.ToLower(name)
+	n := used[key]
+	used[key] = n + 1
+	if n == 0 {
+		return name
+	}
+	base, ext := name, ""
+	if dot := strings.LastIndex(name, "."); dot > 0 {
+		base, ext = name[:dot], name[dot:]
+	}
+	numbered := fmt.Sprintf("%s-%d%s", base, n+1, ext)
+	if utf8.RuneCountInString(numbered) <= 80 {
+		return numbered
+	}
+	return cleanAttachmentName(numbered)
 }
 
 func cleanContentType(value string) string {

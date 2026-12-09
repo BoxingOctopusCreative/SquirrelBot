@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Card, Checkbox, Input, P, Textarea } from 'flowbite-svelte';
+	import { Button, Card, Checkbox, P } from 'flowbite-svelte';
 	import { untrack } from 'svelte';
 	import { sendJSON } from '#lib/api';
 	import ChannelSelect from '#lib/ChannelSelect.svelte';
@@ -7,6 +7,8 @@
 	import Notice from '#lib/Notice.svelte';
 	import PageIntro from '#lib/PageIntro.svelte';
 	import RoleSelect from '#lib/RoleSelect.svelte';
+	import TextArea from '#lib/TextArea.svelte';
+	import TextInput from '#lib/TextInput.svelte';
 	import type { Bundle, Guild } from '#lib/types';
 
 	let { data }: { data: { bundle: Bundle } } = $props();
@@ -53,15 +55,15 @@
 		</div>
 		<Field label="Mod log channel"><ChannelSelect channels={data.bundle.channels} bind:value={guild.modLogChannelId} /></Field>
 		<Field label="Welcome channel"><ChannelSelect channels={data.bundle.channels} bind:value={guild.welcomeChannelId} /></Field>
-		<Field label="Welcome message"><Textarea bind:value={guild.welcomeMessage} maxlength={1500} rows={6} /></Field>
+		<Field label="Welcome message"><TextArea bind:value={guild.welcomeMessage} maxlength={1500} rows={6} /></Field>
 		<Field label="Leave channel"><ChannelSelect channels={data.bundle.channels} bind:value={guild.leaveChannelId} /></Field>
 		<Field label="Leave message" hint="Sent when a member leaves. Empty sends nothing.">
-			<Textarea bind:value={guild.leaveMessage} maxlength={1500} rows={4} />
+			<TextArea bind:value={guild.leaveMessage} maxlength={1500} rows={4} />
 		</Field>
 		<Field label="Auto role" hint="Given on join.">
 			<RoleSelect roles={data.bundle.roles} bind:value={guild.autoroleId} />
 		</Field>
-		<Field label="Custom command prefix"><Input bind:value={guild.prefix} maxlength={5} required /></Field>
+		<Field label="Custom command prefix"><TextInput bind:value={guild.prefix} maxlength={5} required /></Field>
 		<div class="flex flex-wrap items-center gap-3">
 			<Button type="submit" disabled={busy}>Save Welcome</Button>
 			<Notice text={notice} />

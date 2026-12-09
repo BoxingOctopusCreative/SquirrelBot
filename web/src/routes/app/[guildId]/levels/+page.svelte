@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
-	import { Button, Card, Checkbox, Heading, P, Textarea } from 'flowbite-svelte';
+	import { Button, Card, Checkbox, Heading, P } from 'flowbite-svelte';
 	import { untrack } from 'svelte';
 	import { sendJSON, when } from '#lib/api';
 	import ChannelSelect from '#lib/ChannelSelect.svelte';
@@ -12,6 +12,7 @@
 	import NumberInput from '#lib/NumberInput.svelte';
 	import PageIntro from '#lib/PageIntro.svelte';
 	import RoleSelect from '#lib/RoleSelect.svelte';
+	import TextArea from '#lib/TextArea.svelte';
 	import type { Bundle, LevelEvent, LevelReward, LevelSettings, LevelStanding } from '#lib/types';
 
 	let { data }: { data: { bundle: Bundle; leaderboard: LevelStanding[]; events: LevelEvent[]; total: number } } =
@@ -193,7 +194,7 @@
 			oncreated={(channel) => { settings.announceChannelId = channel.id; }}
 		/>
 		<Field label="Level-up message" hint="Leave this empty for the default. Variables: mention, user, level, server, xp.">
-			<Textarea bind:value={settings.message} maxlength={500} rows={3} />
+			<TextArea bind:value={settings.message} maxlength={500} rows={3} />
 		</Field>
 		<div class="grid gap-4 md:grid-cols-2">
 			<Field label="Only announce above level" hint="0 announces every level. 15 announces 16 and up.">
@@ -207,7 +208,7 @@
 		<Checkbox bind:checked={settings.replaceRewards}>Replace earlier reward roles</Checkbox>
 		<div class="grid gap-2">
 			<p class="text-sm font-medium text-gray-900 dark:text-white">Role rewards</p>
-			<p class="text-sm text-gray-500 dark:text-gray-400">One role per level, from 1 to 100. Rewards update the next time that member's level changes. Save to keep a role you add or remove here.</p>
+			<p class="text-sm text-gray-500 dark:text-gray-400">One role per level, from 1 to 100. Reaching that level grants the role. A role someone already has stays while they are below that level, and is removed if they later drop below it. Save to keep a role you add or remove here.</p>
 			{#if settings.rewards.length === 0}
 				<P>No role rewards yet.</P>
 			{:else}

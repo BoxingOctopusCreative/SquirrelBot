@@ -318,3 +318,25 @@ jobs:
               || gh api --method PATCH "/users/${owner}/packages/container/${name}" -f visibility="$visibility" \
               || echo "Could not set ${name} visibility to ${visibility}." >&2
           done
+
+      # Flux also polls the chart every 10 minutes, so a failed call only delays the deploy.
+      - name: Tell Flux about the release
+        continue-on-error: true
+        env:
+          VERSION: ${{ needs.plan.outputs.semver }}
+          RECEIVER_URL: ${{ secrets.FLUX_RECEIVER_URL }}
+          RECEIVER_TOKEN: ${{ secrets.FLUX_RECEIVER_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$RECEIVER_URL" ] || [ -z "$RECEIVER_TOKEN" ]; then
+            echo "FLUX_RECEIVER_URL and FLUX_RECEIVER_TOKEN aren't set. Skipping the Flux webhook."
+            exit 0
+          fi
+          body=$(jq -cn --arg version "$VERSION" '{version: $version}')
+          signature=$(printf '%s' "$body" | openssl dgst -sha256 -hmac "$RECEIVER_TOKEN" | awk '{print $NF}')
+          curl --fail-with-body --silent --show-error --retry 3 --max-time 30 \
+            -X POST "$RECEIVER_URL" \
+            -H 'Content-Type: application/json' \
+            -H "X-Signature: sha256=${signature}" \
+            -d "$body"
+          echo "Asked Flux to deploy ${VERSION}." >> "$GITHUB_STEP_SUMMARY"

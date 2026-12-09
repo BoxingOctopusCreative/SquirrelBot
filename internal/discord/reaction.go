@@ -3,6 +3,7 @@ package discord
 import (
 	"context"
 	"errors"
+	"net/url"
 
 	"github.com/BoxingOctopus/squirrelbot/internal/domain"
 	"github.com/bwmarrin/discordgo"
@@ -28,26 +29,43 @@ func (b *Bot) applyReaction(guildID, channelID, userID, messageID string, emoji 
 	}
 	ctx, cancel := contextTimeout()
 	defer cancel()
-	b.grantReactionRole(ctx, guildID, userID, messageID, emoji, added)
+	b.grantReactionRole(ctx, guildID, channelID, userID, messageID, emoji, added, member)
 	b.refreshStar(guildID, channelID, messageID, &emoji)
 }
 
-func (b *Bot) grantReactionRole(ctx context.Context, guildID, userID, messageID string, emoji discordgo.Emoji, added bool) bool {
+func (b *Bot) grantReactionRole(ctx context.Context, guildID, channelID, userID, messageID string, emoji discordgo.Emoji, added bool, member *discordgo.Member) bool {
+	key := emojiKey(emoji)
+	refusal := messageID + "|" + userID + "|" + key
+	if !added && b.refused.seen(refusal) {
+		return true
+	}
 	guild, err := b.store.GetGuild(ctx, guildID)
 	if err != nil || !guild.ReactionsEnabled {
 		return false
 	}
-	rows, err := b.store.ReactionRolesForMessage(ctx, messageID)
-	if err != nil || len(rows) == 0 {
+	set, err := b.store.ReactionSetForMessage(ctx, messageID)
+	if err != nil || set.GuildID != guildID || len(set.Roles) == 0 {
 		return false
 	}
-	bindings := make([]domain.ReactionBinding, len(rows))
-	for i, row := range rows {
+	bindings := make([]domain.ReactionBinding, len(set.Roles))
+	for i, row := range set.Roles {
 		bindings[i] = domain.ReactionBinding{Emoji: row.Emoji, RoleID: row.RoleID}
 	}
-	roleID, grant, ok := domain.ApplyReaction(bindings, emojiKey(emoji), added)
+	roleID, grant, ok := domain.ApplyReaction(bindings, key, added)
 	if !ok {
 		return false
+	}
+	if grant && (len(set.AllowRoleIDs) > 0 || len(set.BlockRoleIDs) > 0) {
+		if member == nil || member.Roles == nil {
+			member, err = b.session.GuildMember(guildID, userID, discordgo.WithContext(ctx))
+		}
+		if err != nil || member == nil || !domain.MayPickUp(member.Roles, set.AllowRoleIDs, set.BlockRoleIDs) {
+			b.refused.mark(refusal)
+			if err := b.session.MessageReactionRemove(channelID, messageID, reactionAPIEmoji(key), userID); err != nil {
+				b.refused.seen(refusal)
+			}
+			return true
+		}
 	}
 	if grant {
 		if err := b.session.GuildMemberRoleAdd(guildID, userID, roleID); err != nil {
@@ -61,10 +79,20 @@ func (b *Bot) grantReactionRole(ctx context.Context, guildID, userID, messageID 
 	return true
 }
 
-func (b *Bot) PublishReactionPanel(channelID, messageID string, lines []domain.ReactionLine) (string, error) {
-	content := domain.ReactionPanelText(lines)
+// PublishReactionPanel edits messageID, or posts a new message when messageID is blank or gone.
+func (b *Bot) PublishReactionPanel(channelID, messageID string, view domain.ReactionPanel) (string, error) {
+	content := view.Text
+	embeds := []*discordgo.MessageEmbed{}
+	if view.Embed {
+		content = ""
+		embeds = []*discordgo.MessageEmbed{{Title: view.Title, Description: view.Text, Color: view.Color}}
+	}
 	if messageID != "" {
-		_, err := b.session.ChannelMessageEdit(channelID, messageID, content)
+		edit := discordgo.NewMessageEdit(channelID, messageID)
+		edit.Content = &content
+		edit.Embeds = &embeds
+		edit.AllowedMentions = noMentions
+		_, err := b.session.ChannelMessageEditComplex(edit)
 		if err == nil {
 			return messageID, nil
 		}
@@ -72,7 +100,9 @@ func (b *Bot) PublishReactionPanel(channelID, messageID string, lines []domain.R
 			return "", errors.New("I could not update the roles message.")
 		}
 	}
-	sent, err := b.session.ChannelMessageSend(channelID, content)
+	sent, err := b.session.ChannelMessageSendComplex(channelID, &discordgo.MessageSend{
+		Content: content, Embeds: embeds, AllowedMentions: noMentions,
+	})
 	if err != nil {
 		switch statusOf(err) {
 		case 403:
@@ -109,14 +139,14 @@ func (b *Bot) PlaceReaction(guildID, channelID, messageID, emoji, roleID string)
 	if err := b.canAssign(guildID, roleID); err != nil {
 		return err
 	}
-	if err := b.session.MessageReactionAdd(channelID, messageID, emoji); err != nil {
+	if err := b.session.MessageReactionAdd(channelID, messageID, reactionAPIEmoji(emoji)); err != nil {
 		switch statusOf(err) {
 		case 403:
 			return errors.New("I need Add Reactions in that channel, and my role must sit above the role you picked.")
 		case 404:
 			return errors.New("That message is gone, or I cannot see the channel.")
 		default:
-			return errors.New("Discord refused that emoji. For a custom emoji, use name:id from this server.")
+			return errors.New("Discord refused that emoji.")
 		}
 	}
 	return nil
@@ -126,7 +156,16 @@ func (b *Bot) LiftReaction(channelID, messageID, emoji string) {
 	if b.session == nil {
 		return
 	}
-	_ = b.session.MessageReactionRemove(channelID, messageID, emoji, "@me")
+	_ = b.session.MessageReactionRemove(channelID, messageID, reactionAPIEmoji(emoji), "@me")
+}
+
+// reactionAPIEmoji encodes a server emoji for Discord's reaction route.
+// The route treats name:id as one path segment, so the colon has to be escaped.
+func reactionAPIEmoji(emoji string) string {
+	if _, _, ok := domain.SplitCustomEmoji(emoji); !ok {
+		return emoji
+	}
+	return url.QueryEscape(emoji)
 }
 
 func emojiKey(emoji discordgo.Emoji) string {

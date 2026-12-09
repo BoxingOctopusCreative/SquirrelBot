@@ -55,7 +55,9 @@ export const helpSets: HelpSet[] = [
 				id: 'timed-channel-purge',
 				title: 'Timed Channel Purge',
 				body: [
-					'A channel can be cleared on a schedule. Someone who can manage the bot sets that schedule in the dashboard. This is separate from /purge, which deletes recent messages once.'
+					'A channel can be cleared on a schedule. Someone who can manage the bot sets that schedule in the dashboard. This is separate from /purge, which deletes recent messages once.',
+					'A channel can also give each message a lifetime. The bot deletes every message that long after it was posted, including messages already in the channel. Messages older than 14 days stay.',
+					'A channel can also use self-destructing posts. Each new post gets its own timer when it is posted, and the bot deletes the post when that timer runs out. Posts already in the channel share one timer that starts when the setting is saved.'
 				]
 			},
 			{
@@ -116,7 +118,8 @@ export const helpSets: HelpSet[] = [
 				id: 'reaction-roles',
 				title: 'Reaction Roles',
 				body: [
-					'The bot posts one message in a channel someone who can manage the bot picks. Adding a reaction grants the role. Removing the reaction removes the role. The role can be a new one or one that already exists.'
+					'Reaction roles come in role sets. Each set is one message in a channel someone who can manage the bot picks, with up to 20 reactions. A server can have many sets. The emoji can be a standard emoji or a custom emoji from this server. Adding a reaction grants the role. Removing the reaction removes the role. The role can be a new one or one that already exists.',
+					'Each set has its own message text, and it can go out as an embed with a title and color. A set can allow only members with certain roles, or block members with certain roles. A blocked role wins over an allowed one. When a member can\'t pick up a role, the bot removes their reaction.'
 				]
 			},
 			{
@@ -137,14 +140,14 @@ export const helpSets: HelpSet[] = [
 				id: 'confessions',
 				title: 'Confessions',
 				body: [
-					'Any member can submit a confession with /confession, or with the Submit a Confession button on an approved post. The submission can include text and an optional file. It goes to a review channel and tags the mod role. Moderators approve or reject it. An approved confession is posted without the author\'s name. A review channel created from the dashboard is hidden from members. A moderator chooses the review channel with /confession-review and the public channel with /confession-channel.'
+					'A server can have more than one confession room, each with its own review channel, confessions channel, and log channel. Any member can submit a confession with /confession, or with the buttons in a room\'s confessions channel. Saving that channel posts Submit a confession!, Submit a poll!, and Reply there. A confession can include text and an optional file. A poll asks for a question and choices. A reply sends a reply. Each one goes to that room\'s review channel and tags the mod role. Moderators approve or reject it. An approved note is posted without the author\'s name, and the buttons stay on the newest post. The room\'s log channel keeps each decision, including who sent it. A review channel or log channel created from the dashboard is hidden from members. A moderator can also set channels in Discord with /confession-review, /confession-channel, and /confession-log, passing a room name when there is more than one room.'
 				]
 			},
 			{
 				id: 'support-tickets',
 				title: 'Support Tickets',
 				body: [
-					'A panel in a chosen channel asks the member for a subject and what they need, then opens a private channel for that member and the support role. The mod role and the admin role can manage tickets too. Staff claim a ticket, then close it with a reason. Closing saves a transcript in the dashboard, posts a copy in the transcript channel, and deletes the ticket channel ten seconds later. Reopen before then puts the ticket back. Someone who can manage the bot posts the panel and chooses the roles and channels.'
+					'A server can offer more than one ticket channel, each with its own purpose. A panel in a chosen channel asks the member for a subject and what they need. The form can include up to four files, such as screenshots, and people in the ticket can attach files too. SquirrelBot then opens a private channel for that member and that channel\'s support role. The mod role and the admin role can manage tickets too. Staff claim a ticket, then close it with a reason. Closing saves a transcript in the dashboard, including the ticket channel name and purpose captured when it was opened, posts a copy in the transcript channel, and deletes the ticket channel ten seconds later. Reopen before then puts the ticket back. File names stay in the transcript. The files are posted again in the transcript channel when one is set. Someone who can manage the bot posts the panel and chooses the roles and channels.'
 				]
 			},
 			{

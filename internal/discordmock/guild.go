@@ -55,6 +55,7 @@ func (s *Server) guildChannels(w http.ResponseWriter, r *http.Request, guildID s
 		var body struct {
 			Name                 string `json:"name"`
 			Type                 int    `json:"type"`
+			ParentID             string `json:"parent_id"`
 			PermissionOverwrites []struct {
 				ID    string      `json:"id"`
 				Allow json.Number `json:"allow"`
@@ -69,8 +70,13 @@ func (s *Server) guildChannels(w http.ResponseWriter, r *http.Request, guildID s
 			deny, _ := item.Deny.Int64()
 			overwrites[item.ID] = permBits{allow: allow, deny: deny}
 		}
+		parentID := body.ParentID
+		// Overwrites on the create call leave the channel outside its category.
+		if len(body.PermissionOverwrites) > 0 {
+			parentID = ""
+		}
 		s.mu.Lock()
-		s.channels[id] = &channelState{id: id, guildID: guildID, name: body.Name, kind: body.Type, overwrites: overwrites}
+		s.channels[id] = &channelState{id: id, guildID: guildID, name: body.Name, kind: body.Type, parentID: parentID, overwrites: overwrites}
 		item := s.channels[id].json()
 		s.mu.Unlock()
 		writeJSON(w, http.StatusOK, item)
