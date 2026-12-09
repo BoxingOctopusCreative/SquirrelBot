@@ -32,6 +32,9 @@ func (b *Bot) RunScheduler(ctx context.Context) {
 			if err := b.store.DeleteExpiredSessions(ctx); err != nil {
 				b.log.Warn("expire sessions", "err", err)
 			}
+			if err := b.store.PruneMessageCache(ctx, 30*24*time.Hour); err != nil {
+				b.log.Warn("prune message cache", "err", err)
+			}
 		}
 	}
 }
