@@ -329,15 +329,41 @@ func TestDashboardJourney(t *testing.T) {
 	status, body = call(t, http.MethodPost, "/api/guilds/"+harness.GuildID+"/levels/restore", nil, stack.Cookie)
 	must(t, status, body, http.StatusOK)
 
-	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/confessions", map[string]any{
-		"reviewChannelId": harness.GeneralChannelID, "channelId": harness.GeneralChannelID,
+	status, body = call(t, http.MethodPost, "/api/guilds/"+harness.GuildID+"/confessions/rooms", map[string]any{
+		"name": "General", "reviewChannelId": harness.GeneralChannelID, "channelId": harness.GeneralChannelID,
 	}, stack.Cookie)
 	must(t, status, body, http.StatusBadRequest)
-	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/confessions", map[string]any{
-		"reviewChannelId": harness.GeneralChannelID, "channelId": harness.AnnounceChannelID,
+	status, body = call(t, http.MethodPost, "/api/guilds/"+harness.GuildID+"/confessions/rooms", map[string]any{
+		"name": "General", "reviewChannelId": harness.GeneralChannelID, "channelId": harness.AnnounceChannelID,
+	}, stack.Cookie)
+	must(t, status, body, http.StatusCreated)
+	roomID := int64(asMap(t, body)["id"].(float64))
+	if asMap(t, body)["name"] != "General" || asMap(t, body)["reviewChannelId"] != harness.GeneralChannelID || asMap(t, body)["channelId"] != harness.AnnounceChannelID {
+		t.Fatalf("confession room %s", body)
+	}
+	status, body = call(t, http.MethodPost, "/api/guilds/"+harness.GuildID+"/confessions/rooms", map[string]any{
+		"name": "general", "reviewChannelId": harness.GeneralChannelID, "channelId": "",
+	}, stack.Cookie)
+	must(t, status, body, http.StatusBadRequest)
+	status, body = call(t, http.MethodPost, "/api/guilds/"+harness.GuildID+"/confessions/rooms", map[string]any{
+		"name": "Venting", "reviewChannelId": harness.GeneralChannelID, "channelId": "",
+	}, stack.Cookie)
+	must(t, status, body, http.StatusCreated)
+	ventID := int64(asMap(t, body)["id"].(float64))
+	status, body = call(t, http.MethodPut, fmt.Sprintf("/api/guilds/%s/confessions/rooms/%d", harness.GuildID, roomID), map[string]any{
+		"name": "Main", "reviewChannelId": harness.GeneralChannelID, "channelId": harness.AnnounceChannelID,
 	}, stack.Cookie)
 	must(t, status, body, http.StatusOK)
-	if asMap(t, body)["reviewChannelId"] != harness.GeneralChannelID || asMap(t, body)["channelId"] != harness.AnnounceChannelID || asMap(t, body)["enabled"] != true {
+	if asMap(t, body)["name"] != "Main" {
+		t.Fatalf("updated room %s", body)
+	}
+	status, body = call(t, http.MethodDelete, fmt.Sprintf("/api/guilds/%s/confessions/rooms/%d", harness.GuildID, ventID), nil, stack.Cookie)
+	must(t, status, body, http.StatusNoContent)
+	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/confessions", map[string]any{
+		"enabled": true,
+	}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	if asMap(t, body)["enabled"] != true {
 		t.Fatalf("confessions %s", body)
 	}
 

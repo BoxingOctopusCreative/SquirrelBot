@@ -38,21 +38,25 @@ func confessionChannelButtons() []discordgo.MessageComponent {
 	}
 }
 
-func confessionPromptEmbed() *discordgo.MessageEmbed {
+func confessionPromptEmbed(roomName string) *discordgo.MessageEmbed {
+	title := roomName
+	if title == "" {
+		title = "Confessions"
+	}
 	return &discordgo.MessageEmbed{
-		Title:       "Confessions",
+		Title:       title,
 		Description: "Use a button to send a confession, a poll, or a reply. Your name stays off the post.",
 		Color:       colorCopper,
 	}
 }
 
-// PlaceConfessionButtons posts the button row in the confessions channel.
-// Turning the channel off, or pointing it somewhere else, takes the buttons off the previous message.
-func (b *Bot) PlaceConfessionButtons(ctx context.Context, previous, next store.ConfessionConfig) (store.ConfessionConfig, error) {
+// PlaceConfessionButtons posts the button row in a room's confessions channel.
+// Turning confessions off, or pointing the room somewhere else, takes the buttons off the previous message.
+func (b *Bot) PlaceConfessionButtons(ctx context.Context, enabled bool, previous, next store.ConfessionRoom) (store.ConfessionRoom, error) {
 	if b == nil || b.session == nil {
 		return next, nil
 	}
-	turnedOff := !next.Enabled || !domain.ValidSnowflake(next.ChannelID)
+	turnedOff := !enabled || !domain.ValidSnowflake(next.ChannelID)
 	if previous.ButtonMessageID != "" && (turnedOff || previous.ChannelID != next.ChannelID) {
 		b.retireConfessionButton(ctx, previous)
 		next.ButtonMessageID = ""
@@ -60,7 +64,7 @@ func (b *Bot) PlaceConfessionButtons(ctx context.Context, previous, next store.C
 	if turnedOff {
 		if previous.ButtonMessageID != "" {
 			next.ButtonMessageID = ""
-			if err := b.store.SaveConfessionConfig(ctx, next); err != nil {
+			if err := b.store.SetConfessionRoomButtonMessage(ctx, next.GuildID, next.ID, ""); err != nil {
 				return next, errors.New("Could not save confessions.")
 			}
 		}
@@ -74,53 +78,79 @@ func (b *Bot) PlaceConfessionButtons(ctx context.Context, previous, next store.C
 		}
 		next.ButtonMessageID = ""
 	}
-	messageID, err := b.sendConfession(next.ChannelID, "", noMentions, confessionPromptEmbed(), confessionChannelButtons(), nil)
+	messageID, err := b.sendConfession(next.ChannelID, "", noMentions, confessionPromptEmbed(next.Name), confessionChannelButtons(), nil)
 	if err != nil {
 		return next, err
 	}
 	next.ButtonMessageID = messageID
-	if err := b.store.SaveConfessionConfig(ctx, next); err != nil {
+	if err := b.store.SetConfessionRoomButtonMessage(ctx, next.GuildID, next.ID, messageID); err != nil {
 		_ = b.session.ChannelMessageDelete(next.ChannelID, messageID)
 		return next, errors.New("Could not save confessions.")
 	}
 	return next, nil
 }
 
+// SyncConfessionButtons places or retires buttons for every room on a guild after toggling confessions on or off.
+func (b *Bot) SyncConfessionButtons(ctx context.Context, guildID string, enabled bool) error {
+	if b == nil || b.session == nil {
+		return nil
+	}
+	rooms, err := b.store.ListConfessionRooms(ctx, guildID)
+	if err != nil {
+		return errors.New("Could not load confession rooms.")
+	}
+	var firstErr error
+	for _, room := range rooms {
+		if _, err := b.PlaceConfessionButtons(ctx, enabled, room, room); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
+// RetireConfessionRoom removes the button row for a room that is being deleted.
+func (b *Bot) RetireConfessionRoom(ctx context.Context, room store.ConfessionRoom) {
+	if b == nil || b.session == nil {
+		return
+	}
+	b.retireConfessionButton(ctx, room)
+}
+
 func (b *Bot) RestoreConfessionButtons(ctx context.Context) {
-	items, err := b.store.ListActiveConfessionConfigs(ctx)
+	items, err := b.store.ListActiveConfessionRooms(ctx)
 	if err != nil {
 		b.log.Error("list confessions", "err", err)
 		return
 	}
-	for _, cfg := range items {
-		if _, err := b.PlaceConfessionButtons(ctx, cfg, cfg); err != nil {
-			b.log.Error("confession buttons", "guild", cfg.GuildID, "channel", cfg.ChannelID, "err", err)
+	for _, room := range items {
+		if _, err := b.PlaceConfessionButtons(ctx, true, room, room); err != nil {
+			b.log.Error("confession buttons", "guild", room.GuildID, "room", room.ID, "channel", room.ChannelID, "err", err)
 		}
 	}
 }
 
-func (b *Bot) attachConfessionButtons(ctx context.Context, cfg store.ConfessionConfig, messageID string) {
+func (b *Bot) attachConfessionButtons(ctx context.Context, room store.ConfessionRoom, messageID string) {
 	if messageID == "" {
 		return
 	}
-	if cfg.ButtonMessageID != "" && cfg.ButtonMessageID != messageID {
-		b.retireConfessionButton(ctx, cfg)
+	if room.ButtonMessageID != "" && room.ButtonMessageID != messageID {
+		b.retireConfessionButton(ctx, room)
 	}
-	if err := b.store.SetConfessionButtonMessage(ctx, cfg.GuildID, messageID); err != nil {
-		b.log.Error("confession buttons", "guild", cfg.GuildID, "err", err)
+	if err := b.store.SetConfessionRoomButtonMessage(ctx, room.GuildID, room.ID, messageID); err != nil {
+		b.log.Error("confession buttons", "guild", room.GuildID, "room", room.ID, "err", err)
 	}
 }
 
-func (b *Bot) retireConfessionButton(ctx context.Context, cfg store.ConfessionConfig) {
-	if cfg.ButtonMessageID == "" || cfg.ChannelID == "" || b.session == nil {
+func (b *Bot) retireConfessionButton(ctx context.Context, room store.ConfessionRoom) {
+	if room.ButtonMessageID == "" || room.ChannelID == "" || b.session == nil {
 		return
 	}
-	_, posted, err := b.store.ConfessionByPublicMessage(ctx, cfg.GuildID, cfg.ButtonMessageID)
+	_, posted, err := b.store.ConfessionByPublicMessage(ctx, room.GuildID, room.ButtonMessageID)
 	if err != nil || posted {
-		b.stripMessageButtons(cfg.ChannelID, cfg.ButtonMessageID)
+		b.stripMessageButtons(room.ChannelID, room.ButtonMessageID)
 		return
 	}
-	b.deleteOwn(b.session, cfg.ChannelID, cfg.ButtonMessageID)
+	b.deleteOwn(b.session, room.ChannelID, room.ButtonMessageID)
 }
 
 func (b *Bot) refreshConfessionButtons(channelID, messageID string) error {

@@ -12,6 +12,8 @@ import (
 const (
 	MaxConfession         = 1500
 	MaxPendingConfessions = 3
+	MaxConfessionRooms    = 25
+	MaxConfessionRoomName = 80
 	ConfessionPending     = "pending"
 	ConfessionApproved    = "approved"
 	ConfessionRejected    = "rejected"
@@ -85,6 +87,26 @@ func CleanPoll(question, options string) (string, error) {
 		b.WriteString(line)
 	}
 	return CleanConfession(b.String())
+}
+
+// CleanConfessionRoomName trims a confession room name and enforces its length.
+func CleanConfessionRoomName(name string) (string, error) {
+	var b strings.Builder
+	for _, r := range name {
+		if unicode.IsControl(r) {
+			b.WriteRune(' ')
+			continue
+		}
+		b.WriteRune(r)
+	}
+	out := strings.Join(strings.Fields(b.String()), " ")
+	if out == "" {
+		return "", fmt.Errorf("give the confession room a name")
+	}
+	if utf8.RuneCountInString(out) > MaxConfessionRoomName {
+		return "", fmt.Errorf("a confession room name can be %d characters", MaxConfessionRoomName)
+	}
+	return out, nil
 }
 
 // ValidateConfessionChannels checks the review channel, the public channel, and the log channel.

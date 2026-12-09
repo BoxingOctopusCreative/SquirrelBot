@@ -342,6 +342,9 @@ test.describe('dashboard', () => {
 	test('saves confession channels', async ({ page }) => {
 		await openGuild(page);
 		await page.getByRole('link', { name: 'Confessions' }).click();
+		await expect(page.getByLabel('Confessions on')).toBeChecked();
+		await page.getByRole('button', { name: 'New Confession Room' }).click();
+		await page.getByLabel('Room name').fill('General');
 		const names = page.getByPlaceholder('Channel name');
 		await names.nth(0).fill('confession-review');
 		await page.getByRole('button', { name: 'Create Channel' }).nth(0).click();
@@ -349,10 +352,11 @@ test.describe('dashboard', () => {
 		await names.nth(1).fill('confessions');
 		await page.getByRole('button', { name: 'Create Channel' }).nth(1).click();
 		await expect(page.getByText(/Created #confessions/)).toBeVisible();
-		await expect(page.getByLabel('Confessions on')).toBeChecked();
-		await page.getByRole('button', { name: 'Save Confessions' }).click();
+		await page.getByRole('button', { name: 'Create Room' }).click();
 		await expect(page.getByText('Saved.')).toBeVisible();
 		await page.reload();
+		await expect(page.getByText('General')).toBeVisible();
+		await page.getByRole('button', { name: 'Edit' }).first().click();
 		await expect(page.getByLabel('Review channel')).toHaveValue(/.+/);
 		await expect(page.getByLabel('Confessions channel')).not.toHaveValue('');
 	});
