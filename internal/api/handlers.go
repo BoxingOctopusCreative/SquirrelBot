@@ -111,6 +111,10 @@ func (s *Server) bundle(c *fiber.Ctx) error {
 	if err != nil {
 		return fail(c, fiber.StatusInternalServerError, "Could not load tickets.")
 	}
+	birthdays, err := s.store.GetBirthdayConfig(ctx, guildID)
+	if err != nil {
+		return fail(c, fiber.StatusInternalServerError, "Could not load birthdays.")
+	}
 	managerRoles, err := s.store.ManagerRoleIDs(ctx, guildID)
 	if err != nil {
 		return fail(c, fiber.StatusInternalServerError, "Could not load dashboard access.")
@@ -123,6 +127,7 @@ func (s *Server) bundle(c *fiber.Ctx) error {
 		"confessions":     confessions,
 		"confessionRooms": confessionRooms,
 		"tickets":         tickets,
+		"birthdays":       birthdays,
 		"managerRoleIds":  managerRoles, "manageServer": manageServer,
 	})
 }

@@ -255,6 +255,7 @@ export type Bundle = {
 	confessions: ConfessionConfig;
 	confessionRooms: ConfessionRoom[];
 	tickets: TicketConfig;
+	birthdays: BirthdayConfig;
 	managerRoleIds: string[];
 	manageServer: boolean;
 };
@@ -351,4 +352,23 @@ export type MemberHit = {
 	id: string;
 	username: string;
 	displayName: string;
+};
+
+export type BirthdayConfig = {
+	guildId: string;
+	enabled: boolean;
+	channelId: string;
+	message: string;
+	timezone: string;
+};
+
+export type BirthdayEntry = {
+	guildId: string;
+	userId: string;
+	userName: string;
+	month: number;
+	day: number;
+	birthYear?: number | null;
+	lastNotifiedYear: number;
+	updatedAt: string;
 };

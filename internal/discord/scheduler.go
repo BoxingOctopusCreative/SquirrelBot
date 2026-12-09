@@ -22,6 +22,7 @@ func (b *Bot) RunScheduler(ctx context.Context) {
 				continue
 			}
 			b.sendDueAnnouncements(ctx)
+			b.sendDueBirthdays(ctx)
 			b.RunDuePurges(ctx)
 			b.RunDueExpiries(ctx)
 			b.RunSelfDestructs(ctx)
