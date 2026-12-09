@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Card, Checkbox, Heading, Input, P } from 'flowbite-svelte';
+	import { Button, Card, Checkbox, Heading, P } from 'flowbite-svelte';
 	import { refreshAll } from '$app/navigation';
 	import { untrack } from 'svelte';
 	import { sendJSON, when } from '#lib/api';
@@ -10,6 +10,7 @@
 	import NumberInput from '#lib/NumberInput.svelte';
 	import PageIntro from '#lib/PageIntro.svelte';
 	import RoleSelect from '#lib/RoleSelect.svelte';
+	import TextInput from '#lib/TextInput.svelte';
 	import type { Bundle, Escalation, EscalationRole } from '#lib/types';
 
 	let { data }: { data: { bundle: Bundle; escalations: Escalation[] } } = $props();
@@ -143,8 +144,8 @@
 		<Field label="Role">
 			<RoleSelect roles={grantRoles} bind:value={grantRole} allowEmpty={grantRoles.length === 0} />
 		</Field>
-		<Field label="Duration" hint="Examples: 4h, 2d, 1w."><Input bind:value={duration} required /></Field>
-		<Field label="Reason"><Input bind:value={reason} required maxlength={400} /></Field>
+		<Field label="Duration" hint="Examples: 4h, 2d, 1w."><TextInput bind:value={duration} required /></Field>
+		<Field label="Reason"><TextInput bind:value={reason} required maxlength={400} /></Field>
 		<div class="flex flex-wrap items-center gap-3">
 			<Button type="submit" disabled={busy}>Grant Role</Button>
 			<Notice text={notice} />

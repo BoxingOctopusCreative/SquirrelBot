@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Card, Checkbox, P, Textarea } from 'flowbite-svelte';
+	import { Button, Card, Checkbox, P } from 'flowbite-svelte';
 	import { untrack } from 'svelte';
 	import { sendJSON } from '#lib/api';
 	import ChoiceSelect from '#lib/ChoiceSelect.svelte';
@@ -8,6 +8,7 @@
 	import Notice from '#lib/Notice.svelte';
 	import NumberInput from '#lib/NumberInput.svelte';
 	import PageIntro from '#lib/PageIntro.svelte';
+	import TextArea from '#lib/TextArea.svelte';
 	import type { Automod, Bundle } from '#lib/types';
 
 	let { data }: { data: { bundle: Bundle } } = $props();
@@ -59,7 +60,7 @@
 			<Field label="Caps percent" hint="0 turns this check off."><NumberInput min={0} max={100} bind:value={automod.capsPercent} /></Field>
 		</div>
 		<Field label="Minimum letters before the caps check"><NumberInput min={0} max={200} bind:value={automod.capsMinLength} /></Field>
-		<Field label="Blocked words" hint="One word per line. Whole words only."><Textarea bind:value={words} rows={6} /></Field>
+		<Field label="Blocked words" hint="One word per line. Whole words only."><TextArea bind:value={words} rows={6} /></Field>
 		<Field label="After deleting">
 			<ChoiceSelect options={actions} bind:value={automod.action} />
 		</Field>

@@ -1,8 +1,13 @@
 <script lang="ts">
+	import { tick } from 'svelte';
+	import EmojiPicker from '#lib/EmojiPicker.svelte';
+	import { insertAt, readSelection, type SelectionRange } from '#lib/emoji/insert';
 	import LiquidCode from '#lib/LiquidCode.svelte';
 
 	let { value = $bindable(''), maxlength = 4000 }: { value: string; maxlength?: number } = $props();
 	let backdrop: HTMLPreElement | undefined;
+	let textareaEl = $state<HTMLTextAreaElement | undefined>(undefined);
+	let savedRange: SelectionRange = { start: 0, end: 0 };
 
 	function remember(node: HTMLPreElement) {
 		backdrop = node;
@@ -24,11 +29,30 @@
 			node.removeEventListener('input', sync);
 		};
 	}
+
+	function captureSelection() {
+		savedRange = readSelection(textareaEl, value);
+	}
+
+	async function insertEmoji(stored: string) {
+		const next = insertAt(value, stored, savedRange, maxlength);
+		value = next.value;
+		await tick();
+		if (textareaEl) {
+			textareaEl.focus();
+			textareaEl.setSelectionRange(next.cursor, next.cursor);
+		}
+	}
+
+	function restoreFocus() {
+		tick().then(() => textareaEl?.focus());
+	}
 </script>
 
 <div class="liquid-editor">
 	<pre {@attach remember} class="liquid-layer" aria-hidden="true"><LiquidCode source={value} /></pre>
 	<textarea
+		bind:this={textareaEl}
 		{@attach follow}
 		class="liquid-layer liquid-input"
 		bind:value
@@ -37,6 +61,9 @@
 		autocapitalize="off"
 		autocomplete="off"
 	></textarea>
+	<div class="emoji-corner">
+		<EmojiPicker onopen={captureSelection} onselect={insertEmoji} onclose={restoreFocus} />
+	</div>
 </div>
 
 <style>
@@ -62,7 +89,7 @@
 		position: absolute;
 		inset: 0;
 		margin: 0;
-		padding: 0.75rem 0.85rem;
+		padding: 0.75rem 2.85rem 0.75rem 0.85rem;
 		border: 0;
 		border-radius: 0;
 		background: transparent;
@@ -101,5 +128,12 @@
 		background: color-mix(in srgb, var(--color-copper) 35%, transparent);
 		color: transparent;
 		-webkit-text-fill-color: transparent;
+	}
+
+	.emoji-corner {
+		position: absolute;
+		top: 0.45rem;
+		inset-inline-end: 0.45rem;
+		z-index: 2;
 	}
 </style>

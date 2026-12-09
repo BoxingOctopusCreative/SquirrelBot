@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Card, Checkbox, Input, P } from 'flowbite-svelte';
+	import { Button, Card, Checkbox, P } from 'flowbite-svelte';
 	import { untrack } from 'svelte';
 	import { sendJSON, when } from '#lib/api';
 	import ChannelSelect from '#lib/ChannelSelect.svelte';
@@ -8,6 +8,7 @@
 	import Notice from '#lib/Notice.svelte';
 	import PageIntro from '#lib/PageIntro.svelte';
 	import PurgePreview from '#lib/PurgePreview.svelte';
+	import TextInput from '#lib/TextInput.svelte';
 	import type { Bundle, ChannelPurge, MessageLifetime, SelfDestruct } from '#lib/types';
 
 	let {
@@ -259,7 +260,7 @@
 		</Field>
 		{#if preset === 'custom'}
 			<Field label="Cron schedule">
-				<Input
+				<TextInput
 					bind:value={cron}
 					maxlength={256}
 					required
@@ -318,7 +319,7 @@
 							</Field>
 							{#if editPreset === 'custom'}
 								<Field label="Cron schedule">
-									<Input
+									<TextInput
 										bind:value={editCron}
 										maxlength={256}
 										required

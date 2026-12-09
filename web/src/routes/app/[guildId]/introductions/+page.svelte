@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
-	import { Button, Card, Checkbox, Heading, Input, P } from 'flowbite-svelte';
+	import { Button, Card, Checkbox, Heading, P } from 'flowbite-svelte';
 	import { untrack } from 'svelte';
 	import { sendJSON } from '#lib/api';
 	import ChannelSelect from '#lib/ChannelSelect.svelte';
@@ -9,6 +9,7 @@
 	import LiquidEditor from '#lib/LiquidEditor.svelte';
 	import Notice from '#lib/Notice.svelte';
 	import PageIntro from '#lib/PageIntro.svelte';
+	import TextInput from '#lib/TextInput.svelte';
 	import type { Bundle } from '#lib/types';
 
 	type Introductions = {
@@ -75,7 +76,7 @@
 		</Field>
 		{#if !settings.channelId}
 			<Field label="Channel name" hint="SquirrelBot creates this channel when you save, or renames the one it made before. Only the bot can post there. Leave this empty to use introductions.">
-				<Input bind:value={settings.channelName} maxlength={100} placeholder="introductions" />
+				<TextInput bind:value={settings.channelName} maxlength={100} placeholder="introductions" />
 			</Field>
 		{/if}
 		<Field label="Template" hint={templateHint}>

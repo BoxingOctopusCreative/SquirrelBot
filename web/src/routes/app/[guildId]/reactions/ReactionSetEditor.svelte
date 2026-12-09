@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { A, Button, Card, Checkbox, Heading, Input, P, Textarea } from 'flowbite-svelte';
+	import { A, Button, Card, Checkbox, Heading, P } from 'flowbite-svelte';
 	import { refreshAll } from '$app/navigation';
 	import { untrack } from 'svelte';
 	import { sendJSON } from '#lib/api';
@@ -12,6 +12,8 @@
 	import IdMultiSelect from '#lib/IdMultiSelect.svelte';
 	import Notice from '#lib/Notice.svelte';
 	import RoleSelect from '#lib/RoleSelect.svelte';
+	import TextArea from '#lib/TextArea.svelte';
+	import TextInput from '#lib/TextInput.svelte';
 	import type { Bundle, ReactionSet } from '#lib/types';
 
 	let {
@@ -148,12 +150,12 @@
 			label="Message"
 			hint="SquirrelBot lists each emoji and role under this text. Leave it blank to use the default instructions."
 		>
-			<Textarea bind:value={body} maxlength={1500} rows={5} placeholder="Click a reaction to get the role. Remove the reaction to drop it." />
+			<TextArea bind:value={body} maxlength={1500} rows={5} placeholder="Click a reaction to get the role. Remove the reaction to drop it." />
 		</Field>
 		<Checkbox bind:checked={embed}>Send as an embed</Checkbox>
 		{#if embed}
 			<Field label="Embed title">
-				<Input bind:value={embedTitle} maxlength={256} />
+				<TextInput bind:value={embedTitle} maxlength={256} />
 			</Field>
 			<Field label="Embed color">
 				<input type="color" class="h-10 w-20 cursor-pointer rounded-lg border border-gray-300 dark:border-gray-600" bind:value={embedColor} />

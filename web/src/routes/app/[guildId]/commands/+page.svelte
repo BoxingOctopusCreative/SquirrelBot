@@ -1,11 +1,13 @@
 <script lang="ts">
-	import { Button, Card, Input, P, Textarea } from 'flowbite-svelte';
+	import { Button, Card, P } from 'flowbite-svelte';
 	import { refreshAll } from '$app/navigation';
 	import { sendJSON } from '#lib/api';
 	import Field from '#lib/Field.svelte';
 	import IdMultiSelect from '#lib/IdMultiSelect.svelte';
 	import Notice from '#lib/Notice.svelte';
 	import PageIntro from '#lib/PageIntro.svelte';
+	import TextArea from '#lib/TextArea.svelte';
+	import TextInput from '#lib/TextInput.svelte';
 	import type { Bundle, CustomCommand } from '#lib/types';
 
 	let { data }: { data: { bundle: Bundle; commands: CustomCommand[] } } = $props();
@@ -71,9 +73,9 @@
 </PageIntro>
 <Card size="xl" class="mb-6 flex-col p-5">
 	<form class="grid gap-4" onsubmit={save}>
-		<Field label="Name"><Input bind:value={name} required maxlength={32} pattern={'[a-z0-9_-]+'} /></Field>
+		<Field label="Name"><TextInput bind:value={name} required maxlength={32} pattern={'[a-z0-9_-]+'} /></Field>
 		<Field label="Script" hint="Lua 5.1. Return a string, or call reply.">
-			<Textarea class="min-h-64 font-mono text-sm" bind:value={response} maxlength={8000} required spellcheck={false} rows={14} />
+			<TextArea class="min-h-64 font-mono text-sm" bind:value={response} maxlength={8000} required spellcheck={false} rows={14} />
 		</Field>
 		<Field label="Roles this command may change" hint="addRole and removeRole only accept these. Use the role name or its id.">
 			<IdMultiSelect

@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { Button, Card, Fileupload, Input, P } from 'flowbite-svelte';
+	import { Button, Card, Fileupload, P } from 'flowbite-svelte';
 	import { untrack } from 'svelte';
 	import { sendForm } from '#lib/api';
 	import Field from '#lib/Field.svelte';
 	import Notice from '#lib/Notice.svelte';
 	import PageIntro from '#lib/PageIntro.svelte';
+	import TextInput from '#lib/TextInput.svelte';
 	import type { BotProfile, Bundle } from '#lib/types';
 
 	let { data }: { data: { bundle: Bundle; profile: BotProfile } } = $props();
@@ -98,7 +99,7 @@
 			</div>
 		</div>
 		<Field label="Display name" hint="Leave this blank to use the username.">
-			<Input name="nick" bind:value={nick} maxlength={32} autocomplete="off" />
+			<TextInput name="nick" bind:value={nick} maxlength={32} autocomplete="off" />
 		</Field>
 		<Field label="Avatar" hint="PNG, JPEG, or GIF. Up to 1 MB.">
 			<Fileupload name="avatar" accept="image/png,image/jpeg,image/gif" onchange={pick} />
