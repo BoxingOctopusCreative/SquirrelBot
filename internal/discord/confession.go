@@ -2,6 +2,7 @@ package discord
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -18,56 +19,107 @@ func (b *Bot) confess(s *discordgo.Session, i *discordgo.InteractionCreate) {
 		_ = respondEphemeral(s, i, err.Error())
 		return
 	}
-	if !b.beginConfession(s, i) {
+	room, ok := b.beginConfession(s, i, optionString(i, "room"))
+	if !ok {
 		return
 	}
-	b.postConfession(s, i, body, nil)
+	b.postConfession(s, i, room, body, nil)
 }
 
-func (b *Bot) beginConfession(s *discordgo.Session, i *discordgo.InteractionCreate) bool {
+func (b *Bot) resolveConfessionRoom(ctx context.Context, guildID, channelID, roomName string) (store.ConfessionRoom, string) {
+	roomName = strings.TrimSpace(roomName)
+	if roomName != "" {
+		room, found, err := b.store.ConfessionRoomByName(ctx, guildID, roomName)
+		if err != nil {
+			b.log.Error("confession room", "guild", guildID, "err", err)
+			return store.ConfessionRoom{}, "I could not load confessions for this server."
+		}
+		if !found {
+			return store.ConfessionRoom{}, "I could not find that confession room."
+		}
+		if !domain.ValidSnowflake(room.ReviewChannelID) {
+			return store.ConfessionRoom{}, "A moderator has not chosen a review channel for that room yet."
+		}
+		return room, ""
+	}
+	if channelID != "" {
+		room, found, err := b.store.ConfessionRoomByChannel(ctx, guildID, channelID)
+		if err != nil {
+			b.log.Error("confession room", "guild", guildID, "err", err)
+			return store.ConfessionRoom{}, "I could not load confessions for this server."
+		}
+		if found {
+			if !domain.ValidSnowflake(room.ReviewChannelID) {
+				return store.ConfessionRoom{}, "A moderator has not chosen a review channel for this room yet."
+			}
+			return room, ""
+		}
+	}
+	rooms, err := b.store.ListConfessionRooms(ctx, guildID)
+	if err != nil {
+		b.log.Error("confession rooms", "guild", guildID, "err", err)
+		return store.ConfessionRoom{}, "I could not load confessions for this server."
+	}
+	var ready []store.ConfessionRoom
+	for _, room := range rooms {
+		if domain.ValidSnowflake(room.ReviewChannelID) {
+			ready = append(ready, room)
+		}
+	}
+	if len(ready) == 0 {
+		return store.ConfessionRoom{}, "A moderator has not chosen a review channel yet."
+	}
+	if len(ready) == 1 {
+		return ready[0], ""
+	}
+	return store.ConfessionRoom{}, "This server has more than one confession room. Pick one with the room option, or use the buttons in that room's channel."
+}
+
+func (b *Bot) beginConfession(s *discordgo.Session, i *discordgo.InteractionCreate, roomName string) (store.ConfessionRoom, bool) {
 	if i.GuildID == "" || i.Member == nil || i.Member.User == nil {
 		_ = respondEphemeral(s, i, "Use this command in a server.")
-		return false
+		return store.ConfessionRoom{}, false
 	}
 	ctx, cancel := contextTimeout()
 	defer cancel()
 	if _, err := b.touchGuild(ctx, i.GuildID); err != nil {
 		b.log.Error("confession guild", "guild", i.GuildID, "err", err)
 		_ = respondEphemeral(s, i, "I could not load this server.")
-		return false
+		return store.ConfessionRoom{}, false
 	}
 	cfg, err := b.store.GetConfessionConfig(ctx, i.GuildID)
 	if err != nil {
 		b.log.Error("confession config", "guild", i.GuildID, "err", err)
 		_ = respondEphemeral(s, i, "I could not load confessions for this server.")
-		return false
+		return store.ConfessionRoom{}, false
 	}
 	if !cfg.Enabled {
 		_ = respondEphemeral(s, i, "Confessions are off. Turn them on in the dashboard.")
-		return false
+		return store.ConfessionRoom{}, false
 	}
-	if !domain.ValidSnowflake(cfg.ReviewChannelID) {
-		_ = respondEphemeral(s, i, "A moderator has not chosen a review channel yet.")
-		return false
+	room, problem := b.resolveConfessionRoom(ctx, i.GuildID, i.ChannelID, roomName)
+	if problem != "" {
+		_ = respondEphemeral(s, i, problem)
+		return store.ConfessionRoom{}, false
 	}
 	waiting, err := b.store.CountPendingConfessions(ctx, i.GuildID, i.Member.User.ID)
 	if err != nil {
 		b.log.Error("confession count", "guild", i.GuildID, "err", err)
 		_ = respondEphemeral(s, i, "I could not check your waiting confessions.")
-		return false
+		return store.ConfessionRoom{}, false
 	}
 	if waiting >= domain.MaxPendingConfessions {
 		_ = respondEphemeral(s, i, "You already have confessions waiting. A moderator needs to review those first.")
-		return false
+		return store.ConfessionRoom{}, false
 	}
 	if err := deferReply(s, i, true); err != nil {
 		b.log.Warn("confession defer", "guild", i.GuildID, "err", err)
-		return false
+		return store.ConfessionRoom{}, false
 	}
-	return true
+	return room, true
 }
 
-func (b *Bot) postConfession(s *discordgo.Session, i *discordgo.InteractionCreate, body string, file *confessionFile) {
+func (b *Bot) postConfession(s *discordgo.Session, i *discordgo.InteractionCreate, room store.ConfessionRoom, body string, file *confessionFile) {
 	ctx, cancel := contextTimeout()
 	defer cancel()
 	guild, err := b.store.GetGuild(ctx, i.GuildID)
@@ -75,13 +127,12 @@ func (b *Bot) postConfession(s *discordgo.Session, i *discordgo.InteractionCreat
 		editReply(s, i, "I could not load this server.")
 		return
 	}
-	cfg, err := b.store.GetConfessionConfig(ctx, i.GuildID)
-	if err != nil || !domain.ValidSnowflake(cfg.ReviewChannelID) {
+	if !domain.ValidSnowflake(room.ReviewChannelID) {
 		editReply(s, i, "I could not load confessions for this server.")
 		return
 	}
 	created, err := b.store.CreateConfession(ctx, store.Confession{
-		GuildID: i.GuildID, AuthorID: i.Member.User.ID, AuthorName: clipName(display(i.Member.User, i.Member)), Body: body,
+		GuildID: i.GuildID, RoomID: room.ID, AuthorID: i.Member.User.ID, AuthorName: clipName(display(i.Member.User, i.Member)), Body: body,
 	})
 	if err != nil {
 		b.log.Error("confession save", "guild", i.GuildID, "err", err)
@@ -89,16 +140,16 @@ func (b *Bot) postConfession(s *discordgo.Session, i *discordgo.InteractionCreat
 		return
 	}
 	content, mentions := reviewMention(guild.ModRoleID)
-	messageID, err := b.sendConfession(cfg.ReviewChannelID, content, mentions, reviewConfessionEmbed(created), confessionButtons(created.ID), file)
+	messageID, err := b.sendConfession(room.ReviewChannelID, content, mentions, reviewConfessionEmbed(created), confessionButtons(created.ID), file)
 	if err != nil {
-		b.log.Error("confession review post", "guild", i.GuildID, "channel", cfg.ReviewChannelID, "err", err)
+		b.log.Error("confession review post", "guild", i.GuildID, "channel", room.ReviewChannelID, "err", err)
 		_ = b.store.DeleteConfession(ctx, created.ID)
 		editReply(s, i, err.Error())
 		return
 	}
-	if err := b.store.AttachConfessionReview(ctx, created.ID, cfg.ReviewChannelID, messageID); err != nil {
+	if err := b.store.AttachConfessionReview(ctx, created.ID, room.ReviewChannelID, messageID); err != nil {
 		b.log.Error("confession review id", "guild", i.GuildID, "err", err)
-		_ = b.session.ChannelMessageDelete(cfg.ReviewChannelID, messageID)
+		_ = b.session.ChannelMessageDelete(room.ReviewChannelID, messageID)
 		_ = b.store.DeleteConfession(ctx, created.ID)
 		editReply(s, i, "I could not save that confession.")
 		return
@@ -142,21 +193,74 @@ func (b *Bot) setConfessionChannel(s *discordgo.Session, i *discordgo.Interactio
 		editReply(s, i, "I could not load confessions for this server.")
 		return
 	}
-	previous := cfg
+	rooms, err := b.store.ListConfessionRooms(ctx, i.GuildID)
+	if err != nil {
+		b.log.Error("confession rooms", "guild", i.GuildID, "err", err)
+		editReply(s, i, "I could not load confessions for this server.")
+		return
+	}
+	roomName := strings.TrimSpace(optionString(i, "room"))
+	var room store.ConfessionRoom
+	creating := false
+	if roomName != "" {
+		cleanName, err := domain.CleanConfessionRoomName(roomName)
+		if err != nil {
+			editReply(s, i, err.Error())
+			return
+		}
+		found, ok, err := b.store.ConfessionRoomByName(ctx, i.GuildID, cleanName)
+		if err != nil {
+			b.log.Error("confession room", "guild", i.GuildID, "err", err)
+			editReply(s, i, "I could not load confessions for this server.")
+			return
+		}
+		if ok {
+			room = found
+		} else {
+			if len(rooms) >= domain.MaxConfessionRooms {
+				editReply(s, i, fmt.Sprintf("A server can have up to %d confession rooms.", domain.MaxConfessionRooms))
+				return
+			}
+			room = store.ConfessionRoom{GuildID: i.GuildID, Name: cleanName}
+			creating = true
+		}
+	} else {
+		switch len(rooms) {
+		case 0:
+			room = store.ConfessionRoom{GuildID: i.GuildID, Name: "Confessions"}
+			creating = true
+		case 1:
+			room = rooms[0]
+		default:
+			editReply(s, i, "This server has more than one confession room. Pass the room option to pick which one to update.")
+			return
+		}
+	}
+	previous := room
 	switch kind {
 	case "review":
-		cfg.ReviewChannelID = channel.ID
+		room.ReviewChannelID = channel.ID
 	case "log":
-		cfg.LogChannelID = channel.ID
+		room.LogChannelID = channel.ID
 	default:
-		cfg.ChannelID = channel.ID
+		room.ChannelID = channel.ID
 	}
-	if err := domain.ValidateConfessionChannels(cfg.ReviewChannelID, cfg.ChannelID, cfg.LogChannelID); err != nil {
+	if err := domain.ValidateConfessionChannels(room.ReviewChannelID, room.ChannelID, room.LogChannelID); err != nil {
 		editReply(s, i, err.Error())
 		return
 	}
-	if err := b.store.SaveConfessionConfig(ctx, cfg); err != nil {
-		b.log.Error("confession save config", "guild", i.GuildID, "err", err)
+	var saved store.ConfessionRoom
+	if creating {
+		saved, err = b.store.CreateConfessionRoom(ctx, room)
+	} else {
+		saved, err = b.store.UpdateConfessionRoom(ctx, room)
+	}
+	if err != nil {
+		if errors.Is(err, store.ErrConfessionRoomTaken) {
+			editReply(s, i, "Another confession room already uses that name or confessions channel.")
+			return
+		}
+		b.log.Error("confession save room", "guild", i.GuildID, "err", err)
 		editReply(s, i, "I could not save that channel.")
 		return
 	}
@@ -167,24 +271,23 @@ func (b *Bot) setConfessionChannel(s *discordgo.Session, i *discordgo.Interactio
 		name = "#" + name
 	}
 	if kind == "review" {
-		editReply(s, i, "Moderators will review confessions in "+name+". Only moderators should be able to read it.")
+		editReply(s, i, "Moderators will review confessions for "+saved.Name+" in "+name+". Only moderators should be able to read it.")
 		return
 	}
 	if kind == "log" {
-		editReply(s, i, "Approved and rejected confessions will be recorded in "+name+". Only moderators should be able to read it.")
+		editReply(s, i, "Approved and rejected confessions for "+saved.Name+" will be recorded in "+name+". Only moderators should be able to read it.")
 		return
 	}
-	placed, err := b.PlaceConfessionButtons(ctx, previous, cfg)
-	if err != nil {
-		b.log.Error("confession buttons", "guild", i.GuildID, "err", err)
+	if _, err := b.PlaceConfessionButtons(ctx, cfg.Enabled, previous, saved); err != nil {
+		b.log.Error("confession buttons", "guild", i.GuildID, "room", saved.ID, "err", err)
 		editReply(s, i, err.Error())
 		return
 	}
-	if !placed.Enabled {
-		editReply(s, i, "Approved confessions will be posted in "+name+" once confessions are on.")
+	if !cfg.Enabled {
+		editReply(s, i, "Approved confessions for "+saved.Name+" will be posted in "+name+" once confessions are on.")
 		return
 	}
-	editReply(s, i, "Approved confessions will be posted in "+name+". I put Submit a confession!, Submit a poll!, and Reply in that channel.")
+	editReply(s, i, "Approved confessions for "+saved.Name+" will be posted in "+name+". I put Submit a confession!, Submit a poll!, and Reply in that channel.")
 }
 
 func (b *Bot) reviewConfession(s *discordgo.Session, i *discordgo.InteractionCreate) {
@@ -201,12 +304,6 @@ func (b *Bot) reviewConfession(s *discordgo.Session, i *discordgo.InteractionCre
 	}
 	ctx, cancel := contextTimeout()
 	defer cancel()
-	cfg, err := b.store.GetConfessionConfig(ctx, i.GuildID)
-	if err != nil {
-		b.log.Error("confession config", "guild", i.GuildID, "err", err)
-		followupEphemeral(s, i, "I could not load confessions for this server.")
-		return
-	}
 	item, err := b.store.GetConfession(ctx, i.GuildID, id)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -221,16 +318,26 @@ func (b *Bot) reviewConfession(s *discordgo.Session, i *discordgo.InteractionCre
 		followupEphemeral(s, i, "That confession was already reviewed.")
 		return
 	}
+	var room store.ConfessionRoom
+	if item.RoomID > 0 {
+		loaded, err := b.store.GetConfessionRoom(ctx, i.GuildID, item.RoomID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			b.log.Error("confession room", "guild", i.GuildID, "room", item.RoomID, "err", err)
+			followupEphemeral(s, i, "I could not load confessions for this server.")
+			return
+		}
+		room = loaded
+	}
 	reviewerID, reviewerName := actor(i)
 	status := domain.ConfessionRejected
 	publicChannel := ""
 	if action == "approve" {
-		if !domain.ValidSnowflake(cfg.ChannelID) {
+		if !domain.ValidSnowflake(room.ChannelID) {
 			followupEphemeral(s, i, "Set the confessions channel first.")
 			return
 		}
 		status = domain.ConfessionApproved
-		publicChannel = cfg.ChannelID
+		publicChannel = room.ChannelID
 	}
 	claimed, err := b.store.ClaimConfession(ctx, i.GuildID, id, status, reviewerID, clipName(reviewerName), publicChannel)
 	if err != nil {
@@ -270,11 +377,11 @@ func (b *Bot) reviewConfession(s *discordgo.Session, i *discordgo.InteractionCre
 			followupEphemeral(s, i, "I posted it, then could not save the record, so I removed the post.")
 			return
 		}
-		b.attachConfessionButtons(ctx, cfg, messageID)
+		b.attachConfessionButtons(ctx, room, messageID)
 		claimed.PublicMessageID = messageID
 	}
 	b.finishConfessionReview(i, claimed)
-	note := b.logConfessionDecision(cfg, claimed, i.Message)
+	note := b.logConfessionDecision(room, claimed, i.Message)
 	if status == domain.ConfessionApproved {
 		followupEphemeral(s, i, "Posted."+note)
 		return
@@ -403,19 +510,19 @@ func confessionLogEmbed(item store.Confession, hasFile bool) *discordgo.MessageE
 	return embed
 }
 
-// logConfessionDecision copies a finished confession into the log channel.
+// logConfessionDecision copies a finished confession into the room's log channel.
 // The decision stands even when the log post fails. The returned note is empty on success.
-func (b *Bot) logConfessionDecision(cfg store.ConfessionConfig, item store.Confession, review *discordgo.Message) string {
-	if b == nil || b.session == nil || !domain.ValidSnowflake(cfg.LogChannelID) {
+func (b *Bot) logConfessionDecision(room store.ConfessionRoom, item store.Confession, review *discordgo.Message) string {
+	if b == nil || b.session == nil || !domain.ValidSnowflake(room.LogChannelID) {
 		return ""
 	}
 	_, hasFile := firstAttachment(review)
-	_, err := b.session.ChannelMessageSendComplex(cfg.LogChannelID, &discordgo.MessageSend{
+	_, err := b.session.ChannelMessageSendComplex(room.LogChannelID, &discordgo.MessageSend{
 		Embeds:          []*discordgo.MessageEmbed{confessionLogEmbed(item, hasFile)},
 		AllowedMentions: noMentions,
 	})
 	if err != nil {
-		b.log.Warn("confession log", "guild", item.GuildID, "err", err)
+		b.log.Warn("confession log", "guild", item.GuildID, "room", room.ID, "err", err)
 		return " I could not write the confession log."
 	}
 	return ""

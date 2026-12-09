@@ -129,6 +129,12 @@ export type EscalationRole = {
 export type ConfessionConfig = {
 	guildId: string;
 	enabled: boolean;
+};
+
+export type ConfessionRoom = {
+	id: number;
+	guildId: string;
+	name: string;
 	reviewChannelId: string;
 	channelId: string;
 	logChannelId: string;
@@ -247,6 +253,7 @@ export type Bundle = {
 	starboard: Starboard;
 	levels: LevelSettings;
 	confessions: ConfessionConfig;
+	confessionRooms: ConfessionRoom[];
 	tickets: TicketConfig;
 	managerRoleIds: string[];
 	manageServer: boolean;

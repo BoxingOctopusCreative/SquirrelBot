@@ -256,7 +256,8 @@ func (b *Bot) submitConfessionForm(s *discordgo.Session, interaction *discordgo.
 		_ = respondEphemeral(s, i, err.Error())
 		return
 	}
-	if !b.beginConfession(s, i) {
+	room, ok := b.beginConfession(s, i, "")
+	if !ok {
 		return
 	}
 	var file *confessionFile
@@ -270,7 +271,7 @@ func (b *Bot) submitConfessionForm(s *discordgo.Session, interaction *discordgo.
 		}
 		file = downloaded
 	}
-	b.postConfession(s, i, body, file)
+	b.postConfession(s, i, room, body, file)
 }
 
 func (b *Bot) submitConfessionPoll(s *discordgo.Session, interaction *discordgo.Interaction, fields map[string]string) {
@@ -280,10 +281,11 @@ func (b *Bot) submitConfessionPoll(s *discordgo.Session, interaction *discordgo.
 		_ = respondEphemeral(s, i, err.Error())
 		return
 	}
-	if !b.beginConfession(s, i) {
+	room, ok := b.beginConfession(s, i, "")
+	if !ok {
 		return
 	}
-	b.postConfession(s, i, body, nil)
+	b.postConfession(s, i, room, body, nil)
 }
 
 func (b *Bot) submitConfessionReply(s *discordgo.Session, interaction *discordgo.Interaction, fields map[string]string) {
@@ -296,10 +298,11 @@ func (b *Bot) submitConfessionReply(s *discordgo.Session, interaction *discordgo
 		_ = respondEphemeral(s, i, err.Error())
 		return
 	}
-	if !b.beginConfession(s, i) {
+	room, ok := b.beginConfession(s, i, "")
+	if !ok {
 		return
 	}
-	b.postConfession(s, i, body, nil)
+	b.postConfession(s, i, room, body, nil)
 }
 
 func modalFieldsFromEvent(raw []byte, customID string) (*discordgo.Interaction, map[string]string, bool) {
