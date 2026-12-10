@@ -106,6 +106,8 @@ func (b *Bot) routeCommand(s *discordgo.Session, i *discordgo.InteractionCreate)
 		b.leaderboard(s, i)
 	case "level":
 		b.levelCommand(s, i)
+	case "birthday":
+		b.birthdayCommand(s, i)
 	default:
 		_ = respondEphemeral(s, i, "I don't know that command.")
 	}

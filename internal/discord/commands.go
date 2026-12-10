@@ -137,6 +137,17 @@ func commandDefs() []*discordgo.ApplicationCommand {
 			sub("reset-all", "Back up every score, then clear the server"),
 			sub("restore", "Restore the last server-wide backup"),
 			sub("log", "Show the last 25 level ups")),
+		cmd("birthday", "Register, update, view, or delete your birthday",
+			sub("set", "Register or update your birthday",
+				integer("month", "Birth month, from 1 to 12", true, 1, 12),
+				integer("day", "Birth day, from 1 to 31", true, 1, 31),
+				integer("year", "Optional birth year, such as 1995", false, float64(domain.MinBirthYear), 2100)),
+			sub("edit", "Update your saved birthday",
+				integer("month", "Birth month, from 1 to 12", true, 1, 12),
+				integer("day", "Birth day, from 1 to 31", true, 1, 31),
+				integer("year", "Optional birth year, such as 1995", false, float64(domain.MinBirthYear), 2100)),
+			sub("delete", "Remove your saved birthday"),
+			sub("view", "Show your saved birthday")),
 	}
 }
 

@@ -50,6 +50,7 @@
 				['/reactions', 'Reaction Roles'],
 				['/starboard', 'Starboard'],
 				['/levels', 'Levels'],
+				['/birthdays', 'Birthdays'],
 				['/confessions', 'Confessions'],
 				['/tickets', 'Support Tickets'],
 				['/commands', 'Commands']
