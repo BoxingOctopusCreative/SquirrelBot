@@ -9,3 +9,6 @@ data:
   PUBLIC_URL: {{ required "publicUrl is required" .Values.publicUrl | quote }}
   HTTP_ADDR: ":8080"
   WEB_DIR: "/web/build"
+  {{- $automodAI := .Values.automodAi | default dict }}
+  AUTOMOD_AI_BASE_URL: {{ $automodAI.baseUrl | default "" | quote }}
+  AUTOMOD_AI_MODEL: {{ $automodAI.model | default "" | quote }}

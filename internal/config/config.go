@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/BoxingOctopus/squirrelbot/internal/automodai"
 )
 
 // Config is process configuration. Secrets come from the environment, never from source.
@@ -17,6 +19,7 @@ type Config struct {
 	HTTPAddr            string
 	WebDir              string
 	SecureCookies       bool
+	AutomodAI           automodai.Settings
 }
 
 func Load() (Config, error) {
@@ -33,6 +36,11 @@ func Load() (Config, error) {
 		HTTPAddr:            strings.TrimSpace(os.Getenv("HTTP_ADDR")),
 		WebDir:              strings.TrimSpace(os.Getenv("WEB_DIR")),
 	}
+	ai, err := automodai.FromEnv(os.Getenv("AUTOMOD_AI_BASE_URL"), os.Getenv("AUTOMOD_AI_API_KEY"), os.Getenv("AUTOMOD_AI_MODEL"))
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.AutomodAI = ai
 	if cfg.HTTPAddr == "" {
 		cfg.HTTPAddr = ":8080"
 	}

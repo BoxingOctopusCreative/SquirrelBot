@@ -48,11 +48,19 @@
 
 <svelte:head><title>Automod · SquirrelBot</title></svelte:head>
 <PageIntro kicker="Filters" title="Automod">
-	<P>Deletes invites, repeated messages, mention piles, walls of caps, and words you block. Staff with Manage Messages, and the mod or admin role, are skipped.</P>
+	<P>Deletes invites, repeated messages, mention piles, walls of caps, and words you block. It can also ask a moderation model about the message. Staff with Manage Messages, and the mod or admin role, are skipped.</P>
 </PageIntro>
 <Card size="xl" class="flex-col p-5">
 	<form class="grid gap-4" onsubmit={(event) => { event.preventDefault(); saveAutomod(); }}>
 		<Checkbox bind:checked={automod.enabled}>Automod is on</Checkbox>
+		<Checkbox bind:checked={automod.aiEnabled} disabled={!data.bundle.automodAi && !automod.aiEnabled}>Check messages with AI</Checkbox>
+		<P>
+			{#if data.bundle.automodAi}
+				Automod has to be on. The bot sends the message text to the configured moderation model. An unsafe verdict uses the same action as the other checks. A controversial verdict, or a slow or failed check, leaves the message up.
+			{:else}
+				This bot is not configured for AI-augmented auto-moderation.
+			{/if}
+		</P>
 		<Checkbox bind:checked={automod.blockInvites}>Block Discord invites</Checkbox>
 		<Checkbox bind:checked={automod.blockSpam}>Block repeated messages</Checkbox>
 		<div class="grid gap-4 md:grid-cols-2">

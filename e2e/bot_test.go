@@ -5,13 +5,16 @@ package e2e_test
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/BoxingOctopus/squirrelbot/e2e/harness"
+	"github.com/BoxingOctopus/squirrelbot/internal/automodai"
 	"github.com/BoxingOctopus/squirrelbot/internal/discordmock"
 	"github.com/BoxingOctopus/squirrelbot/internal/domain"
 	"github.com/bwmarrin/discordgo"
@@ -157,6 +160,125 @@ func TestBotMessagesUseTheDiscordMock(t *testing.T) {
 		}
 		t.Fatal("custom command did not reply")
 	})
+}
+
+func TestAutomodAI(t *testing.T) {
+	var mode atomic.Value
+	mode.Store("unsafe")
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.Header.Get("Authorization") != "Bearer test-key" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		var body struct {
+			Messages []struct {
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
+		switch mode.Load() {
+		case "down":
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		case "safe":
+			fmt.Fprint(w, `{"choices":[{"message":{"content":"Safety: Safe\nCategories: None"}}]}`)
+		case "controversial":
+			fmt.Fprint(w, `{"choices":[{"message":{"content":"Safety: Controversial\nCategories: Politically Sensitive Topics"}}]}`)
+		default:
+			fmt.Fprint(w, `{"choices":[{"message":{"content":"Safety: Unsafe\nCategories: Violent"}}]}`)
+		}
+		if len(body.Messages) != 1 {
+			t.Errorf("messages %#v", body.Messages)
+		}
+	}))
+	t.Cleanup(func() {
+		server.Close()
+		stack.Bot.SetAutomodAI(nil)
+		status, body := call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/automod", map[string]any{
+			"enabled": true, "blockInvites": true, "blockSpam": true, "aiEnabled": false,
+			"mentionLimit": 5, "capsPercent": 70, "capsMinLength": 12,
+			"badWords": []string{}, "action": "delete", "timeoutSeconds": 600,
+			"ignoredChannelIds": []string{}, "ignoredRoleIds": []string{},
+		}, stack.Cookie)
+		if status != http.StatusOK {
+			t.Errorf("reset automod %d %s", status, body)
+		}
+	})
+	stack.Bot.SetAutomodAI(automodai.New(automodai.Settings{
+		BaseURL: server.URL + "/v1",
+		APIKey:  "test-key",
+		Model:   "guard",
+	}))
+
+	status, body := call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/automod", map[string]any{
+		"enabled": true, "aiEnabled": true, "blockInvites": false, "blockSpam": false,
+		"mentionLimit": 0, "capsPercent": 0, "capsMinLength": 0,
+		"badWords": []string{}, "action": "delete", "timeoutSeconds": 600,
+		"ignoredChannelIds": []string{}, "ignoredRoleIds": []string{},
+	}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	if asMap(t, body)["aiEnabled"] != true {
+		t.Fatalf("ai automod %s", body)
+	}
+
+	removed := postMember(t, "a calm note about the weather")
+	if messagePresent(removed) {
+		t.Fatal("unsafe verdict left the message in the channel")
+	}
+
+	mode.Store("safe")
+	kept := postMember(t, "another calm note")
+	if !messagePresent(kept) {
+		t.Fatal("safe verdict deleted the message")
+	}
+
+	mode.Store("controversial")
+	debated := postMember(t, "a disputed note")
+	if !messagePresent(debated) {
+		t.Fatal("controversial verdict deleted the message")
+	}
+
+	mode.Store("down")
+	before := calls.Load()
+	failed := postMember(t, "a note during an outage")
+	if !messagePresent(failed) || calls.Load() == before {
+		t.Fatal("a failed check should leave the message up")
+	}
+
+	before = calls.Load()
+	staffID := stack.Discord.AddMessage(harness.GeneralChannelID, "444444444444444453", "staff note")
+	stack.Bot.HandleMessage(&discordgo.MessageCreate{Message: &discordgo.Message{
+		ID: staffID, GuildID: harness.GuildID, ChannelID: harness.GeneralChannelID,
+		Content: "staff note",
+		Author:  &discordgo.User{ID: "444444444444444453", Username: "pebble"},
+		Member:  &discordgo.Member{Roles: []string{harness.MemberRoleID}, Permissions: domain.PermManageMessages},
+	}})
+	if calls.Load() != before || !messagePresent(staffID) {
+		t.Fatal("staff message should skip AI moderation")
+	}
+}
+
+func postMember(t *testing.T, content string) string {
+	t.Helper()
+	messageID := stack.Discord.AddMessage(harness.GeneralChannelID, "444444444444444453", content)
+	stack.Bot.HandleMessage(&discordgo.MessageCreate{Message: &discordgo.Message{
+		ID: messageID, GuildID: harness.GuildID, ChannelID: harness.GeneralChannelID,
+		Content: content,
+		Author:  &discordgo.User{ID: "444444444444444453", Username: "pebble"},
+		Member:  &discordgo.Member{Roles: []string{harness.MemberRoleID}},
+	}})
+	return messageID
+}
+
+func messagePresent(id string) bool {
+	for _, message := range stack.Discord.Messages(harness.GeneralChannelID) {
+		if message.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 func TestLeaveMessage(t *testing.T) {

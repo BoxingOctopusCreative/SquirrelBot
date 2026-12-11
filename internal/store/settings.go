@@ -21,6 +21,7 @@ type Automod struct {
 	TimeoutSeconds    int      `json:"timeoutSeconds"`
 	IgnoredChannelIDs []string `json:"ignoredChannelIds"`
 	IgnoredRoleIDs    []string `json:"ignoredRoleIds"`
+	AIEnabled         bool     `json:"aiEnabled"`
 }
 
 func defaultAutomod(guildID string) Automod {
@@ -44,10 +45,11 @@ func (s *Store) GetAutomod(ctx context.Context, guildID string) (Automod, error)
 	var words, channels, roles []byte
 	err := s.pool.QueryRow(ctx, `
 		SELECT guild_id, enabled, block_invites, block_spam, mention_limit, caps_percent,
-		       caps_min_length, bad_words, action, timeout_seconds, ignored_channel_ids, ignored_role_ids
+		       caps_min_length, bad_words, action, timeout_seconds, ignored_channel_ids, ignored_role_ids,
+		       ai_enabled
 		FROM automod_configs WHERE guild_id = $1`, guildID).Scan(
 		&cfg.GuildID, &cfg.Enabled, &cfg.BlockInvites, &cfg.BlockSpam, &cfg.MentionLimit, &cfg.CapsPercent,
-		&cfg.CapsMinLength, &words, &cfg.Action, &cfg.TimeoutSeconds, &channels, &roles,
+		&cfg.CapsMinLength, &words, &cfg.Action, &cfg.TimeoutSeconds, &channels, &roles, &cfg.AIEnabled,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return defaultAutomod(guildID), nil
@@ -65,8 +67,9 @@ func (s *Store) SaveAutomod(ctx context.Context, cfg Automod) error {
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO automod_configs (
 			guild_id, enabled, block_invites, block_spam, mention_limit, caps_percent,
-			caps_min_length, bad_words, action, timeout_seconds, ignored_channel_ids, ignored_role_ids
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+			caps_min_length, bad_words, action, timeout_seconds, ignored_channel_ids, ignored_role_ids,
+			ai_enabled
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
 		ON CONFLICT (guild_id) DO UPDATE SET
 			enabled = EXCLUDED.enabled,
 			block_invites = EXCLUDED.block_invites,
@@ -78,10 +81,11 @@ func (s *Store) SaveAutomod(ctx context.Context, cfg Automod) error {
 			action = EXCLUDED.action,
 			timeout_seconds = EXCLUDED.timeout_seconds,
 			ignored_channel_ids = EXCLUDED.ignored_channel_ids,
-			ignored_role_ids = EXCLUDED.ignored_role_ids`,
+			ignored_role_ids = EXCLUDED.ignored_role_ids,
+			ai_enabled = EXCLUDED.ai_enabled`,
 		cfg.GuildID, cfg.Enabled, cfg.BlockInvites, cfg.BlockSpam, cfg.MentionLimit, cfg.CapsPercent,
 		cfg.CapsMinLength, encodeIDs(cfg.BadWords), cfg.Action, cfg.TimeoutSeconds,
-		encodeIDs(cfg.IgnoredChannelIDs), encodeIDs(cfg.IgnoredRoleIDs),
+		encodeIDs(cfg.IgnoredChannelIDs), encodeIDs(cfg.IgnoredRoleIDs), cfg.AIEnabled,
 	)
 	return err
 }
