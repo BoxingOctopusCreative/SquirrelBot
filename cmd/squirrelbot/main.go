@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BoxingOctopus/squirrelbot/internal/api"
+	"github.com/BoxingOctopus/squirrelbot/internal/automodai"
 	"github.com/BoxingOctopus/squirrelbot/internal/config"
 	"github.com/BoxingOctopus/squirrelbot/internal/db"
 	"github.com/BoxingOctopus/squirrelbot/internal/discord"
@@ -47,6 +48,9 @@ func main() {
 	if err != nil {
 		log.Error("discord", "err", err.Error())
 		os.Exit(1)
+	}
+	if cfg.AutomodAI.Enabled() {
+		bot.SetAutomodAI(automodai.New(cfg.AutomodAI))
 	}
 	go bot.RunScheduler(ctx)
 

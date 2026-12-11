@@ -71,9 +71,9 @@ Copy `.env.example` to `.env` and fill in the Discord token, OAuth client id, OA
 
 The chart is `deploy/helm/squirrelbot`. It runs one replica with the Recreate strategy, a read-only root filesystem, and a non-root user. Liveness is `/healthz`. Readiness is `/readyz`, which stays down until Postgres answers and the Discord gateway is ready.
 
-`--set` and a private values file make the chart create the Secret. To use a Secret that already exists, set `existingSecret` to its name. The chart then mounts that Secret and does not create one. The keys are `DATABASE_URL`, `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, and `SESSION_SECRET`.
+`--set` and a private values file make the chart create the Secret. To use a Secret that already exists, set `existingSecret` to its name. The chart then mounts that Secret and does not create one. The keys are `DATABASE_URL`, `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `SESSION_SECRET`, and `AUTOMOD_AI_API_KEY`. `AUTOMOD_AI_API_KEY` is the API key for AI-augmented auto-moderation. Leave it empty to keep that check off. `AUTOMOD_AI_BASE_URL` and `AUTOMOD_AI_MODEL` are not secrets. The chart sets them from `automodAi.baseUrl` and `automodAi.model`.
 
-`deploy/flux/squirrelbot-kustomization.yaml` is an example Flux Kustomization for the published chart. It reconciles `deploy/flux/squirrelbot`, which uses placeholder values. Copy both into your own Flux repository and set `publicUrl` before you use them. Create a Secret named `squirrelbot` in the `squirrelbot` namespace before the first reconcile, with those keys. Point `sourceRef` at your Flux GitRepository when it is not named `flux-system`. Pin `version` in the HelmRelease to stop automatic upgrades.
+`deploy/flux/squirrelbot-kustomization.yaml` is an example Flux Kustomization for the published chart. It reconciles `deploy/flux/squirrelbot`, which uses placeholder values. Copy both into your own Flux repository and set `publicUrl` before you use them. Create a Secret named `squirrelbot` in the `squirrelbot` namespace before the first reconcile, with those keys. `AUTOMOD_AI_API_KEY` may be empty. Point `sourceRef` at your Flux GitRepository when it is not named `flux-system`. Pin `version` in the HelmRelease to stop automatic upgrades.
 
 ```sh
 helm upgrade --install squirrelbot deploy/helm/squirrelbot \

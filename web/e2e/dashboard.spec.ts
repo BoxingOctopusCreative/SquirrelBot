@@ -308,6 +308,8 @@ test.describe('dashboard', () => {
 	test('saves automod', async ({ page }) => {
 		await openGuild(page);
 		await page.getByRole('link', { name: 'Automod' }).click();
+		await expect(page.getByLabel('Check messages with AI')).toBeDisabled();
+		await expect(page.getByText('This bot is not configured for AI-augmented auto-moderation.')).toBeVisible();
 		await page.getByLabel('Automod is on').check();
 		await page.getByLabel('Blocked words').fill('nope');
 		await page.getByLabel('After deleting').selectOption({ label: 'Delete and warn' });

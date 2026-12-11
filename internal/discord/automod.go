@@ -1,10 +1,12 @@
 package discord
 
 import (
+	"context"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/BoxingOctopus/squirrelbot/internal/automodai"
 	"github.com/BoxingOctopus/squirrelbot/internal/domain"
 	"github.com/BoxingOctopus/squirrelbot/internal/script"
 	"github.com/BoxingOctopus/squirrelbot/internal/store"
@@ -174,6 +176,15 @@ func (b *Bot) automod(s *discordgo.Session, m *discordgo.MessageCreate) bool {
 		hit = domain.AutomodHit{Rule: "spam", Detail: "repeated the same message"}
 		ok = true
 	}
+	if !ok && cfg.AIEnabled && b.automodAI != nil {
+		verdict, err := b.automodAI.Classify(ctx, m.Content)
+		if err != nil {
+			b.log.Warn("automod ai", "guild", m.GuildID, "err", err)
+		} else if verdict.Unsafe {
+			hit = domain.AutomodHit{Rule: "ai", Detail: aiDetail(verdict.Categories)}
+			ok = true
+		}
+	}
 	if !ok {
 		return false
 	}
@@ -183,6 +194,17 @@ func (b *Bot) automod(s *discordgo.Session, m *discordgo.MessageCreate) bool {
 	}
 	b.punishAutomod(m, cfg, hit)
 	return true
+}
+
+type automodClassifier interface {
+	Classify(ctx context.Context, content string) (automodai.Verdict, error)
+}
+
+func aiDetail(categories []string) string {
+	if len(categories) == 0 {
+		return "flagged by AI moderation"
+	}
+	return "flagged by AI moderation (" + strings.Join(categories, ", ") + ")"
 }
 
 func (b *Bot) memberIsStaff(m *discordgo.MessageCreate) bool {

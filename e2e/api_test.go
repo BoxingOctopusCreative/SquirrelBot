@@ -260,8 +260,14 @@ func TestDashboardJourney(t *testing.T) {
 	}, stack.Cookie)
 	must(t, status, body, http.StatusOK)
 	savedAutomod := asMap(t, body)
-	if savedAutomod["action"] != "timeout" || savedAutomod["enabled"] != true {
+	if savedAutomod["action"] != "timeout" || savedAutomod["enabled"] != true || savedAutomod["aiEnabled"] != false {
 		t.Fatalf("automod %s", body)
+	}
+	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/automod", map[string]any{
+		"enabled": true, "aiEnabled": true, "action": "delete", "timeoutSeconds": 600,
+	}, stack.Cookie)
+	if status != http.StatusBadRequest || !strings.Contains(string(body), "not configured") {
+		t.Fatalf("ai automod %d %s", status, body)
 	}
 
 	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/logging", map[string]any{

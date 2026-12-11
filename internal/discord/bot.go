@@ -25,16 +25,17 @@ const (
 )
 
 type Bot struct {
-	session *discordgo.Session
-	store   *store.Store
-	log     *slog.Logger
-	ready   atomic.Bool
-	spam    *spamTracker
-	muted   *recentIDs
-	refused *recentIDs
-	xp      *xpGrants
-	voices  *voiceRoster
-	once    sync.Once
+	session   *discordgo.Session
+	store     *store.Store
+	log       *slog.Logger
+	ready     atomic.Bool
+	spam      *spamTracker
+	muted     *recentIDs
+	refused   *recentIDs
+	xp        *xpGrants
+	voices    *voiceRoster
+	automodAI automodClassifier
+	once      sync.Once
 }
 
 func New(token string, st *store.Store, log *slog.Logger) (*Bot, error) {
@@ -116,6 +117,17 @@ func (b *Bot) Ready() bool { return b.ready.Load() }
 // SetReady records whether the gateway is connected.
 // The ready event sets this during a normal run. Tests set it when Discord is stubbed.
 func (b *Bot) SetReady(ready bool) { b.ready.Store(ready) }
+
+// SetAutomodAI attaches the classifier for AI-augmented auto-moderation.
+// Nil leaves that check off. Set it before the gateway opens.
+func (b *Bot) SetAutomodAI(c automodClassifier) {
+	b.automodAI = c
+}
+
+// AutomodAIEnabled reports whether the process can classify messages.
+func (b *Bot) AutomodAIEnabled() bool {
+	return b != nil && b.automodAI != nil
+}
 
 func (b *Bot) Session() *discordgo.Session { return b.session }
 

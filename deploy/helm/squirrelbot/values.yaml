@@ -13,6 +13,15 @@ secrets:
   discordClientId: ""
   discordClientSecret: ""
   sessionSecret: ""
+  # API key for AI-augmented auto-moderation. Leave it empty to keep the check off.
+  automodAiApiKey: ""
+
+# OpenAI-compatible chat endpoint for AI-augmented auto-moderation.
+# The bot sends message text there when a server turns the check on.
+# Change the URL and model together. The API key stays in secrets.automodAiApiKey.
+automodAi:
+  baseUrl: https://oai.endpoints.kepler.ai.cloud.ovh.net/v1
+  model: Qwen3Guard-Gen-8B
 
 # enabled creates the Ingress. Set it to false to skip the Ingress.
 # className is the IngressClass. The default is traefik.

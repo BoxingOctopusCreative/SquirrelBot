@@ -123,7 +123,8 @@ func (s *Server) bundle(c *fiber.Ctx) error {
 	return c.JSON(fiber.Map{
 		"guild": guild, "counts": counts, "nextKick": nextKick,
 		"channels": channels, "categories": categories, "roles": roles, "emojis": emojis, "gate": gate, "automod": automod,
-		"logging": logs, "escalationRoles": escalationRoles, "starboard": starboard, "levels": levels,
+		"automodAi": s.automodAIEnabled(),
+		"logging":   logs, "escalationRoles": escalationRoles, "starboard": starboard, "levels": levels,
 		"confessions":     confessions,
 		"confessionRooms": confessionRooms,
 		"tickets":         tickets,
@@ -567,6 +568,9 @@ func (s *Server) putAutomod(c *fiber.Ctx) error {
 	}
 	if cfg.TimeoutSeconds < 60 || cfg.TimeoutSeconds > int(domain.MaxDiscordTimeout.Seconds()) {
 		return fail(c, fiber.StatusBadRequest, "Automod timeouts must be between 1 minute and 28 days.")
+	}
+	if cfg.AIEnabled && !s.automodAIEnabled() {
+		return fail(c, fiber.StatusBadRequest, "AI-augmented auto-moderation is not configured on this bot.")
 	}
 	words := make([]string, 0, len(cfg.BadWords))
 	for _, word := range cfg.BadWords {

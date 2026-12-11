@@ -106,6 +106,7 @@ export type Automod = {
 	timeoutSeconds: number;
 	ignoredChannelIds: string[];
 	ignoredRoleIds: string[];
+	aiEnabled: boolean;
 };
 
 export type LogConfig = {
@@ -248,6 +249,7 @@ export type Bundle = {
 	emojis: GuildEmoji[];
 	gate: Gate;
 	automod: Automod;
+	automodAi: boolean;
 	logging: LogConfig;
 	escalationRoles: EscalationRole[];
 	starboard: Starboard;

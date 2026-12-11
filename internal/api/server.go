@@ -64,6 +64,10 @@ func New(cfg config.Config, st *store.Store, bot *discord.Bot, log *slog.Logger)
 	return s
 }
 
+func (s *Server) automodAIEnabled() bool {
+	return s.bot != nil && s.bot.AutomodAIEnabled()
+}
+
 func (s *Server) Listen() error { return s.app.Listen(s.cfg.HTTPAddr) }
 
 // Serve accepts connections on ln until Shutdown.
