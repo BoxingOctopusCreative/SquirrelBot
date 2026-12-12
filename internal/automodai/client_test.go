@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestFromEnv(t *testing.T) {
@@ -126,5 +127,21 @@ func TestClassify(t *testing.T) {
 	_, err = client.Classify(context.Background(), "empty")
 	if err == nil {
 		t.Fatal("an empty verdict should fail")
+	}
+}
+
+func TestClassifyKeepsGoingAfterAShortParentDeadline(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(150 * time.Millisecond)
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"Safety: Safe\nCategories: None"}}]}`)
+	}))
+	defer server.Close()
+
+	client := New(Settings{BaseURL: server.URL + "/v1", APIKey: "secret", Model: "guard"})
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+	verdict, err := client.Classify(ctx, "still waiting on the model")
+	if err != nil || verdict.Unsafe {
+		t.Fatalf("short parent deadline: %+v %v", verdict, err)
 	}
 }

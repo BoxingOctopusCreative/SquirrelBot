@@ -35,6 +35,7 @@ type Bot struct {
 	xp        *xpGrants
 	voices    *voiceRoster
 	automodAI automodClassifier
+	seen      *seenInteractions
 	once      sync.Once
 }
 
@@ -71,12 +72,21 @@ func New(token string, st *store.Store, log *slog.Logger) (*Bot, error) {
 		refused: newRecentIDs(),
 		xp:      newXPGrants(),
 		voices:  newVoiceRoster(),
+		seen:    newSeenInteractions(),
 	}
 	session.AddHandler(bot.onReady)
 	session.AddHandler(bot.onGuildCreate)
-	session.AddHandler(bot.onInteraction)
-	session.AddHandler(bot.onGatewayEvent)
-	session.AddHandler(bot.onMessage)
+	// discordgo runs handlers on the gateway read loop. A slow handler
+	// holds the next event, and Discord expires an interaction after 3 seconds.
+	session.AddHandler(func(s *discordgo.Session, i *discordgo.InteractionCreate) {
+		bot.goSafe("interaction", func() { bot.onInteraction(s, i) })
+	})
+	session.AddHandler(func(s *discordgo.Session, event *discordgo.Event) {
+		bot.goSafe("gateway", func() { bot.onGatewayEvent(s, event) })
+	})
+	session.AddHandler(func(s *discordgo.Session, m *discordgo.MessageCreate) {
+		bot.goSafe("message", func() { bot.onMessage(s, m) })
+	})
 	session.AddHandler(bot.onJoin)
 	session.AddHandler(bot.onLeave)
 	session.AddHandler(bot.onMemberUpdate)
@@ -106,6 +116,17 @@ func ignoreUnknownComponentLogs() {
 		name = names[len(names)-1]
 		log.Printf("[DG%d] %s:%d:%s() %s\n", level, file, line, name, msg)
 	}
+}
+
+func (b *Bot) goSafe(name string, fn func()) {
+	go func() {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				b.log.Error(name+" panic", "recover", recovered)
+			}
+		}()
+		fn()
+	}()
 }
 
 func (b *Bot) Open() error { return b.session.Open() }

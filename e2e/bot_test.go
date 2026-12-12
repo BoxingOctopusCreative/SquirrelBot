@@ -224,26 +224,29 @@ func TestAutomodAI(t *testing.T) {
 	}
 
 	removed := postMember(t, "a calm note about the weather")
-	if messagePresent(removed) {
-		t.Fatal("unsafe verdict left the message in the channel")
-	}
+	waitUntil(t, func() bool { return !messagePresent(removed) })
 
 	mode.Store("safe")
+	before := calls.Load()
 	kept := postMember(t, "another calm note")
+	waitUntil(t, func() bool { return calls.Load() > before })
 	if !messagePresent(kept) {
 		t.Fatal("safe verdict deleted the message")
 	}
 
 	mode.Store("controversial")
+	before = calls.Load()
 	debated := postMember(t, "a disputed note")
+	waitUntil(t, func() bool { return calls.Load() > before })
 	if !messagePresent(debated) {
 		t.Fatal("controversial verdict deleted the message")
 	}
 
 	mode.Store("down")
-	before := calls.Load()
+	before = calls.Load()
 	failed := postMember(t, "a note during an outage")
-	if !messagePresent(failed) || calls.Load() == before {
+	waitUntil(t, func() bool { return calls.Load() > before })
+	if !messagePresent(failed) {
 		t.Fatal("a failed check should leave the message up")
 	}
 
@@ -258,6 +261,18 @@ func TestAutomodAI(t *testing.T) {
 	if calls.Load() != before || !messagePresent(staffID) {
 		t.Fatal("staff message should skip AI moderation")
 	}
+}
+
+func waitUntil(t *testing.T, done func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if done() {
+			return
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	t.Fatal("timed out waiting for automod")
 }
 
 func postMember(t *testing.T, content string) string {

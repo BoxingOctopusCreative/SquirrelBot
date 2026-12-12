@@ -123,10 +123,31 @@ func (b *Bot) RestoreConfessionButtons(ctx context.Context) {
 		return
 	}
 	for _, room := range items {
+		if b.unknownChannel(room.ChannelID) {
+			gone := room
+			gone.ChannelID = ""
+			gone.ButtonMessageID = ""
+			if _, err := b.store.UpdateConfessionRoom(ctx, gone); err != nil {
+				b.log.Error("confession buttons", "guild", room.GuildID, "room", room.ID, "channel", room.ChannelID, "err", err)
+				continue
+			}
+			b.log.Warn("confession buttons", "guild", room.GuildID, "room", room.ID, "channel", room.ChannelID, "err", "That confession channel is gone. Pick a new one in the dashboard.")
+			continue
+		}
 		if _, err := b.PlaceConfessionButtons(ctx, true, room, room); err != nil {
 			b.log.Error("confession buttons", "guild", room.GuildID, "room", room.ID, "channel", room.ChannelID, "err", err)
 		}
 	}
+}
+
+// unknownChannel is true when Discord says the channel does not exist.
+// A hidden channel is a different error, and the room stays as it is.
+func (b *Bot) unknownChannel(channelID string) bool {
+	if b == nil || b.session == nil || channelID == "" {
+		return false
+	}
+	_, err := b.session.Channel(channelID)
+	return statusOf(err) == 404 && discordCode(err) == 10003
 }
 
 func (b *Bot) attachConfessionButtons(ctx context.Context, room store.ConfessionRoom, messageID string) {

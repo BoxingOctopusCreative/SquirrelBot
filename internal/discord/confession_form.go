@@ -221,27 +221,39 @@ func (b *Bot) onGatewayEvent(s *discordgo.Session, event *discordgo.Event) {
 		return
 	}
 	if interaction, form, ok := confessionFormFromEvent(event.RawData); ok {
-		b.submitConfessionForm(s, interaction, form)
+		if b.claimInteraction(interaction.ID) {
+			b.submitConfessionForm(s, interaction, form)
+		}
 		return
 	}
 	if interaction, fields, ok := modalFieldsFromEvent(event.RawData, confessionPollFormID); ok {
-		b.submitConfessionPoll(s, interaction, fields)
+		if b.claimInteraction(interaction.ID) {
+			b.submitConfessionPoll(s, interaction, fields)
+		}
 		return
 	}
 	if interaction, fields, ok := modalFieldsFromEvent(event.RawData, confessionReplyFormID); ok {
-		b.submitConfessionReply(s, interaction, fields)
+		if b.claimInteraction(interaction.ID) {
+			b.submitConfessionReply(s, interaction, fields)
+		}
 		return
 	}
 	if interaction, customID, values, files, ok := ticketFormFromEvent(event.RawData); ok {
-		b.submitTicketFromGateway(s, interaction, customID, values, files)
+		if b.claimInteraction(interaction.ID) {
+			b.submitTicketFromGateway(s, interaction, customID, values, files)
+		}
 		return
 	}
 	if interaction, customID, values, ok := introFormFromEvent(event.RawData); ok {
-		b.submitIntroFromGateway(s, interaction, customID, values)
+		if b.claimInteraction(interaction.ID) {
+			b.submitIntroFromGateway(s, interaction, customID, values)
+		}
 		return
 	}
 	if interaction, ok := introButtonFromEvent(event.RawData); ok && !discordgoParsedComponent(event.RawData) {
-		b.introComponent(s, &discordgo.InteractionCreate{Interaction: interaction})
+		if b.claimInteraction(interaction.ID) {
+			b.introComponent(s, &discordgo.InteractionCreate{Interaction: interaction})
+		}
 	}
 }
 

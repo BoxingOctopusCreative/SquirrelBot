@@ -361,27 +361,40 @@ func (b *Bot) sendLevelUp(cfg store.LevelSettings, guildID, channelID, userID, n
 	case domain.AnnounceDM:
 		b.dm(userID, text)
 	case domain.AnnounceChannel:
-		b.sendLevelText(cfg.AnnounceChannelID, text)
+		if !b.sendLevelText(cfg.AnnounceChannelID, text) {
+			b.dm(userID, text)
+		}
 	default:
-		if channelID != "" {
-			b.sendLevelText(channelID, text)
+		if channelID != "" && b.sendLevelText(channelID, text) {
 			return
 		}
-		b.sendLevelText(cfg.AnnounceChannelID, text)
+		if cfg.AnnounceChannelID != "" && cfg.AnnounceChannelID != channelID && b.sendLevelText(cfg.AnnounceChannelID, text) {
+			return
+		}
+		if channelID != "" || cfg.AnnounceChannelID != "" {
+			b.dm(userID, text)
+		}
 	}
 }
 
-func (b *Bot) sendLevelText(channelID, text string) {
+// sendLevelText posts the announcement. A 403 or 404 returns false so the
+// caller can try another channel or a direct message. The member still leveled up.
+func (b *Bot) sendLevelText(channelID, text string) bool {
 	if channelID == "" || text == "" || b.session == nil {
-		return
+		return false
 	}
 	_, err := b.session.ChannelMessageSendComplex(channelID, &discordgo.MessageSend{
 		Content:         text,
 		AllowedMentions: noMentions,
 	})
-	if err != nil {
-		b.log.Warn("level message", "channel", channelID, "err", err)
+	if err == nil {
+		return true
 	}
+	if statusOf(err) == 403 || statusOf(err) == 404 {
+		return false
+	}
+	b.log.Warn("level message", "channel", channelID, "err", err)
+	return false
 }
 
 func (b *Bot) applyLevelRoles(guildID, userID string, oldLevel, newLevel int, rewards []store.LevelReward, replace bool, have []string) {

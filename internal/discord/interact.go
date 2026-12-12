@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/BoxingOctopus/squirrelbot/internal/domain"
@@ -20,6 +21,49 @@ type access struct {
 	admin bool
 }
 
+// seenInteractions remembers a click we already answered.
+// Discord sometimes delivers the same interaction again after the first
+// answer landed, and the second answer is "already acknowledged."
+type seenInteractions struct {
+	mu  sync.Mutex
+	ids map[string]time.Time
+}
+
+func newSeenInteractions() *seenInteractions {
+	return &seenInteractions{ids: map[string]time.Time{}}
+}
+
+func (s *seenInteractions) claim(id string) bool {
+	if id == "" {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	if len(s.ids) > 4000 {
+		for key, at := range s.ids {
+			if now.Sub(at) > 15*time.Minute {
+				delete(s.ids, key)
+			}
+		}
+		if len(s.ids) > 4000 {
+			s.ids = map[string]time.Time{}
+		}
+	}
+	if at, ok := s.ids[id]; ok && now.Sub(at) < 15*time.Minute {
+		return false
+	}
+	s.ids[id] = now
+	return true
+}
+
+func (b *Bot) claimInteraction(id string) bool {
+	if b == nil || b.seen == nil {
+		return true
+	}
+	return b.seen.claim(id)
+}
+
 func (b *Bot) onInteraction(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -27,7 +71,10 @@ func (b *Bot) onInteraction(s *discordgo.Session, i *discordgo.InteractionCreate
 			_ = respondEphemeral(s, i, "Something went wrong while running that command.")
 		}
 	}()
-	if i == nil || i.Interaction == nil {
+	if !handlesInteraction(i) {
+		return
+	}
+	if !b.claimInteraction(i.ID) {
 		return
 	}
 	switch i.Type {
@@ -61,6 +108,35 @@ func (b *Bot) onInteraction(s *discordgo.Session, i *discordgo.InteractionCreate
 		case strings.HasPrefix(customID, "sb:ticket:"):
 			b.ticketModal(s, i)
 		}
+	}
+}
+
+// handlesInteraction reports a click the typed handler can answer.
+// A click discordgo cannot decode has no data. The raw gateway handler answers those.
+func handlesInteraction(i *discordgo.InteractionCreate) bool {
+	if i == nil || i.Interaction == nil || i.Data == nil || i.ID == "" {
+		return false
+	}
+	switch i.Type {
+	case discordgo.InteractionApplicationCommand:
+		return true
+	case discordgo.InteractionMessageComponent:
+		data, ok := i.Data.(discordgo.MessageComponentInteractionData)
+		if !ok {
+			return false
+		}
+		customID := data.CustomID
+		return customID == "sb:verify" || customID == confessionOpenID || customID == confessionPollID || customID == confessionReplyID ||
+			strings.HasPrefix(customID, "sb:confess:") || strings.HasPrefix(customID, "sb:ticket:") || strings.HasPrefix(customID, "sb:intro:")
+	case discordgo.InteractionModalSubmit:
+		data, ok := i.Data.(discordgo.ModalSubmitInteractionData)
+		if !ok {
+			return false
+		}
+		customID := data.CustomID
+		return customID == "sb:verify" || strings.HasPrefix(customID, "sb:ticket:")
+	default:
+		return false
 	}
 }
 

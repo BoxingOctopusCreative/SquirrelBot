@@ -80,40 +80,43 @@ func (b *Bot) beginConfession(s *discordgo.Session, i *discordgo.InteractionCrea
 		_ = respondEphemeral(s, i, "Use this command in a server.")
 		return store.ConfessionRoom{}, false
 	}
+	// Discord drops the click after 3 seconds. Answer before the database work.
+	if err := deferReply(s, i, true); err != nil {
+		if discordCode(err) != 40060 {
+			b.log.Warn("confession defer", "guild", i.GuildID, "err", err)
+		}
+		return store.ConfessionRoom{}, false
+	}
 	ctx, cancel := contextTimeout()
 	defer cancel()
 	if _, err := b.touchGuild(ctx, i.GuildID); err != nil {
 		b.log.Error("confession guild", "guild", i.GuildID, "err", err)
-		_ = respondEphemeral(s, i, "I could not load this server.")
+		editReply(s, i, "I could not load this server.")
 		return store.ConfessionRoom{}, false
 	}
 	cfg, err := b.store.GetConfessionConfig(ctx, i.GuildID)
 	if err != nil {
 		b.log.Error("confession config", "guild", i.GuildID, "err", err)
-		_ = respondEphemeral(s, i, "I could not load confessions for this server.")
+		editReply(s, i, "I could not load confessions for this server.")
 		return store.ConfessionRoom{}, false
 	}
 	if !cfg.Enabled {
-		_ = respondEphemeral(s, i, "Confessions are off. Turn them on in the dashboard.")
+		editReply(s, i, "Confessions are off. Turn them on in the dashboard.")
 		return store.ConfessionRoom{}, false
 	}
 	room, problem := b.resolveConfessionRoom(ctx, i.GuildID, i.ChannelID, roomName)
 	if problem != "" {
-		_ = respondEphemeral(s, i, problem)
+		editReply(s, i, problem)
 		return store.ConfessionRoom{}, false
 	}
 	waiting, err := b.store.CountPendingConfessions(ctx, i.GuildID, i.Member.User.ID)
 	if err != nil {
 		b.log.Error("confession count", "guild", i.GuildID, "err", err)
-		_ = respondEphemeral(s, i, "I could not check your waiting confessions.")
+		editReply(s, i, "I could not check your waiting confessions.")
 		return store.ConfessionRoom{}, false
 	}
 	if waiting >= domain.MaxPendingConfessions {
-		_ = respondEphemeral(s, i, "You already have confessions waiting. A moderator needs to review those first.")
-		return store.ConfessionRoom{}, false
-	}
-	if err := deferReply(s, i, true); err != nil {
-		b.log.Warn("confession defer", "guild", i.GuildID, "err", err)
+		editReply(s, i, "You already have confessions waiting. A moderator needs to review those first.")
 		return store.ConfessionRoom{}, false
 	}
 	return room, true

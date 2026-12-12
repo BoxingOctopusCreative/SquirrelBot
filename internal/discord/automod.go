@@ -177,13 +177,10 @@ func (b *Bot) automod(s *discordgo.Session, m *discordgo.MessageCreate) bool {
 		ok = true
 	}
 	if !ok && cfg.AIEnabled && b.automodAI != nil {
-		verdict, err := b.automodAI.Classify(ctx, m.Content)
-		if err != nil {
-			b.log.Warn("automod ai", "guild", m.GuildID, "err", err)
-		} else if verdict.Unsafe {
-			hit = domain.AutomodHit{Rule: "ai", Detail: aiDetail(verdict.Categories)}
-			ok = true
-		}
+		// discordgo reads the gateway on this goroutine. A slow model
+		// must not stall that read, or heartbeats time out.
+		go b.finishAutomodAI(s, m, cfg, b.automodAI)
+		return true
 	}
 	if !ok {
 		return false
@@ -198,6 +195,25 @@ func (b *Bot) automod(s *discordgo.Session, m *discordgo.MessageCreate) bool {
 
 type automodClassifier interface {
 	Classify(ctx context.Context, content string) (automodai.Verdict, error)
+}
+
+func (b *Bot) finishAutomodAI(s *discordgo.Session, m *discordgo.MessageCreate, cfg store.Automod, classifier automodClassifier) {
+	verdict, err := classifier.Classify(context.Background(), m.Content)
+	if err != nil {
+		b.log.Warn("automod ai", "guild", m.GuildID, "err", err)
+		b.awardMessageXP(m)
+		return
+	}
+	if !verdict.Unsafe {
+		b.awardMessageXP(m)
+		return
+	}
+	hit := domain.AutomodHit{Rule: "ai", Detail: aiDetail(verdict.Categories)}
+	b.muted.mark(m.ID)
+	if err := s.ChannelMessageDelete(m.ChannelID, m.ID); err != nil {
+		b.log.Warn("automod delete", "guild", m.GuildID, "err", err)
+	}
+	b.punishAutomod(m, cfg, hit)
 }
 
 func aiDetail(categories []string) string {
