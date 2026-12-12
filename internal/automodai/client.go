@@ -18,7 +18,10 @@ const (
 	maxMessageRunes = 4000
 	maxTokens       = 128
 	maxResponseBody = 64 << 10
-	classifyTimeout = 10 * time.Second
+	// A hosted model can sit in a queue before the first response byte.
+	// The automod caller uses a 20s context for database work. This budget
+	// is separate so that shorter deadline does not cancel the model call.
+	classifyTimeout = 45 * time.Second
 )
 
 // Settings is operator configuration for AI-augmented auto-moderation.
@@ -113,6 +116,10 @@ func (c *Client) Classify(ctx context.Context, content string) (Verdict, error) 
 		return Verdict{}, nil
 	}
 	content = clipRunes(content, maxMessageRunes)
+	// WithoutCancel drops a shorter parent deadline. Client.Timeout is the same
+	// budget, so a stuck connection still ends.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), classifyTimeout)
+	defer cancel()
 	body, err := json.Marshal(chatRequest{
 		Model:       c.settings.Model,
 		Temperature: 0,
