@@ -9,7 +9,7 @@
 
 <svelte:head><title>Moderation Log · SquirrelBot</title></svelte:head>
 <PageIntro kicker="Record" title="Moderation Log">
-	<P>Warns, kicks, bans, timeouts, admin firecall access, and application kicks.</P>
+	<P>Warns, kicks, bans, timeouts, automod removals, admin firecall access, and application kicks.</P>
 </PageIntro>
 <section class="list grid gap-3">
 	{#each data.cases as item (item.id)}

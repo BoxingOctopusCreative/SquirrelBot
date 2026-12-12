@@ -264,6 +264,28 @@ func TestDashboardJourney(t *testing.T) {
 		t.Fatalf("automod %s", body)
 	}
 	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/automod", map[string]any{
+		"enabled": true, "blockInvites": true, "blockSpam": true,
+		"mentionLimit": 4, "capsPercent": 80, "capsMinLength": 10,
+		"badWords": []string{"slur", "nope"}, "action": "timeout", "timeoutSeconds": 120,
+		"ignoredChannelIds":   []string{harness.GeneralChannelID},
+		"ignoredRoleIds":      []string{harness.ModRoleID},
+		"ignoredAiCategories": []string{"Nope"},
+	}, stack.Cookie)
+	must(t, status, body, http.StatusBadRequest)
+	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/automod", map[string]any{
+		"enabled": true, "blockInvites": true, "blockSpam": true,
+		"mentionLimit": 4, "capsPercent": 80, "capsMinLength": 10,
+		"badWords": []string{"slur", "nope"}, "action": "timeout", "timeoutSeconds": 120,
+		"ignoredChannelIds":   []string{harness.GeneralChannelID},
+		"ignoredRoleIds":      []string{harness.ModRoleID},
+		"ignoredAiCategories": []string{" Copyright Violation ", "copyright violation"},
+	}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	savedCategories, _ := asMap(t, body)["ignoredAiCategories"].([]any)
+	if len(savedCategories) != 1 || savedCategories[0] != "Copyright Violation" {
+		t.Fatalf("ignored categories %s", body)
+	}
+	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/automod", map[string]any{
 		"enabled": true, "aiEnabled": true, "action": "delete", "timeoutSeconds": 600,
 	}, stack.Cookie)
 	if status != http.StatusBadRequest || !strings.Contains(string(body), "not configured") {

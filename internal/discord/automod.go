@@ -204,7 +204,7 @@ func (b *Bot) finishAutomodAI(s *discordgo.Session, m *discordgo.MessageCreate, 
 		b.awardMessageXP(m)
 		return
 	}
-	if !verdict.Unsafe {
+	if !verdict.Unsafe || automodai.Ignored(verdict.Categories, cfg.IgnoredAICategories) {
 		b.awardMessageXP(m)
 		return
 	}
@@ -290,21 +290,68 @@ func (b *Bot) punishAutomod(m *discordgo.MessageCreate, cfg store.Automod, hit d
 	default:
 		action = "delete"
 	}
-	if action != "delete" {
-		self := "0"
-		if b.session.State.User != nil {
-			self = b.session.State.User.ID
-		}
-		_, _ = b.store.CreateCase(ctx, store.NewCase{
-			GuildID: m.GuildID, Action: "automod_" + action, TargetID: m.Author.ID,
-			TargetName: display(m.Author, m.Member), ModeratorID: self, ModeratorName: "SquirrelBot",
-			Reason: reason, DurationSeconds: duration,
-		})
+	self := "0"
+	if b.session.State.User != nil {
+		self = b.session.State.User.ID
 	}
-	guild, _ := b.store.GetGuild(ctx, m.GuildID)
-	b.sendLog(guild.ModLogChannelID, &discordgo.MessageEmbed{
+	if _, err := b.store.CreateCase(ctx, store.NewCase{
+		GuildID: m.GuildID, Action: "automod_" + action, TargetID: m.Author.ID,
+		TargetName: display(m.Author, m.Member), ModeratorID: self, ModeratorName: "SquirrelBot",
+		Reason: reason, DurationSeconds: duration,
+	}); err != nil {
+		b.log.Warn("automod case", "guild", m.GuildID, "err", err)
+	}
+	guild, err := b.store.GetGuild(ctx, m.GuildID)
+	if err != nil {
+		b.log.Warn("automod log", "guild", m.GuildID, "err", err)
+		return
+	}
+	detail := hit.Detail
+	if excerpt := trimLog(m.Content); excerpt != "" {
+		detail += "\n" + excerpt
+	}
+	embed := &discordgo.MessageEmbed{
 		Title:       "Automod · " + hit.Rule,
-		Description: "<@" + m.Author.ID + "> in <#" + m.ChannelID + ">\n" + hit.Detail,
+		Description: "<@" + m.Author.ID + "> in <#" + m.ChannelID + ">\n" + detail,
 		Color:       colorCopper,
-	})
+	}
+	channels := b.automodLogChannels(ctx, m.GuildID, guild.ModLogChannelID)
+	if len(channels) == 0 {
+		b.log.Warn("automod log", "guild", m.GuildID, "err", "no log channel is set")
+		return
+	}
+	for _, channelID := range channels {
+		b.sendLog(channelID, embed)
+	}
+}
+
+// automodLogChannels posts to the logging channel when logging is on,
+// and to the mod log channel when that is a different channel.
+func (b *Bot) automodLogChannels(ctx context.Context, guildID, modLog string) []string {
+	logs, err := b.store.GetLogConfig(ctx, guildID)
+	if err != nil || !logs.Enabled {
+		return automodLogChannelIDs(false, "", modLog)
+	}
+	channel := logs.ChannelID
+	if channel == "" {
+		channel = modLog
+	}
+	return automodLogChannelIDs(true, channel, modLog)
+}
+
+func automodLogChannelIDs(loggingOn bool, loggingChannel, modLog string) []string {
+	seen := map[string]bool{}
+	var out []string
+	add := func(id string) {
+		if id == "" || seen[id] {
+			return
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	if loggingOn {
+		add(loggingChannel)
+	}
+	add(modLog)
+	return out
 }

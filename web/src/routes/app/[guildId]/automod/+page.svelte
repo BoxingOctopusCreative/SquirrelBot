@@ -16,11 +16,24 @@
 		...data.bundle.automod,
 		badWords: [...data.bundle.automod.badWords],
 		ignoredChannelIds: [...data.bundle.automod.ignoredChannelIds],
-		ignoredRoleIds: [...data.bundle.automod.ignoredRoleIds]
+		ignoredRoleIds: [...data.bundle.automod.ignoredRoleIds],
+		ignoredAiCategories: [...(data.bundle.automod.ignoredAiCategories ?? [])]
 	})));
 	let words = $state(untrack(() => data.bundle.automod.badWords.join('\n')));
 	let notice = $state('');
 	let busy = $state(false);
+
+	const aiCategories = [
+		{ value: 'Violent', name: 'Violent' },
+		{ value: 'Non-violent Illegal Acts', name: 'Non-violent Illegal Acts' },
+		{ value: 'Sexual Content or Sexual Acts', name: 'Sexual Content or Sexual Acts' },
+		{ value: 'PII', name: 'PII' },
+		{ value: 'Suicide & Self-Harm', name: 'Suicide & Self-Harm' },
+		{ value: 'Unethical Acts', name: 'Unethical Acts' },
+		{ value: 'Politically Sensitive Topics', name: 'Politically Sensitive Topics' },
+		{ value: 'Copyright Violation', name: 'Copyright Violation' },
+		{ value: 'Jailbreak', name: 'Jailbreak' }
+	];
 
 	const actions = [
 		{ value: 'delete', name: 'Delete only' },
@@ -61,6 +74,11 @@
 				This bot is not configured for AI-augmented auto-moderation.
 			{/if}
 		</P>
+		{#if data.bundle.automodAi || automod.aiEnabled}
+			<Field label="Ignored AI categories" hint="An unsafe verdict stays up only when every category on it is selected. A verdict with no category is still removed.">
+				<IdMultiSelect options={aiCategories} bind:value={automod.ignoredAiCategories} />
+			</Field>
+		{/if}
 		<Checkbox bind:checked={automod.blockInvites}>Block Discord invites</Checkbox>
 		<Checkbox bind:checked={automod.blockSpam}>Block repeated messages</Checkbox>
 		<div class="grid gap-4 md:grid-cols-2">

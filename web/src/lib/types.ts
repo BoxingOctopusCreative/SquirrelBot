@@ -107,6 +107,7 @@ export type Automod = {
 	ignoredChannelIds: string[];
 	ignoredRoleIds: string[];
 	aiEnabled: boolean;
+	ignoredAiCategories: string[];
 };
 
 export type LogConfig = {

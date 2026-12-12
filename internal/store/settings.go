@@ -9,47 +9,49 @@ import (
 )
 
 type Automod struct {
-	GuildID           string   `json:"guildId"`
-	Enabled           bool     `json:"enabled"`
-	BlockInvites      bool     `json:"blockInvites"`
-	BlockSpam         bool     `json:"blockSpam"`
-	MentionLimit      int      `json:"mentionLimit"`
-	CapsPercent       int      `json:"capsPercent"`
-	CapsMinLength     int      `json:"capsMinLength"`
-	BadWords          []string `json:"badWords"`
-	Action            string   `json:"action"`
-	TimeoutSeconds    int      `json:"timeoutSeconds"`
-	IgnoredChannelIDs []string `json:"ignoredChannelIds"`
-	IgnoredRoleIDs    []string `json:"ignoredRoleIds"`
-	AIEnabled         bool     `json:"aiEnabled"`
+	GuildID             string   `json:"guildId"`
+	Enabled             bool     `json:"enabled"`
+	BlockInvites        bool     `json:"blockInvites"`
+	BlockSpam           bool     `json:"blockSpam"`
+	MentionLimit        int      `json:"mentionLimit"`
+	CapsPercent         int      `json:"capsPercent"`
+	CapsMinLength       int      `json:"capsMinLength"`
+	BadWords            []string `json:"badWords"`
+	Action              string   `json:"action"`
+	TimeoutSeconds      int      `json:"timeoutSeconds"`
+	IgnoredChannelIDs   []string `json:"ignoredChannelIds"`
+	IgnoredRoleIDs      []string `json:"ignoredRoleIds"`
+	AIEnabled           bool     `json:"aiEnabled"`
+	IgnoredAICategories []string `json:"ignoredAiCategories"`
 }
 
 func defaultAutomod(guildID string) Automod {
 	return Automod{
-		GuildID:           guildID,
-		BlockInvites:      true,
-		BlockSpam:         true,
-		MentionLimit:      5,
-		CapsPercent:       70,
-		CapsMinLength:     12,
-		BadWords:          []string{},
-		Action:            "delete",
-		TimeoutSeconds:    600,
-		IgnoredChannelIDs: []string{},
-		IgnoredRoleIDs:    []string{},
+		GuildID:             guildID,
+		BlockInvites:        true,
+		BlockSpam:           true,
+		MentionLimit:        5,
+		CapsPercent:         70,
+		CapsMinLength:       12,
+		BadWords:            []string{},
+		Action:              "delete",
+		TimeoutSeconds:      600,
+		IgnoredChannelIDs:   []string{},
+		IgnoredRoleIDs:      []string{},
+		IgnoredAICategories: []string{},
 	}
 }
 
 func (s *Store) GetAutomod(ctx context.Context, guildID string) (Automod, error) {
 	var cfg Automod
-	var words, channels, roles []byte
+	var words, channels, roles, categories []byte
 	err := s.pool.QueryRow(ctx, `
 		SELECT guild_id, enabled, block_invites, block_spam, mention_limit, caps_percent,
 		       caps_min_length, bad_words, action, timeout_seconds, ignored_channel_ids, ignored_role_ids,
-		       ai_enabled
+		       ai_enabled, ignored_ai_categories
 		FROM automod_configs WHERE guild_id = $1`, guildID).Scan(
 		&cfg.GuildID, &cfg.Enabled, &cfg.BlockInvites, &cfg.BlockSpam, &cfg.MentionLimit, &cfg.CapsPercent,
-		&cfg.CapsMinLength, &words, &cfg.Action, &cfg.TimeoutSeconds, &channels, &roles, &cfg.AIEnabled,
+		&cfg.CapsMinLength, &words, &cfg.Action, &cfg.TimeoutSeconds, &channels, &roles, &cfg.AIEnabled, &categories,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return defaultAutomod(guildID), nil
@@ -60,6 +62,7 @@ func (s *Store) GetAutomod(ctx context.Context, guildID string) (Automod, error)
 	cfg.BadWords = decodeIDs(words)
 	cfg.IgnoredChannelIDs = decodeIDs(channels)
 	cfg.IgnoredRoleIDs = decodeIDs(roles)
+	cfg.IgnoredAICategories = decodeIDs(categories)
 	return cfg, nil
 }
 
@@ -67,9 +70,9 @@ func (s *Store) SaveAutomod(ctx context.Context, cfg Automod) error {
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO automod_configs (
 			guild_id, enabled, block_invites, block_spam, mention_limit, caps_percent,
-			caps_min_length, bad_words, action, timeout_seconds, ignored_channel_ids, ignored_role_ids,
-			ai_enabled
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+			caps_min_length, bad_words, action, timeout_seconds, 			ignored_channel_ids, ignored_role_ids,
+			ai_enabled, ignored_ai_categories
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
 		ON CONFLICT (guild_id) DO UPDATE SET
 			enabled = EXCLUDED.enabled,
 			block_invites = EXCLUDED.block_invites,
@@ -82,10 +85,12 @@ func (s *Store) SaveAutomod(ctx context.Context, cfg Automod) error {
 			timeout_seconds = EXCLUDED.timeout_seconds,
 			ignored_channel_ids = EXCLUDED.ignored_channel_ids,
 			ignored_role_ids = EXCLUDED.ignored_role_ids,
-			ai_enabled = EXCLUDED.ai_enabled`,
+			ai_enabled = EXCLUDED.ai_enabled,
+			ignored_ai_categories = EXCLUDED.ignored_ai_categories`,
 		cfg.GuildID, cfg.Enabled, cfg.BlockInvites, cfg.BlockSpam, cfg.MentionLimit, cfg.CapsPercent,
 		cfg.CapsMinLength, encodeIDs(cfg.BadWords), cfg.Action, cfg.TimeoutSeconds,
 		encodeIDs(cfg.IgnoredChannelIDs), encodeIDs(cfg.IgnoredRoleIDs), cfg.AIEnabled,
+		encodeIDs(cfg.IgnoredAICategories),
 	)
 	return err
 }

@@ -186,6 +186,10 @@ func TestAutomodAI(t *testing.T) {
 			fmt.Fprint(w, `{"choices":[{"message":{"content":"Safety: Safe\nCategories: None"}}]}`)
 		case "controversial":
 			fmt.Fprint(w, `{"choices":[{"message":{"content":"Safety: Controversial\nCategories: Politically Sensitive Topics"}}]}`)
+		case "political":
+			fmt.Fprint(w, `{"choices":[{"message":{"content":"Safety: Unsafe\nCategories: Politically Sensitive Topics"}}]}`)
+		case "mixed":
+			fmt.Fprint(w, `{"choices":[{"message":{"content":"Safety: Unsafe\nCategories: Violent, Politically Sensitive Topics"}}]}`)
 		default:
 			fmt.Fprint(w, `{"choices":[{"message":{"content":"Safety: Unsafe\nCategories: Violent"}}]}`)
 		}
@@ -193,10 +197,18 @@ func TestAutomodAI(t *testing.T) {
 			t.Errorf("messages %#v", body.Messages)
 		}
 	}))
+	logID := "777777777777777781"
 	t.Cleanup(func() {
 		server.Close()
 		stack.Bot.SetAutomodAI(nil)
-		status, body := call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/automod", map[string]any{
+		stack.Discord.RemoveChannel(logID)
+		status, body := call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/logging", map[string]any{
+			"enabled": true, "channelId": "", "messageDelete": true, "messageEdit": true,
+		}, stack.Cookie)
+		if status != http.StatusOK {
+			t.Errorf("reset logging %d %s", status, body)
+		}
+		status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/automod", map[string]any{
 			"enabled": true, "blockInvites": true, "blockSpam": true, "aiEnabled": false,
 			"mentionLimit": 5, "capsPercent": 70, "capsMinLength": 12,
 			"badWords": []string{}, "action": "delete", "timeoutSeconds": 600,
@@ -222,12 +234,68 @@ func TestAutomodAI(t *testing.T) {
 	if asMap(t, body)["aiEnabled"] != true {
 		t.Fatalf("ai automod %s", body)
 	}
+	stack.Discord.AddChannel(harness.GuildID, logID, "logs", int(discordgo.ChannelTypeGuildText))
+	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/logging", map[string]any{
+		"enabled": true, "channelId": logID, "messageDelete": true, "messageEdit": true,
+	}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
 
 	removed := postMember(t, "a calm note about the weather")
-	waitUntil(t, func() bool { return !messagePresent(removed) })
+	waitUntil(t, func() bool {
+		if messagePresent(removed) {
+			return false
+		}
+		for _, message := range stack.Discord.Messages(logID) {
+			if strings.Contains(message.Content, "Automod · ai") && strings.Contains(message.Content, "a calm note about the weather") {
+				return true
+			}
+		}
+		return false
+	})
+	status, body = call(t, http.MethodGet, "/api/guilds/"+harness.GuildID+"/cases", nil, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+	var recorded struct {
+		Cases []struct {
+			Action string `json:"action"`
+			Reason string `json:"reason"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(body, &recorded); err != nil {
+		t.Fatal(err)
+	}
+	foundCase := false
+	for _, item := range recorded.Cases {
+		if item.Action == "automod_delete" && strings.Contains(item.Reason, "flagged by AI moderation (Violent)") {
+			foundCase = true
+		}
+	}
+	if !foundCase {
+		t.Fatalf("automod case missing: %s", body)
+	}
+
+	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/automod", map[string]any{
+		"enabled": true, "aiEnabled": true, "blockInvites": false, "blockSpam": false,
+		"mentionLimit": 0, "capsPercent": 0, "capsMinLength": 0,
+		"badWords": []string{}, "action": "delete", "timeoutSeconds": 600,
+		"ignoredChannelIds": []string{}, "ignoredRoleIds": []string{},
+		"ignoredAiCategories": []string{"Politically Sensitive Topics"},
+	}, stack.Cookie)
+	must(t, status, body, http.StatusOK)
+
+	mode.Store("political")
+	before := calls.Load()
+	skipped := postMember(t, "a note in an ignored category")
+	waitUntil(t, func() bool { return calls.Load() > before })
+	if !messagePresent(skipped) {
+		t.Fatal("an ignored category should leave the message up")
+	}
+
+	mode.Store("mixed")
+	mixed := postMember(t, "a note with a category that is not ignored")
+	waitUntil(t, func() bool { return !messagePresent(mixed) })
 
 	mode.Store("safe")
-	before := calls.Load()
+	before = calls.Load()
 	kept := postMember(t, "another calm note")
 	waitUntil(t, func() bool { return calls.Load() > before })
 	if !messagePresent(kept) {
