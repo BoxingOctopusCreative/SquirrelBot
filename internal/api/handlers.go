@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/BoxingOctopus/squirrelbot/internal/automodai"
 	"github.com/BoxingOctopus/squirrelbot/internal/discord"
 	"github.com/BoxingOctopus/squirrelbot/internal/domain"
 	"github.com/BoxingOctopus/squirrelbot/internal/script"
@@ -587,6 +588,11 @@ func (s *Server) putAutomod(c *fiber.Ctx) error {
 		return fail(c, fiber.StatusBadRequest, "Keep the blocked word list to 100 entries.")
 	}
 	cfg.BadWords = words
+	categories, err := automodai.CleanIgnored(cfg.IgnoredAICategories)
+	if err != nil {
+		return fail(c, fiber.StatusBadRequest, "Choose a category the moderation model uses.")
+	}
+	cfg.IgnoredAICategories = categories
 	if !idList(cfg.IgnoredChannelIDs, 50) || !idList(cfg.IgnoredRoleIDs, 50) {
 		return fail(c, fiber.StatusBadRequest, "Ignored channels or roles contain an invalid id.")
 	}

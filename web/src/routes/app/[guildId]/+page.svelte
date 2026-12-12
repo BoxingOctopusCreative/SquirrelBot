@@ -43,7 +43,7 @@
 	<P class="mb-4">Next application kick: {when(data.bundle.nextKick)}</P>
 {/if}
 <Card size="xl" class="flex-col gap-4 p-5">
-	<P>{counts.cases} moderation actions on record. Warns, kicks, bans, timeouts, firecall grants, and application kicks.</P>
+	<P>{counts.cases} moderation actions on record. Warns, kicks, bans, timeouts, automod removals, firecall grants, and application kicks.</P>
 	<div class="flex flex-wrap items-center gap-2">
 		<Button href={`/app/${id}/announcements`}>Write an Announcement</Button>
 		<Button href={`/app/${id}/escalations`} color="alternative">Grant Admin Firecall Access</Button>

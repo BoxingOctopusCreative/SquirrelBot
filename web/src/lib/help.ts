@@ -49,7 +49,7 @@ export const helpSets: HelpSet[] = [
 				title: 'Automod',
 				body: [
 					'The bot can delete invites, repeated messages, mention piles, walls of caps, and blocked words. Someone who can manage the bot chooses those rules in the dashboard.',
-					'When AI-augmented auto-moderation is configured, that person can also send each message to a moderation model. An unsafe verdict uses the same action. A controversial verdict, or a failed check, leaves the message up.'
+					'When AI-augmented auto-moderation is configured, that person can also send each message to a moderation model. An unsafe verdict uses the same action. A controversial verdict, or a failed check, leaves the message up. Categories selected under ignored AI categories are left up only when they are the only categories on that verdict. Each removal is saved as a moderation case. It is also posted to the logging channel, or the mod log channel, with a short excerpt of the message.'
 				]
 			},
 			{
