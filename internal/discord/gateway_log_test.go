@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BoxingOctopus/squirrelbot/internal/discordmock"
-	"github.com/BoxingOctopus/squirrelbot/internal/domain"
-	"github.com/BoxingOctopus/squirrelbot/internal/store"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/discordmock"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/domain"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/store"
 	"github.com/bwmarrin/discordgo"
 )
 

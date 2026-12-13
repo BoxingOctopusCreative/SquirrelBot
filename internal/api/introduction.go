@@ -1,7 +1,7 @@
 package api
 
 import (
-	"github.com/BoxingOctopus/squirrelbot/internal/store"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/store"
 	"github.com/gofiber/fiber/v2"
 )
 

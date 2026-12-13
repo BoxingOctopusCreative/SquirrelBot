@@ -16,10 +16,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BoxingOctopus/squirrelbot/internal/domain"
-	"github.com/BoxingOctopus/squirrelbot/internal/secretbox"
-	"github.com/BoxingOctopus/squirrelbot/internal/store"
-	"github.com/BoxingOctopus/squirrelbot/internal/version"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/domain"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/secretbox"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/store"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/version"
 	"github.com/gofiber/fiber/v2"
 )
 
@@ -170,7 +170,7 @@ func (s *Server) exchange(ctx context.Context, values url.Values) (tokenResponse
 		return tokenResponse{}, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("User-Agent", "SquirrelBot (https://github.com/BoxingOctopus/squirrelbot)")
+	req.Header.Set("User-Agent", "SquirrelBot (https://github.com/BoxingOctopusCreative/SquirrelBot)")
 	res, err := s.client.Do(req)
 	if err != nil {
 		return tokenResponse{}, err
@@ -208,7 +208,7 @@ func (s *Server) discordGet(ctx context.Context, access, endpoint string, dest a
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+access)
-	req.Header.Set("User-Agent", "SquirrelBot (https://github.com/BoxingOctopus/squirrelbot)")
+	req.Header.Set("User-Agent", "SquirrelBot (https://github.com/BoxingOctopusCreative/SquirrelBot)")
 	res, err := s.client.Do(req)
 	if err != nil {
 		return err

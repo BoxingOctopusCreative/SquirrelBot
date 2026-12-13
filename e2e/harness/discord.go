@@ -1,6 +1,6 @@
 package harness
 
-import "github.com/BoxingOctopus/squirrelbot/internal/discordmock"
+import "github.com/BoxingOctopusCreative/SquirrelBot/internal/discordmock"
 
 func newDiscord(access, guest, refresh string) *discordmock.Server {
 	mock := discordmock.New()

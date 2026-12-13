@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/url"
 
-	"github.com/BoxingOctopus/squirrelbot/internal/domain"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/domain"
 	"github.com/bwmarrin/discordgo"
 )
 

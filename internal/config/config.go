@@ -5,7 +5,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/BoxingOctopus/squirrelbot/internal/automodai"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/automodai"
 )
 
 // Config is process configuration. Secrets come from the environment, never from source.

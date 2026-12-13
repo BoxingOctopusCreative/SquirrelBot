@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/BoxingOctopus/squirrelbot/internal/domain"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/domain"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )

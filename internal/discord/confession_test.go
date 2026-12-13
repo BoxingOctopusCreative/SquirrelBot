@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BoxingOctopus/squirrelbot/internal/domain"
-	"github.com/BoxingOctopus/squirrelbot/internal/store"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/domain"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/store"
 )
 
 func TestPublicConfessionHidesAuthor(t *testing.T) {

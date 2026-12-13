@@ -12,6 +12,7 @@ test.describe('signed out', () => {
 		await page.goto('/');
 		await expect(page.getByRole('link', { name: 'Continue with Discord' })).toHaveAttribute('href', '/auth/discord');
 		await expect(page.getByRole('link', { name: 'Add SquirrelBot to a Server' })).toHaveAttribute('href', '/auth/discord/invite');
+		await expect(page.getByRole('link', { name: 'About', exact: true })).toHaveAttribute('href', '/about');
 		await expect(page.getByRole('link', { name: 'Help', exact: true })).toHaveAttribute('href', '/help');
 		await expect(page.getByRole('link', { name: 'Terms of Service' })).toHaveAttribute('href', '/terms');
 		await expect(page.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
@@ -19,7 +20,11 @@ test.describe('signed out', () => {
 		await expect(page.getByText('Moderation Without Enshittification.')).toBeVisible();
 	});
 
-	test('terms and privacy are public', async ({ page }) => {
+	test('about, terms, and privacy are public', async ({ page }) => {
+		await page.goto('/about');
+		await expect(page.getByRole('heading', { name: 'About' })).toBeVisible();
+		await expect(page.getByText('put the power back in your hands')).toBeVisible();
+		await expect(page.getByRole('navigation', { name: 'Site pages' }).getByRole('link', { name: 'About' })).toHaveAttribute('href', '/about');
 		await page.goto('/terms');
 		await expect(page.getByRole('heading', { name: 'Terms of Service' })).toBeVisible();
 		await expect(page.getByRole('link', { name: 'Privacy Policy' })).toBeVisible();
@@ -40,14 +45,27 @@ test.describe('signed out', () => {
 		await page.goto('/help');
 		await expect(page.getByRole('heading', { level: 1, name: 'Help' })).toBeVisible();
 		await expect(page.getByText('What SquirrelBot can do on a server.')).toBeVisible();
-		await expect(page.locator('.help-layout h2')).toHaveCount(4);
-		await expect(page.locator('.help-layout h3')).toHaveCount(17);
+		await expect(page.locator('.help-layout h2')).toHaveCount(5);
+		await expect(page.locator('.help-layout h3')).toHaveCount(18);
+		const selfHost = page.locator('.help-function', { has: page.locator('#self-hosting') });
+		await expect(selfHost).toContainText('github.com/BoxingOctopusCreative/SquirrelBot');
+		await expect(selfHost.locator('pre')).toHaveCount(4);
+		await expect(selfHost.locator('pre').nth(0)).toContainText('docker run');
+		await expect(selfHost.locator('pre').nth(1)).toContainText('postgres:16-alpine');
+		await expect(selfHost).toContainText('docker compose up --build');
+		await expect(selfHost.locator('pre').nth(2)).toContainText('helm upgrade --install');
+		await expect(selfHost.getByRole('heading', { level: 4, name: 'Docker', exact: true })).toBeVisible();
+		await expect(selfHost.getByRole('heading', { level: 4, name: 'Docker Compose', exact: true })).toBeVisible();
+		await expect(selfHost.getByRole('heading', { level: 4, name: 'Kubernetes (via Helm)', exact: true })).toBeVisible();
+		await expect(selfHost.getByRole('heading', { level: 4, name: 'Kubernetes (via Flux)', exact: true })).toBeVisible();
+		await expect(selfHost.locator('pre').nth(3)).toContainText('kind: HelmRelease');
+		await expect(selfHost.locator('pre').nth(0).locator('.tok-keyword').first()).toHaveText('docker');
+		await expect(selfHost.locator('pre').nth(0).locator('.tok-string').first()).toBeVisible();
+		await expect(selfHost.locator('pre').nth(1).locator('.tok-key').first()).toHaveText('services');
 		await expect(page.getByText('more than one ticket channel')).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Overview' })).toHaveCount(0);
 		const text = await page.locator('body').innerText();
-		for (const secret of ['1099847429206', 'DISCORD_TOKEN', 'DISCORD_CLIENT_SECRET', 'SESSION_SECRET']) {
-			expect(text).not.toContain(secret);
-		}
+		expect(text).not.toContain('1099847429206');
 		expect(requests.filter((path) => path.startsWith('/api') || path.startsWith('/auth'))).toEqual([]);
 
 		const moderation = page.locator('.help-function', { has: page.locator('#moderation') });
@@ -61,7 +79,7 @@ test.describe('signed out', () => {
 
 		const toc = page.getByRole('navigation', { name: 'Table of contents' });
 		const hrefs = await toc.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-		expect(hrefs).toHaveLength(21);
+		expect(hrefs).toHaveLength(27);
 		for (const href of hrefs) {
 			await toc.locator(`a[href="${href}"]`).click();
 			await expect(page.locator(href ?? '')).toBeInViewport();
@@ -86,7 +104,12 @@ test.describe('signed out', () => {
 			'levels',
 			'confessions',
 			'support-tickets',
-			'commands'
+			'commands',
+			'self-hosting',
+			'self-host-docker',
+			'self-host-compose',
+			'self-host-kubernetes',
+			'self-host-flux'
 		];
 		for (const id of functionIds) {
 			await page.goto(`/help#${id}`);

@@ -311,10 +311,38 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .help-layout { display: flex; flex-direction: column; gap: 1.5rem; }
 .help-sections { min-width: 0; }
 .help-layout h2,
-.help-layout h3 { scroll-margin-top: 1rem; }
+.help-layout h3,
+.help-layout h4 { scroll-margin-top: 1rem; }
 .help-layout h3 { font-size: 1.05rem; margin: 1.1rem 0 0.35rem; }
+.help-layout h4 { font-size: 1rem; margin: 1.35rem 0 0.35rem; }
+.help-code {
+	margin: 0.85rem 0 0;
+	max-width: 100%;
+	overflow: auto;
+	padding: 0.7rem 0.8rem;
+	white-space: pre;
+	font-family: var(--font-mono);
+	font-size: 0.82rem;
+	line-height: 1.45;
+	background: var(--color-night);
+	border: 1px solid var(--color-line);
+	border-radius: 0.45rem;
+	color: var(--color-mist);
+}
+.help-function .help-code + p,
+.help-function .help-code + ul { margin-top: 0.85rem; }
+.help-function ul { margin: 0.45rem 0 0.85rem; }
+.help-shot { margin: 0.85rem 0; }
+.help-shot img {
+	display: block;
+	width: 100%;
+	height: auto;
+	border: 1px solid var(--color-line);
+	border-radius: 0.45rem;
+}
 .help-toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
 .help-toc ol ol { margin: 0.25rem 0 0.75rem 0.9rem; }
+.help-toc ol ol ol { margin: 0.2rem 0 0.4rem 0.9rem; }
 .help-toc a { text-decoration: underline; text-underline-offset: 0.15em; }
 .help-toc a[aria-current='true'] { color: var(--color-lichen); font-weight: 700; }
 @media (min-width: 768px) {
@@ -347,6 +375,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .legal-body { flex: 1; }
 .legal-body h2 { font-size: 1.25rem; margin: 1.35rem 0 0.4rem; }
 .legal-body p, .legal-body li { color: var(--color-mist); }
+.legal-body p + p { margin-top: 0.85rem; }
 .legal-body a { color: var(--color-copper); }
 .legal-body ul { margin: 0.2rem 0 0; padding-left: 1.15rem; display: grid; gap: 0.4rem; }
 .legal-body code { font-family: var(--font-mono); font-size: 0.9em; }
@@ -377,4 +406,18 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) {
 	* { scroll-behavior: auto !important; transition: none !important; }
 }
+}
+
+/* Light mode keeps the app bars on the dark palette. */
+html:not(.dark) .dark {
+	--color-night: #141821;
+	--color-canopy: #1b2130;
+	--color-panel: #232a3c;
+	--color-line: #343c52;
+	--color-lichen: #e7e2d6;
+	--color-mist: #c5cbd8;
+	--color-copper: #d08a4a;
+	--color-copper-ink: #2a1608;
+	--color-nav: #1a2331;
+	color: #e7e2d6;
 }

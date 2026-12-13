@@ -8,13 +8,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/BoxingOctopus/squirrelbot/internal/api"
-	"github.com/BoxingOctopus/squirrelbot/internal/automodai"
-	"github.com/BoxingOctopus/squirrelbot/internal/config"
-	"github.com/BoxingOctopus/squirrelbot/internal/db"
-	"github.com/BoxingOctopus/squirrelbot/internal/discord"
-	"github.com/BoxingOctopus/squirrelbot/internal/store"
-	"github.com/BoxingOctopus/squirrelbot/internal/version"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/api"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/automodai"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/config"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/db"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/discord"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/store"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/version"
 )
 
 func main() {

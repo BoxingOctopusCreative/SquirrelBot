@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BoxingOctopus/squirrelbot/e2e/harness"
-	"github.com/BoxingOctopus/squirrelbot/internal/automodai"
-	"github.com/BoxingOctopus/squirrelbot/internal/discordmock"
-	"github.com/BoxingOctopus/squirrelbot/internal/domain"
+	"github.com/BoxingOctopusCreative/SquirrelBot/e2e/harness"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/automodai"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/discordmock"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/domain"
 	"github.com/bwmarrin/discordgo"
 )
 

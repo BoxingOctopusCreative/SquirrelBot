@@ -7,7 +7,7 @@ import (
 
 // Version is the release stamped into this binary.
 // Release and image builds set it with
-// -ldflags "-X github.com/BoxingOctopus/squirrelbot/internal/version.Version=0.7.1".
+// -ldflags "-X github.com/BoxingOctopusCreative/SquirrelBot/internal/version.Version=0.7.1".
 var Version = "dev"
 
 // String returns the stamped release. A leading v is removed.

@@ -59,4 +59,4 @@
 
 	<h2>Contact</h2>
 	<p>Questions about this policy, or a request to see or delete information, can go to <a href="https://github.com/BoxingOctopus/squirrelbot">github.com/BoxingOctopus/squirrelbot</a>. For a moderation case inside a server, the moderators of that server can see the case in the dashboard.</p>
-</Legal>
+ </Legal>
