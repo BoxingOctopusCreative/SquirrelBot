@@ -27,7 +27,7 @@
 		<li>Cases: the action, the member's id and name, the moderator's id and name, the reason, the time, and a duration when there is one.</li>
 		<li>Announcements staff write, including who wrote them.</li>
 		<li>Temporary role grants: who received the role, who granted it, why, and when it ends.</li>
-		<li>Server application status for a member, such as pending, cleared, or removed, with the join time and the deadline. Written answers are not stored. An age number is not stored. A removal for being under 18 is a case with the reason "Under the age requirement".</li>
+		<li>Server application status for a member, such as pending, cleared, or removed, with the join time and the deadline. Written answers are not stored. An age number is not stored. The server sets a minimum age, from 13 to 120, and the default is 18. A removal for an answer below that minimum is a case with the reason "Under the age requirement". A member who already holds an exempt role is not removed.</li>
 		<li>Confessions: the text, the author's Discord id and name, the reviewer, and whether it was approved or rejected.</li>
 		<li>Support tickets: the subject, the request, who opened it, who claimed it, who closed it, the reason, the ticket channel name and purpose captured when it was opened, and a transcript of the private conversation. File names from attached files are in the transcript. The files are not saved in the database.</li>
 		<li>Custom commands staff save.</li>
@@ -55,7 +55,7 @@
 	<p>Sign out to end your dashboard session. Ask a server's staff about a moderation case on that server. Open a request on <a href="https://github.com/BoxingOctopus/squirrelbot">github.com/BoxingOctopus/squirrelbot</a> when you want the operator to delete a session or a server's stored records.</p>
 
 	<h2>Children</h2>
-	<p>The dashboard is for people who manage a Discord server. A server application can remove a member who answers that they are under 18. SquirrelBot does not build a profile from that answer.</p>
+	<p>The dashboard is for people who manage a Discord server. A server application can remove a member who answers below the minimum age that server set, unless that member already holds a role the server marked exempt. SquirrelBot does not build a profile from that answer.</p>
 
 	<h2>Contact</h2>
 	<p>Questions about this policy, or a request to see or delete information, can go to <a href="https://github.com/BoxingOctopus/squirrelbot">github.com/BoxingOctopus/squirrelbot</a>. For a moderation case inside a server, the moderators of that server can see the case in the dashboard.</p>

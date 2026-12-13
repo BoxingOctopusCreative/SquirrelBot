@@ -74,7 +74,7 @@
 
 <svelte:head><title>Server Application · SquirrelBot</title></svelte:head>
 <PageIntro kicker="Application" title="Server Application">
-	<P>New members get a deadline to answer the questions. The first question is always "What is your age?". An answer under 18 removes them immediately. Finishing the form clears the deadline.</P>
+	<P>New members get a deadline to answer the questions. The first question is always "What is your age?". An answer below the minimum age removes them immediately, unless they already have an exempt role. Finishing the form clears the deadline.</P>
 </PageIntro>
 
 <Card size="xl" class="mb-6 flex-col p-5">
@@ -100,6 +100,9 @@
 				<Button color="alternative" type="button" onclick={addQuestion}>Add Question</Button>
 			{/if}
 		</fieldset>
+		<Field label="Minimum age" hint="13 to 120. An answer below this removes them. Post the message again after you change it.">
+			<NumberInput min={13} max={120} required bind:value={gate.minAge} />
+		</Field>
 		<div class="grid gap-4 md:grid-cols-2">
 			<Field label="Hours to comply"><NumberInput min={1} max={720} bind:value={deadlineHours} /></Field>
 			<Field label="Warn this many hours before" hint="0 skips the warning."><NumberInput min={0} max={719} bind:value={warnHours} /></Field>
@@ -111,6 +114,7 @@
 		<Field label="Log channel"><ChannelSelect channels={data.bundle.channels} bind:value={gate.logChannelId} /></Field>
 		<fieldset class="grid gap-2">
 			<legend class="text-sm font-medium">Exempt roles</legend>
+			<Helper>Members who already have one of these roles are not removed. That includes people who were in the server before you turned this on.</Helper>
 			{#each data.bundle.roles as role (role.id)}
 				<Checkbox checked={gate.exemptRoleIds.includes(role.id)} onchange={() => toggleExempt(role.id)}>{role.name}</Checkbox>
 			{/each}

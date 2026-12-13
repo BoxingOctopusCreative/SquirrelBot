@@ -126,7 +126,7 @@ test.describe('signed out', () => {
 
 	test('terms still shows its date and links to help', async ({ page }) => {
 		await page.goto('/terms');
-		await expect(page.getByText('Effective December 1, 2026')).toBeVisible();
+		await expect(page.getByText('Effective December 13, 2026')).toBeVisible();
 		await expect(page.getByText('A member chooses a ticket channel.')).toBeVisible();
 		await expect(page.getByRole('navigation', { name: 'Site pages' }).getByRole('link', { name: 'Help' })).toHaveAttribute('href', '/help');
 		await page.goto('/privacy');
@@ -587,11 +587,15 @@ test.describe('dashboard', () => {
 		await openGuild(page);
 		await page.getByRole('link', { name: 'Server Application' }).click();
 		await expect(page.getByLabel('Server application on')).toBeChecked();
+		await expect(page.getByLabel('Minimum age')).toHaveValue('18');
 		await page.getByLabel('Kick people who miss the deadline').check();
+		await page.getByLabel('Minimum age').fill('21');
 		await page.getByRole('button', { name: 'Add Question' }).click();
 		await page.getByPlaceholder('Question').fill('Where did you find us?');
 		await page.getByRole('button', { name: 'Save Application' }).click();
 		await expect(page.getByText('Saved.')).toBeVisible();
+		await page.reload();
+		await expect(page.getByLabel('Minimum age')).toHaveValue('21');
 		await page.getByRole('button', { name: 'Post Message' }).click();
 		await expect(page.getByText('Message posted.')).toBeVisible();
 	});

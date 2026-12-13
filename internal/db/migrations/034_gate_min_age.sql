@@ -1,0 +1,3 @@
+ALTER TABLE role_gates
+    ADD COLUMN min_age INTEGER NOT NULL DEFAULT 18,
+    ADD CONSTRAINT role_gates_min_age CHECK (min_age BETWEEN 13 AND 120);

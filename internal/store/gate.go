@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/domain"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -18,6 +19,7 @@ type RoleGate struct {
 	RequiredRoleID    string   `json:"requiredRoleId"`
 	DeadlineSeconds   int      `json:"deadlineSeconds"`
 	WarnBeforeSeconds int      `json:"warnBeforeSeconds"`
+	MinAge            int      `json:"minAge"`
 	KickReason        string   `json:"kickReason"`
 	DMMessage         string   `json:"dmMessage"`
 	LogChannelID      string   `json:"logChannelId"`
@@ -32,10 +34,10 @@ func (s *Store) GetGate(ctx context.Context, guildID string) (RoleGate, error) {
 	var gate RoleGate
 	var raw []byte
 	err := s.pool.QueryRow(ctx, `
-		SELECT guild_id, active, enabled, required_role_id, deadline_seconds, warn_before_seconds,
+		SELECT guild_id, active, enabled, required_role_id, deadline_seconds, warn_before_seconds, min_age,
 		       kick_reason, dm_message, log_channel_id, exempt_role_ids, emoji, channel_id, message_id
 		FROM role_gates WHERE guild_id = $1`, guildID).Scan(
-		&gate.GuildID, &gate.Active, &gate.Enabled, &gate.RequiredRoleID, &gate.DeadlineSeconds, &gate.WarnBeforeSeconds,
+		&gate.GuildID, &gate.Active, &gate.Enabled, &gate.RequiredRoleID, &gate.DeadlineSeconds, &gate.WarnBeforeSeconds, &gate.MinAge,
 		&gate.KickReason, &gate.DMMessage, &gate.LogChannelID, &raw, &gate.Emoji, &gate.ChannelID, &gate.MessageID,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -44,6 +46,7 @@ func (s *Store) GetGate(ctx context.Context, guildID string) (RoleGate, error) {
 			Active:            true,
 			DeadlineSeconds:   86400,
 			WarnBeforeSeconds: 3600,
+			MinAge:            domain.DefaultMinAge,
 			KickReason:        "Did not finish the server application in time",
 			ExemptRoleIDs:     []string{},
 			Questions:         []string{},
@@ -86,21 +89,22 @@ func (s *Store) SaveGate(ctx context.Context, gate RoleGate) error {
 	defer tx.Rollback(ctx)
 	if _, err = tx.Exec(ctx, `
 		INSERT INTO role_gates (
-			guild_id, active, enabled, required_role_id, deadline_seconds, warn_before_seconds,
+			guild_id, active, enabled, required_role_id, deadline_seconds, warn_before_seconds, min_age,
 			kick_reason, dm_message, log_channel_id, exempt_role_ids, emoji
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, '')
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, '')
 		ON CONFLICT (guild_id) DO UPDATE SET
 			active = EXCLUDED.active,
 			enabled = EXCLUDED.enabled,
 			required_role_id = EXCLUDED.required_role_id,
 			deadline_seconds = EXCLUDED.deadline_seconds,
 			warn_before_seconds = EXCLUDED.warn_before_seconds,
+			min_age = EXCLUDED.min_age,
 			kick_reason = EXCLUDED.kick_reason,
 			dm_message = EXCLUDED.dm_message,
 			log_channel_id = EXCLUDED.log_channel_id,
 			exempt_role_ids = EXCLUDED.exempt_role_ids,
 			emoji = ''`,
-		gate.GuildID, gate.Active, gate.Enabled, gate.RequiredRoleID, gate.DeadlineSeconds, gate.WarnBeforeSeconds,
+		gate.GuildID, gate.Active, gate.Enabled, gate.RequiredRoleID, gate.DeadlineSeconds, gate.WarnBeforeSeconds, gate.MinAge,
 		gate.KickReason, gate.DMMessage, gate.LogChannelID, encodeIDs(gate.ExemptRoleIDs),
 	); err != nil {
 		return err
@@ -153,6 +157,22 @@ func (s *Store) UpsertGateMember(ctx context.Context, member GateMember) error {
 			status = EXCLUDED.status,
 			updated_at = now()`,
 		member.GuildID, member.UserID, member.UserName, member.JoinedAt, member.DeadlineAt, member.WarnedAt, member.Status,
+	)
+	return err
+}
+
+// ExemptGateMember records that this member already holds an exempt role.
+// A pending or failed kick becomes exempt. A finished or removed row stays as it is.
+func (s *Store) ExemptGateMember(ctx context.Context, member GateMember) error {
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO gate_members (guild_id, user_id, user_name, joined_at, deadline_at, status)
+		VALUES ($1, $2, $3, $4, $5, 'exempt')
+		ON CONFLICT (guild_id, user_id) DO UPDATE SET
+			user_name = EXCLUDED.user_name,
+			status = 'exempt',
+			updated_at = now()
+		WHERE gate_members.status IN ('pending', 'kick_failed')`,
+		member.GuildID, member.UserID, member.UserName, member.JoinedAt, member.DeadlineAt,
 	)
 	return err
 }
