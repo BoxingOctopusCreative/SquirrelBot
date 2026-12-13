@@ -234,17 +234,32 @@ func (b *Bot) submitVerification(s *discordgo.Session, i *discordgo.InteractionC
 		editReply(s, i, domain.AgeRemovalReply(gate.MinAge))
 		return
 	}
-	for n := range gate.Questions {
-		if strings.TrimSpace(values[fmt.Sprintf("q%d", n+1)]) == "" {
+	answers := []domain.GateAnswer{{Question: domain.AgeQuestion, Answer: strings.TrimSpace(values["age"])}}
+	for n, prompt := range gate.Questions {
+		answer := strings.TrimSpace(values[fmt.Sprintf("q%d", n+1)])
+		if answer == "" {
 			editReply(s, i, "The questions changed. Open the form again.")
 			return
 		}
+		answers = append(answers, domain.GateAnswer{Question: prompt, Answer: answer})
 	}
-	if err := b.store.SetGateStatus(ctx, i.GuildID, userID, "cleared"); err != nil {
-		editReply(s, i, "I could not record that you finished.")
-		return
+	switch err := b.postApplication(ctx, i.GuildID, userID, userName, i.Member, gate, answers); {
+	case errors.Is(err, errApplicationWaiting):
+		editReply(s, i, "A moderator already has your application.")
+	case errors.Is(err, errApplicationCleared):
+		editReply(s, i, "Your application is already in.")
+	case errors.Is(err, errNoReviewChannel):
+		editReply(s, i, "A moderator has not chosen a review channel yet.")
+	case err != nil:
+		b.log.Warn("application review post", "guild", i.GuildID, "err", err)
+		if statusOf(err) == 403 {
+			editReply(s, i, "I need permission to send messages in the review channel.")
+			return
+		}
+		editReply(s, i, "I could not send your application to the moderators. Try again.")
+	default:
+		editReply(s, i, "Your application is in. A moderator will review it.")
 	}
-	editReply(s, i, "Your application is in. You can stay.")
 }
 
 func (b *Bot) spareExempt(ctx context.Context, guildID string, member *discordgo.Member) error {

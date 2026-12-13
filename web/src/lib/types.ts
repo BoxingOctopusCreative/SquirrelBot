@@ -87,6 +87,7 @@ export type Gate = {
 	kickReason: string;
 	dmMessage: string;
 	logChannelId: string;
+	reviewChannelId: string;
 	exemptRoleIds: string[];
 	emoji: string;
 	channelId: string;

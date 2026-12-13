@@ -48,6 +48,10 @@ func TestSetupPurpose(t *testing.T) {
 	if !ok || !private {
 		t.Fatal("confession review should be private")
 	}
+	_, private, ok = SetupPurpose("application-review")
+	if !ok || !private {
+		t.Fatal("application review should be private")
+	}
 	_, private, ok = SetupPurpose("confessions")
 	if !ok || private {
 		t.Fatal("confessions should be public")

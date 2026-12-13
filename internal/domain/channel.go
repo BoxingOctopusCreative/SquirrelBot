@@ -58,6 +58,8 @@ func SetupPurpose(purpose string) (topic string, private bool, ok bool) {
 		return "Level up announcements.", false, true
 	case "confession-review":
 		return "Confessions waiting for a moderator.", true, true
+	case "application-review":
+		return "Server applications waiting for a moderator.", true, true
 	case "confessions":
 		return "Anonymous confessions.", false, true
 	case "confession-log":

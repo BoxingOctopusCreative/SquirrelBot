@@ -86,6 +86,54 @@ func AgeRemovalLog(userID string, minAge int) string {
 	return fmt.Sprintf("<@%s> was removed for being under %d.", userID, EffectiveMinAge(minAge))
 }
 
+const applicationRejectReason = "Application was not approved"
+
+// ApplicationRejectReason is the case reason when a moderator rejects an application.
+// It does not include the answers.
+func ApplicationRejectReason() string {
+	return applicationRejectReason
+}
+
+// ApplicationRejectLog is the log line for that rejection. It does not include the answers.
+func ApplicationRejectLog(userID string) string {
+	return fmt.Sprintf("<@%s> was removed because a moderator did not approve the application.", userID)
+}
+
+// GateReviewChannel picks where a finished application is posted.
+// A review channel wins, then the log channel, then the server mod log.
+func GateReviewChannel(reviewID, logID, modLogID string) string {
+	for _, id := range []string{reviewID, logID, modLogID} {
+		if ValidSnowflake(id) {
+			return id
+		}
+	}
+	return ""
+}
+
+// GateAnswer is one question and the member's answer, for the review post only.
+type GateAnswer struct {
+	Question string
+	Answer   string
+}
+
+// GateReviewCustomID is the approve or reject button id for one member.
+func GateReviewCustomID(action, userID string) string {
+	return "sb:gate:" + action + ":" + userID
+}
+
+// ParseGateReview reads an approve or reject button id.
+func ParseGateReview(customID string) (action, userID string, ok bool) {
+	const prefix = "sb:gate:"
+	if !strings.HasPrefix(customID, prefix) {
+		return "", "", false
+	}
+	action, userID, found := strings.Cut(customID[len(prefix):], ":")
+	if !found || (action != "approve" && action != "reject") || !ValidSnowflake(userID) {
+		return "", "", false
+	}
+	return action, userID, true
+}
+
 // CleanGateQuestions checks the admin-written questions that follow the age question.
 func CleanGateQuestions(prompts []string) ([]string, error) {
 	if len(prompts) > MaxGateQuestions {

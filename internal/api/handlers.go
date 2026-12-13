@@ -488,6 +488,9 @@ func (s *Server) putGate(c *fiber.Ctx) error {
 	if !optionalID(gate.LogChannelID) {
 		return fail(c, fiber.StatusBadRequest, "Log channel is not a valid id.")
 	}
+	if !optionalID(gate.ReviewChannelID) {
+		return fail(c, fiber.StatusBadRequest, "Review channel is not a valid id.")
+	}
 	if len(gate.ExemptRoleIDs) > 25 {
 		return fail(c, fiber.StatusBadRequest, "Keep exemptions to 25 roles.")
 	}

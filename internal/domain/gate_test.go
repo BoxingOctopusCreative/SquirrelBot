@@ -119,3 +119,45 @@ func TestClassifyAge(t *testing.T) {
 		t.Fatal("blank is not a whole number")
 	}
 }
+
+func TestGateReviewChannel(t *testing.T) {
+	review := "1570661307189821511"
+	logID := "1563281543068131528"
+	modLog := "1563178519314567330"
+	if got := GateReviewChannel(review, logID, modLog); got != review {
+		t.Fatalf("review channel %s", got)
+	}
+	if got := GateReviewChannel("", logID, modLog); got != logID {
+		t.Fatalf("log fallback %s", got)
+	}
+	if got := GateReviewChannel("nope", "", modLog); got != modLog {
+		t.Fatalf("mod log fallback %s", got)
+	}
+	if got := GateReviewChannel("", "", ""); got != "" {
+		t.Fatalf("empty %q", got)
+	}
+}
+
+func TestParseGateReview(t *testing.T) {
+	userID := "1570661307189821511"
+	action, got, ok := ParseGateReview(GateReviewCustomID("approve", userID))
+	if !ok || action != "approve" || got != userID {
+		t.Fatalf("approve %q %q %v", action, got, ok)
+	}
+	action, _, ok = ParseGateReview(GateReviewCustomID("reject", userID))
+	if !ok || action != "reject" {
+		t.Fatal("reject")
+	}
+	if _, _, ok = ParseGateReview("sb:verify"); ok {
+		t.Fatal("the answer button is not a review")
+	}
+	if _, _, ok = ParseGateReview(GateReviewCustomID("hold", userID)); ok {
+		t.Fatal("unknown action")
+	}
+	if reason := ApplicationRejectReason(); strings.Contains(reason, "17") || reason == "" {
+		t.Fatalf("reason %q", reason)
+	}
+	if log := ApplicationRejectLog(userID); !strings.Contains(log, userID) || strings.Contains(log, "Where did you find us") {
+		t.Fatalf("log %s", log)
+	}
+}
