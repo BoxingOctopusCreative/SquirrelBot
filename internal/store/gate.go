@@ -23,6 +23,7 @@ type RoleGate struct {
 	KickReason        string   `json:"kickReason"`
 	DMMessage         string   `json:"dmMessage"`
 	LogChannelID      string   `json:"logChannelId"`
+	ReviewChannelID   string   `json:"reviewChannelId"`
 	ExemptRoleIDs     []string `json:"exemptRoleIds"`
 	Emoji             string   `json:"emoji"`
 	ChannelID         string   `json:"channelId"`
@@ -35,10 +36,10 @@ func (s *Store) GetGate(ctx context.Context, guildID string) (RoleGate, error) {
 	var raw []byte
 	err := s.pool.QueryRow(ctx, `
 		SELECT guild_id, active, enabled, required_role_id, deadline_seconds, warn_before_seconds, min_age,
-		       kick_reason, dm_message, log_channel_id, exempt_role_ids, emoji, channel_id, message_id
+		       kick_reason, dm_message, log_channel_id, review_channel_id, exempt_role_ids, emoji, channel_id, message_id
 		FROM role_gates WHERE guild_id = $1`, guildID).Scan(
 		&gate.GuildID, &gate.Active, &gate.Enabled, &gate.RequiredRoleID, &gate.DeadlineSeconds, &gate.WarnBeforeSeconds, &gate.MinAge,
-		&gate.KickReason, &gate.DMMessage, &gate.LogChannelID, &raw, &gate.Emoji, &gate.ChannelID, &gate.MessageID,
+		&gate.KickReason, &gate.DMMessage, &gate.LogChannelID, &gate.ReviewChannelID, &raw, &gate.Emoji, &gate.ChannelID, &gate.MessageID,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return RoleGate{
@@ -90,8 +91,8 @@ func (s *Store) SaveGate(ctx context.Context, gate RoleGate) error {
 	if _, err = tx.Exec(ctx, `
 		INSERT INTO role_gates (
 			guild_id, active, enabled, required_role_id, deadline_seconds, warn_before_seconds, min_age,
-			kick_reason, dm_message, log_channel_id, exempt_role_ids, emoji
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, '')
+			kick_reason, dm_message, log_channel_id, review_channel_id, exempt_role_ids, emoji
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, '')
 		ON CONFLICT (guild_id) DO UPDATE SET
 			active = EXCLUDED.active,
 			enabled = EXCLUDED.enabled,
@@ -102,10 +103,11 @@ func (s *Store) SaveGate(ctx context.Context, gate RoleGate) error {
 			kick_reason = EXCLUDED.kick_reason,
 			dm_message = EXCLUDED.dm_message,
 			log_channel_id = EXCLUDED.log_channel_id,
+			review_channel_id = EXCLUDED.review_channel_id,
 			exempt_role_ids = EXCLUDED.exempt_role_ids,
 			emoji = ''`,
 		gate.GuildID, gate.Active, gate.Enabled, gate.RequiredRoleID, gate.DeadlineSeconds, gate.WarnBeforeSeconds, gate.MinAge,
-		gate.KickReason, gate.DMMessage, gate.LogChannelID, encodeIDs(gate.ExemptRoleIDs),
+		gate.KickReason, gate.DMMessage, gate.LogChannelID, gate.ReviewChannelID, encodeIDs(gate.ExemptRoleIDs),
 	); err != nil {
 		return err
 	}
@@ -184,6 +186,51 @@ func (s *Store) SetGateStatus(ctx context.Context, guildID, userID, status strin
 	return err
 }
 
+func (s *Store) GetGateMember(ctx context.Context, guildID, userID string) (GateMember, error) {
+	var member GateMember
+	err := s.pool.QueryRow(ctx, `
+		SELECT guild_id, user_id, user_name, joined_at, deadline_at, warned_at, status
+		FROM gate_members WHERE guild_id = $1 AND user_id = $2`, guildID, userID).Scan(
+		&member.GuildID, &member.UserID, &member.UserName, &member.JoinedAt, &member.DeadlineAt, &member.WarnedAt, &member.Status,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return GateMember{}, ErrNotFound
+	}
+	return member, err
+}
+
+// MarkGateReview records that this member's application is waiting for a moderator.
+// A pending, failed, or left row becomes review. A finished or exempt row stays as it is.
+func (s *Store) MarkGateReview(ctx context.Context, member GateMember) error {
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO gate_members (guild_id, user_id, user_name, joined_at, deadline_at, status)
+		VALUES ($1, $2, $3, $4, $5, 'review')
+		ON CONFLICT (guild_id, user_id) DO UPDATE SET
+			user_name = EXCLUDED.user_name,
+			status = 'review',
+			updated_at = now()
+		WHERE gate_members.status IN ('pending', 'kick_failed', 'left')`,
+		member.GuildID, member.UserID, member.UserName, member.JoinedAt, member.DeadlineAt,
+	)
+	return err
+}
+
+// ClaimGateReview moves a waiting application to cleared or kicking.
+// ok is false when another moderator already took it.
+func (s *Store) ClaimGateReview(ctx context.Context, guildID, userID, status string) (bool, error) {
+	if status != "cleared" && status != "kicking" {
+		return false, errors.New("that is not a review decision")
+	}
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE gate_members SET status = $3, updated_at = now()
+		WHERE guild_id = $1 AND user_id = $2 AND status = 'review'`,
+		guildID, userID, status)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
 func (s *Store) MarkGateWarned(ctx context.Context, guildID, userID string) error {
 	_, err := s.pool.Exec(ctx, `
 		UPDATE gate_members SET warned_at = now(), updated_at = now()
@@ -195,7 +242,7 @@ func (s *Store) ListGateMembers(ctx context.Context, guildID string) (pending []
 	pending, err = s.gateMembers(ctx, `
 		SELECT guild_id, user_id, user_name, joined_at, deadline_at, warned_at, status
 		FROM gate_members
-		WHERE guild_id = $1 AND status IN ('pending', 'kick_failed')
+		WHERE guild_id = $1 AND status IN ('pending', 'review', 'kick_failed')
 		ORDER BY deadline_at ASC
 		LIMIT 100`, guildID)
 	if err != nil {

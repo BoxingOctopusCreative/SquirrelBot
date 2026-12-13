@@ -91,6 +91,8 @@ func (b *Bot) onInteraction(s *discordgo.Session, i *discordgo.InteractionCreate
 			b.openConfessionPoll(s, i)
 		case customID == confessionReplyID:
 			b.openConfessionReply(s, i)
+		case strings.HasPrefix(customID, "sb:gate:"):
+			b.reviewApplication(s, i)
 		case strings.HasPrefix(customID, "sb:confess:"):
 			b.reviewConfession(s, i)
 		case strings.HasPrefix(customID, "sb:ticket:"):
@@ -127,7 +129,7 @@ func handlesInteraction(i *discordgo.InteractionCreate) bool {
 		}
 		customID := data.CustomID
 		return customID == "sb:verify" || customID == confessionOpenID || customID == confessionPollID || customID == confessionReplyID ||
-			strings.HasPrefix(customID, "sb:confess:") || strings.HasPrefix(customID, "sb:ticket:") || strings.HasPrefix(customID, "sb:intro:")
+			strings.HasPrefix(customID, "sb:gate:") || strings.HasPrefix(customID, "sb:confess:") || strings.HasPrefix(customID, "sb:ticket:") || strings.HasPrefix(customID, "sb:intro:")
 	case discordgo.InteractionModalSubmit:
 		data, ok := i.Data.(discordgo.ModalSubmitInteractionData)
 		if !ok {

@@ -4,6 +4,7 @@
 	import { untrack } from 'svelte';
 	import { sendJSON, when } from '#lib/api';
 	import ChannelSelect from '#lib/ChannelSelect.svelte';
+	import CreateChannel from '#lib/CreateChannel.svelte';
 	import Field from '#lib/Field.svelte';
 	import Notice from '#lib/Notice.svelte';
 	import NumberInput from '#lib/NumberInput.svelte';
@@ -33,6 +34,13 @@
 
 	function removeQuestion(index: number) {
 		questions.splice(index, 1);
+	}
+
+	function statusLabel(status: string) {
+		if (status === 'review') return 'Waiting for review';
+		if (status === 'pending') return 'Has not finished';
+		if (status === 'kick_failed') return 'Removal failed';
+		return status;
 	}
 
 	function toggleExempt(id: string) {
@@ -74,7 +82,7 @@
 
 <svelte:head><title>Server Application · SquirrelBot</title></svelte:head>
 <PageIntro kicker="Application" title="Server Application">
-	<P>New members get a deadline to answer the questions. The first question is always "What is your age?". An answer below the minimum age removes them immediately, unless they already have an exempt role. Finishing the form clears the deadline.</P>
+	<P>New members get a deadline to answer the questions. The first question is always "What is your age?". An answer below the minimum age removes them immediately, unless they already have an exempt role. Finishing the form sends the answers to the review channel. A moderator approves or rejects them there. Approval clears the deadline. Rejection removes them.</P>
 </PageIntro>
 
 <Card size="xl" class="mb-6 flex-col p-5">
@@ -111,7 +119,16 @@
 		<Field label="Direct message on join" hint="Placeholders: {'{server} {duration}'}">
 			<TextArea bind:value={gate.dmMessage} rows={6} />
 		</Field>
-		<Field label="Log channel"><ChannelSelect channels={data.bundle.channels} bind:value={gate.logChannelId} /></Field>
+		<Field label="Review channel" hint="Moderators approve or reject applications here. If this is empty, the log channel is used. A channel you create here is hidden from members.">
+			<ChannelSelect channels={data.bundle.channels} bind:value={gate.reviewChannelId} />
+		</Field>
+		<CreateChannel
+			guildId={data.bundle.guild.id}
+			purpose="application-review"
+			after="Save the application to use it."
+			oncreated={(channel) => { gate.reviewChannelId = channel.id; }}
+		/>
+		<Field label="Log channel" hint="Kicks are recorded here."><ChannelSelect channels={data.bundle.channels} bind:value={gate.logChannelId} /></Field>
 		<fieldset class="grid gap-2">
 			<legend class="text-sm font-medium">Exempt roles</legend>
 			<Helper>Members who already have one of these roles are not removed. That includes people who were in the server before you turned this on.</Helper>
@@ -141,7 +158,7 @@
 				<Card size="xl" class="flex-col gap-1 p-4">
 					<header class="flex items-baseline justify-between gap-3">
 						<strong>{member.userName || member.userId}</strong>
-						<span class="font-mono text-sm text-gray-500">{member.status}</span>
+						<span class="font-mono text-sm text-gray-500">{statusLabel(member.status)}</span>
 					</header>
 					<P class="font-mono text-sm">Joined {when(member.joinedAt)} · deadline {when(member.deadlineAt)}</P>
 				</Card>
