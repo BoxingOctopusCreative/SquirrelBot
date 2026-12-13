@@ -2,7 +2,7 @@ IMAGE_NAME ?= squirrelbot
 CONTAINER ?= $(shell command -v docker >/dev/null 2>&1 && echo docker || echo podman)
 COMPOSE = $(CONTAINER) compose
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS := -s -w -X github.com/BoxingOctopus/squirrelbot/internal/version.Version=$(VERSION)
+LDFLAGS := -s -w -X github.com/BoxingOctopusCreative/SquirrelBot/internal/version.Version=$(VERSION)
 
 .DEFAULT_GOAL := help
 

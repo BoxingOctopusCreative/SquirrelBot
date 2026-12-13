@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BoxingOctopus/squirrelbot/e2e/harness"
+	"github.com/BoxingOctopusCreative/SquirrelBot/e2e/harness"
 )
 
 var stack *harness.Stack

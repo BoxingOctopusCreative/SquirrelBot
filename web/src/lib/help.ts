@@ -1,7 +1,14 @@
+export type HelpBlock =
+	| string
+	| { heading: string; id: string }
+	| { code: string; lang: 'shell' | 'yaml' }
+	| { items: string[] }
+	| { src: string; alt: string };
+
 export type HelpFunction = {
 	id: string;
 	title: string;
-	body: string[];
+	body: HelpBlock[];
 };
 
 export type HelpSet = {
@@ -12,6 +19,10 @@ export type HelpSet = {
 
 export const helpIntro = 'What SquirrelBot can do on a server. The same page for every server.';
 
+function shot(name: string, alt: string): HelpBlock {
+	return { src: `/help/${name}.png`, alt };
+}
+
 export const helpSets: HelpSet[] = [
 	{
 		id: 'set-server',
@@ -21,14 +32,23 @@ export const helpSets: HelpSet[] = [
 				id: 'server-profile',
 				title: 'Server Profile',
 				body: [
-					'A server can give the bot its own display name and picture. Members of that server see those instead of the application name and picture. The bot\'s username stays the same on every server. Someone who can manage the bot changes this in the dashboard.'
+					'Members of this server see the display name and picture you set here. The bot\'s username stays the same on every server.',
+					{ items: ['Someone who can manage the bot changes this in the dashboard.'] },
+					shot('profile', 'Server profile form for the bot display name and picture'),
 				]
 			},
 			{
 				id: 'dashboard-access',
 				title: 'Dashboard Access',
 				body: [
-					'Signing in uses Discord. A person can open a server in the dashboard when they have Manage Server, or a role someone with Manage Server saved for access. From the dashboard they can add the bot to another server they manage.'
+					'Signing in uses Discord.',
+					{
+						items: [
+							'You can open a server when you have Manage Server, or a role saved here for access.',
+							'From the dashboard you can add the bot to another server you manage.'
+						]
+					},
+					shot('access', 'Dashboard access form for roles that can open this server'),
 				]
 			}
 		]
@@ -41,38 +61,79 @@ export const helpSets: HelpSet[] = [
 				id: 'moderation',
 				title: 'Moderation',
 				body: [
-					'A moderator can warn, kick, ban, or time out a member, and can end a timeout. Each of those actions records a case that names the action, the member, who did it, and the reason. A moderator can look up a member\'s recent cases. A moderator, or someone allowed to manage messages, can delete up to 100 recent messages in a channel. Messages older than 14 days are left in place. Someone allowed to manage channels, or the admin role, can set how slowly people may talk in a channel. Zero turns that limit off. The commands are /warn, /kick, /ban, /timeout, /untimeout, /cases, /purge, and /slowmode.'
+					'Each action records a case. A case names the action, the member, who did it, and the reason.',
+					{
+						items: [
+							'/warn, /kick, /ban, and /timeout. A moderator runs these.',
+							'/untimeout ends a timeout.',
+							'/cases shows a member\'s recent cases.',
+							'/purge deletes up to 100 messages from the last 14 days. Someone who can manage messages can run it.',
+							'/slowmode sets how slowly people may talk in a channel. 0 turns it off. Someone who can manage channels, or the admin role, can set it.'
+						]
+					}
 				]
 			},
 			{
 				id: 'automod',
 				title: 'Automod',
 				body: [
-					'The bot can delete invites, repeated messages, mention piles, walls of caps, and blocked words. Someone who can manage the bot chooses those rules in the dashboard.',
-					'When AI-augmented auto-moderation is configured, that person can also send each message to a moderation model. An unsafe verdict uses the same action. A controversial verdict, or a failed check, leaves the message up. Categories selected under ignored AI categories are left up only when they are the only categories on that verdict. Each removal is saved as a moderation case. It is also posted to the logging channel, or the mod log channel, with a short excerpt of the message.'
+					'Someone who can manage the bot chooses these rules in the dashboard.',
+					{
+						items: [
+							'Delete invites, repeated messages, mention piles, walls of caps, and blocked words.',
+							'With the AI check on, an unsafe verdict uses the same action.',
+							'A controversial verdict, or a failed check, leaves the message up.',
+							'Ignored AI categories stay up only when they are the only categories on that verdict.',
+							'Each removal is a case. A short excerpt is posted to the logging channel, or the mod log channel.'
+						]
+					},
+					shot('automod', 'Automod settings for filters, AI categories, and what happens after a delete'),
 				]
 			},
 			{
 				id: 'timed-channel-purge',
 				title: 'Timed Channel Purge',
 				body: [
-					'A channel can be cleared on a schedule. Someone who can manage the bot sets that schedule in the dashboard. This is separate from /purge, which deletes recent messages once.',
-					'A channel can also give each message a lifetime. The bot deletes every message that long after it was posted, including messages already in the channel. Messages older than 14 days stay.',
-					'A channel can also use self-destructing posts. Each new post gets its own timer when it is posted, and the bot deletes the post when that timer runs out. Posts already in the channel share one timer that starts when the setting is saved.'
+					'Someone who can manage the bot sets these per channel.',
+					{
+						items: [
+							'A schedule clears the channel on a timer. This is separate from /purge, which deletes recent messages once.',
+							'A message lifetime deletes each message that long after it was posted, including messages already there. Messages older than 14 days stay.',
+							'Self-destructing posts each get a timer when they are posted.',
+							'Posts already in the channel share one timer that starts when you save the setting.'
+						]
+					},
+					shot('purges', 'Timed channel purge settings for a schedule, a message lifetime, and self-destructing posts'),
 				]
 			},
 			{
 				id: 'logging',
 				title: 'Logging',
 				body: [
-					'The bot can record message and member events. A logging channel created from the dashboard is hidden from members. Someone who can manage the bot chooses where those records go.'
+					'The bot can record message and member events.',
+					{
+						items: [
+							'Someone who can manage the bot chooses the channel.',
+							'A logging channel created from the dashboard is hidden from members.'
+						]
+					},
+					shot('logging', 'Logging settings for where message and member events are posted'),
 				]
 			},
 			{
 				id: 'admin-firecall-access',
 				title: 'Admin Firecall Access',
 				body: [
-					'A moderator can lend an allowed role for a set time, end that access early, or see who currently has it. The role must be on the server\'s allowlist. The access ends when the time ends. The commands are /escalate, /deescalate, and /escalations.'
+					'Lend an allowed role for a set time. The access ends when the time ends.',
+					{
+						items: [
+							'The role has to be on the server\'s allowlist.',
+							'/escalate grants the role.',
+							'/deescalate ends that access early.',
+							'/escalations shows who currently has it.'
+						]
+					},
+					shot('escalations', 'Admin firecall access, with the role allowlist and who currently has access'),
 				]
 			}
 		]
@@ -85,21 +146,50 @@ export const helpSets: HelpSet[] = [
 				id: 'welcome',
 				title: 'Welcome',
 				body: [
-					'The bot can post a welcome message, post a leave message, and assign an automatic role. Welcome is also where the prefix for custom commands is set. The default prefix is !. Someone who can manage the bot changes these in the dashboard.'
+					'Someone who can manage the bot sets these in the dashboard.',
+					{
+						items: [
+							'Post a welcome message.',
+							'Post a leave message.',
+							'Assign an automatic role.',
+							'Set the prefix for custom commands. The default prefix is !.'
+						]
+					},
+					shot('welcome', 'Welcome settings for join and leave messages, an automatic role, and the command prefix'),
 				]
 			},
 			{
 				id: 'introductions',
 				title: 'Introductions',
 				body: [
-					'Members can submit a bio from a button in the introductions channel. The button label is Introduce yourself. The bot posts the bio from the manager\'s template. Members cannot type in that channel. The button stays the latest message. Someone who can manage the bot turns this on and edits the template.'
+					'Members submit a bio from a button in the introductions channel. The button label is Introduce yourself.',
+					{
+						items: [
+							'The bot posts the bio from the template.',
+							'Members cannot type in that channel.',
+							'The button stays the latest message.',
+							'Someone who can manage the bot turns this on and edits the template.'
+						]
+					},
+					shot('introductions', 'Introductions settings and the template the bot uses for a bio'),
 				]
 			},
 			{
 				id: 'server-application',
 				title: 'Server Application',
 				body: [
-					'A new member answers a questionnaire before a deadline. The first question is always "What is your age?". An answer under 18 removes them immediately. Finishing the questionnaire clears the deadline. A removed member gets a direct message, an optional warning, and a case. The case does not include the answer. A moderator can check the deadline or post the application message with /gate. Someone who can manage the bot edits the questionnaire in the dashboard.'
+					'A new member answers a questionnaire before a deadline.',
+					{
+						items: [
+							'The first question is always "What is your age?".',
+							'An answer under 18 removes them immediately.',
+							'Finishing the questionnaire clears the deadline.',
+							'A removed member gets a direct message, an optional warning, and a case. The case does not include the answer.',
+							'A moderator can check the deadline or post the application message with /gate.',
+							'Someone who can manage the bot edits the questionnaire.'
+						]
+					},
+					shot('application', 'Server application questionnaire in the dashboard'),
 				]
 			}
 		]
@@ -112,56 +202,286 @@ export const helpSets: HelpSet[] = [
 				id: 'announcements',
 				title: 'Announcements',
 				body: [
-					'A moderator, or someone who can manage the bot, can post an announcement now or schedule it, with an optional role mention. Saved templates fill in the server name and the author. Other values are supplied when the template is used. The command is /announce.'
+					'A moderator, or someone who can manage the bot, posts with /announce.',
+					{
+						items: [
+							'Post now, or schedule it.',
+							'An optional role mention can go with it.',
+							'Saved templates fill in the server name and the author. You supply the other values when you use the template.'
+						]
+					},
+					shot('announcements', 'Announcements page for posting now, scheduling, and saved templates'),
 				]
 			},
 			{
 				id: 'reaction-roles',
 				title: 'Reaction Roles',
 				body: [
-					'Reaction roles come in role sets. Each set is one message in a channel someone who can manage the bot picks, with up to 20 reactions. A server can have many sets. The emoji can be a standard emoji or a custom emoji from this server. Adding a reaction grants the role. Removing the reaction removes the role. The role can be a new one or one that already exists.',
-					'Each set has its own message text, and it can go out as an embed with a title and color. A set can allow only members with certain roles, or block members with certain roles. A blocked role wins over an allowed one. When a member can\'t pick up a role, the bot removes their reaction.'
+					'Each role set is one message, with up to 20 reactions. A server can have many sets.',
+					{
+						items: [
+							'Adding a reaction grants the role. Removing the reaction removes the role.',
+							'The emoji can be a standard emoji or a custom emoji from this server.',
+							'The role can be a new one or one that already exists.',
+							'The message can be plain text, or an embed with a title and color.',
+							'A set can allow only members with certain roles, or block members with certain roles. A blocked role wins.',
+							'When a member can\'t pick up a role, the bot removes their reaction.'
+						]
+					},
+					shot('reactions', 'Reaction roles page with a role set, its message, and its reactions'),
 				]
 			},
 			{
 				id: 'starboard',
 				title: 'Starboard',
 				body: [
-					'The bot reposts a message after enough reactions of an emoji a manager picks. The default emoji is a star and the default count is 3. A member\'s reaction on their own message does not count unless the server allows it. Images from age-restricted channels stay out unless that is turned on. Channels on the ignore list are skipped, and the starboard channel itself is never the source of a post.'
+					'The bot reposts a message after enough reactions of an emoji you pick.',
+					{
+						items: [
+							'The default emoji is a star. The default count is 3.',
+							'A member\'s reaction on their own message does not count unless the server allows it.',
+							'Images from age-restricted channels stay out unless that is turned on.',
+							'Channels on the ignore list are skipped.',
+							'The starboard channel itself is never the source of a post.'
+						]
+					},
+					shot('starboard', 'Starboard settings for the emoji, the reaction count, and ignored channels'),
 				]
 			},
 			{
 				id: 'levels',
 				title: 'Levels',
 				body: [
-					'Chat awards 15 to 25 points per message, at most once a minute. Level 1 is 100 points, level 2 is 255 points, and level 10 is 4,675 points. Voice points are awarded once a minute, and only while two people are in the channel. Deafened members and the AFK channel do not earn them. A server can skip channels and roles, post a level-up message, and grant a role at a level. Any member can check a rank or the leaderboard with /rank and /leaderboard while levels are on. Changing scores, resetting them, restoring a backup, or listing recent level-ups requires someone who can manage the server, or the admin role, and uses /level.'
+					'Chat awards 15 to 25 points per message, at most once a minute.',
+					{
+						items: [
+							'Level 1 is 100 points. Level 2 is 255 points. Level 10 is 4,675 points.',
+							'Voice points are awarded once a minute, and only while two people are in the channel.',
+							'Deafened members and the AFK channel do not earn them.',
+							'A server can skip channels and roles, post a level-up message, and grant a role at a level.',
+							'Any member can check a rank or the leaderboard with /rank and /leaderboard while levels are on.',
+							'Changing scores, resetting them, restoring a backup, or listing recent level-ups uses /level. That needs someone who can manage the server, or the admin role.'
+						]
+					},
+					shot('levels', 'Levels settings for points, ignored channels, level-up messages, and role rewards'),
 				]
 			},
 			{
 				id: 'confessions',
 				title: 'Confessions',
 				body: [
-					'A server can have more than one confession room, each with its own review channel, confessions channel, and log channel. Any member can submit a confession with /confession, or with the buttons in a room\'s confessions channel. Saving that channel posts Submit a confession!, Submit a poll!, and Reply there. A confession can include text and an optional file. A poll asks for a question and choices. A reply sends a reply. Each one goes to that room\'s review channel and tags the mod role. Moderators approve or reject it. An approved note is posted without the author\'s name, and the buttons stay on the newest post. The room\'s log channel keeps each decision, including who sent it. A review channel or log channel created from the dashboard is hidden from members. A moderator can also set channels in Discord with /confession-review, /confession-channel, and /confession-log, passing a room name when there is more than one room.'
+					'A server can have more than one confession room. Each room has its own review channel, confessions channel, and log channel.',
+					{
+						items: [
+							'Any member can submit with /confession, or with the buttons in that room\'s confessions channel.',
+							'Saving the channel posts Submit a confession!, Submit a poll!, and Reply there.',
+							'A confession can include text and an optional file. A poll asks for a question and choices. A reply sends a reply.',
+							'Each one goes to that room\'s review channel and tags the mod role. Moderators approve or reject it.',
+							'An approved note is posted without the author\'s name. The buttons stay on the newest post.',
+							'The log channel keeps each decision, including who sent it. A review or log channel created from the dashboard is hidden from members.',
+							'With more than one room, pass the room name to /confession-review, /confession-channel, and /confession-log.'
+						]
+					},
+					shot('confessions', 'Confession rooms in the dashboard, with review, confession, and log channels'),
 				]
 			},
 			{
 				id: 'support-tickets',
 				title: 'Support Tickets',
 				body: [
-					'A server can offer more than one ticket channel, each with its own purpose. A panel in a chosen channel asks the member for a subject and what they need. The form can include up to four files, such as screenshots, and people in the ticket can attach files too. SquirrelBot then opens a private channel for that member and that channel\'s support role. The mod role and the admin role can manage tickets too. Staff claim a ticket, then close it with a reason. Closing saves a transcript in the dashboard, including the ticket channel name and purpose captured when it was opened, posts a copy in the transcript channel, and deletes the ticket channel ten seconds later. Reopen before then puts the ticket back. File names stay in the transcript. The files are posted again in the transcript channel when one is set. Someone who can manage the bot posts the panel and chooses the roles and channels.'
+					'A server can offer more than one ticket channel, each with its own purpose.',
+					{
+						items: [
+							'A panel asks for a subject and what they need. The form can include up to four files. People in the ticket can attach files too.',
+							'SquirrelBot opens a private channel for that member and that channel\'s support role. The mod role and the admin role can manage tickets too.',
+							'Staff claim a ticket, then close it with a reason.',
+							'Closing saves a transcript in the dashboard, including the ticket channel name and purpose captured when it was opened.',
+							'It posts a copy in the transcript channel and deletes the ticket channel ten seconds later. Reopen before then puts the ticket back.',
+							'File names stay in the transcript. The files are posted again in the transcript channel when one is set.',
+							'Someone who can manage the bot posts the panel and chooses the roles and channels.'
+						]
+					},
+					shot('tickets', 'Support tickets page with ticket channels, the panel, and saved transcripts'),
 				]
 			},
 			{
 				id: 'commands',
 				title: 'Commands',
 				body: [
-					'Custom commands use the prefix from Welcome. The default prefix is !. A saved command can reply, fill in the author\'s name, the author\'s id, the author\'s display name, the arguments, the server name, and the prefix, react to the invoking message, delete that message, and add or remove roles an admin allowed for that command. An older command that is plain text still sends that text until it is saved again. Someone who can manage the bot edits these commands.'
+					'Custom commands use the prefix from Welcome. The default prefix is !.',
+					{
+						items: [
+							'Members type the prefix, the command name, then any arguments.',
+							'A script is Lua 5.1. reply(text) sends a message. Returning a string does the same.',
+							'liquid(template) fills in the author\'s name, id, display name, the arguments, the server name, and the prefix.',
+							'react(emoji) and delete() act on the message that ran the command.',
+							'addRole and removeRole change a role an admin allowed for that command.',
+							'Mentions in a reply are not pinged.',
+							'An older command that is plain text still sends that text until it is saved again.'
+						]
+					},
+					shot('commands', 'Custom commands editor, with the reply, reactions, and roles a command can use'),
+				]
+			}
+		]
+	},
+	{
+		id: 'set-run',
+		title: 'Run it yourself',
+		functions: [
+			{
+				id: 'self-hosting',
+				title: 'Self-hosting',
+				body: [
+					'The repository is github.com/BoxingOctopusCreative/SquirrelBot. One process holds the Discord gateway, the dashboard, and the scheduler. Postgres stores server settings, cases, and sessions.',
+					{
+						items: [
+							'Create an application and a bot in the Discord developer portal.',
+							'Turn on the Server Members Intent and the Message Content Intent.',
+							'The redirect is your dashboard address with /auth/discord/callback on the end. That address is PUBLIC_URL below.',
+							'Put the bot\'s role above every role it assigns.'
+						]
+					},
+					{ heading: 'Docker', id: 'self-host-docker' },
+					'Docker runs the published image. The dashboard listens on port 8080.',
+					{
+						items: ['Point DATABASE_URL at a Postgres you already run.']
+					},
+					{
+						lang: 'shell',
+						code: `docker run --rm -p 8080:8080 \\
+  -e DATABASE_URL='postgres://squirrelbot:PASSWORD@db.example.com:5432/squirrelbot?sslmode=require' \\
+  -e DISCORD_TOKEN=TOKEN \\
+  -e DISCORD_CLIENT_ID=CLIENT_ID \\
+  -e DISCORD_CLIENT_SECRET=CLIENT_SECRET \\
+  -e SESSION_SECRET=AT_LEAST_32_RANDOM_CHARACTERS \\
+  -e PUBLIC_URL=http://localhost:8080 \\
+  ghcr.io/boxingoctopuscreative/squirrelbot:latest`
+					},
+					{ heading: 'Docker Compose', id: 'self-host-compose' },
+					'Docker Compose starts Postgres and the bot together.',
+					{
+						items: [
+							'Copy the example environment file.',
+							'Set PUBLIC_URL to http://localhost:8080.',
+							'Fill in the bot token, the OAuth client id, the OAuth client secret, and a session secret of at least 32 characters.',
+							'Save the file below as docker-compose.yml.',
+							'From the repository root, run docker compose up --build.'
+						]
+					},
+					{
+						lang: 'yaml',
+						code: `services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: squirrelbot
+      POSTGRES_PASSWORD: squirrelbot
+      POSTGRES_DB: squirrelbot
+    volumes:
+      - pg:/var/lib/postgresql/data
+  squirrelbot:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://squirrelbot:squirrelbot@postgres:5432/squirrelbot?sslmode=disable
+      WEB_DIR: /web/build
+      HTTP_ADDR: ":8080"
+    ports:
+      - "8080:8080"
+    depends_on:
+      - postgres
+volumes:
+  pg:`
+					},
+					{ heading: 'Kubernetes (via Helm)', id: 'self-host-kubernetes' },
+					'Helm installs the chart from the repository.',
+					{
+						items: [
+							'This example starts Postgres in the cluster.',
+							'For a database you already run, leave postgres.bundled off and set secrets.databaseUrl instead.',
+							'Leave the AI moderation key empty to keep that check off.'
+						]
+					},
+					{
+						lang: 'shell',
+						code: `helm upgrade --install squirrelbot deploy/helm/squirrelbot \\
+  --set publicUrl=https://mod.example.com \\
+  --set postgres.bundled=true \\
+  --set postgres.auth.password=PASSWORD \\
+  --set secrets.discordToken=TOKEN \\
+  --set secrets.discordClientId=CLIENT_ID \\
+  --set secrets.discordClientSecret=CLIENT_SECRET \\
+  --set secrets.sessionSecret=AT_LEAST_32_RANDOM_CHARACTERS`
+					},
+					{ heading: 'Kubernetes (via Flux)', id: 'self-host-flux' },
+					'Flux installs the published chart from the Git repository it already watches.',
+					{
+						items: [
+							'Copy deploy/flux into that repository and set publicUrl.',
+							'Point sourceRef at your GitRepository when it is not named flux-system.',
+							'Create a Secret named squirrelbot in the squirrelbot namespace before the first reconcile, with the database URL and the same Discord and session values.',
+							'Leave the AI moderation key empty to keep that check off.',
+							'Pin chart.spec.version to one release to stop automatic upgrades.'
+						]
+					},
+					{
+						lang: 'yaml',
+						code: `apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: squirrelbot
+  namespace: flux-system
+spec:
+  type: oci
+  interval: 30m
+  url: oci://ghcr.io/boxingoctopuscreative/charts
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: squirrelbot
+  namespace: squirrelbot
+spec:
+  interval: 10m
+  chart:
+    spec:
+      chart: squirrelbot
+      version: ">=0.1.0"
+      sourceRef:
+        kind: HelmRepository
+        name: squirrelbot
+        namespace: flux-system
+      interval: 10m
+  values:
+    publicUrl: https://mod.example.com
+    existingSecret: squirrelbot
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: squirrelbot
+  namespace: flux-system
+spec:
+  interval: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./deploy/flux/squirrelbot
+  prune: true`
+					}
 				]
 			}
 		]
 	}
 ];
 
-export const helpIds = new Set(helpSets.flatMap((set) => [set.id, ...set.functions.map((item) => item.id)]));
+export function helpHeadings(body: HelpBlock[]): { id: string; title: string }[] {
+	return body.flatMap((piece) => (typeof piece === 'object' && 'heading' in piece ? [{ id: piece.id, title: piece.heading }] : []));
+}
+
+export const helpIds = new Set(
+	helpSets.flatMap((set) => [set.id, ...set.functions.flatMap((item) => [item.id, ...helpHeadings(item.body).map((heading) => heading.id)])])
+);
 
 export const helpFunctionIds = helpSets.flatMap((set) => set.functions.map((item) => item.id));

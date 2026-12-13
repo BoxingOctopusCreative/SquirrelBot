@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BoxingOctopus/squirrelbot/internal/config"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/config"
 	"github.com/gofiber/fiber/v2"
 )
 

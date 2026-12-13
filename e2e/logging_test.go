@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BoxingOctopus/squirrelbot/e2e/harness"
+	"github.com/BoxingOctopusCreative/SquirrelBot/e2e/harness"
 	"github.com/bwmarrin/discordgo"
 )
 

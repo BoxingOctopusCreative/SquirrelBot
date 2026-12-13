@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BoxingOctopus/squirrelbot/internal/config"
-	"github.com/BoxingOctopus/squirrelbot/internal/discord"
-	"github.com/BoxingOctopus/squirrelbot/internal/secretbox"
-	"github.com/BoxingOctopus/squirrelbot/internal/store"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/config"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/discord"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/secretbox"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/store"
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/filesystem"
 )

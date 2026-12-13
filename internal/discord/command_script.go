@@ -4,8 +4,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/BoxingOctopus/squirrelbot/internal/domain"
-	"github.com/BoxingOctopus/squirrelbot/internal/script"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/domain"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/script"
 	"github.com/bwmarrin/discordgo"
 )
 

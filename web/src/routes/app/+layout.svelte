@@ -21,7 +21,7 @@
 
 <div class="flex h-dvh flex-col overflow-hidden">
 	<div class="shrink-0">
-		<Navbar fluid class="border-b border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
+		<Navbar fluid class="dark border-b border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
 			<NavBrand href={overviewHref}>
 				<img src="/squirrelbot_brandkit_wide.svg" alt="SquirrelBot" class="-my-2.5 h-[calc(3.75rem+2px)] w-auto" />
 			</NavBrand>
@@ -37,11 +37,13 @@
 	<div class="min-h-0 flex-1 overflow-y-auto">
 		{@render children()}
 	</div>
-	<Footer class="shrink-0 items-center rounded-none border-t border-gray-200 bg-transparent px-2 py-2.5 shadow-none sm:px-4 md:px-4 md:py-2.5 dark:border-gray-700">
+	<Footer class="dark shrink-0 items-center rounded-none border-t border-gray-200 bg-transparent px-2 py-2.5 shadow-none sm:px-4 md:px-4 md:py-2.5 dark:border-gray-700">
 		<p class="legal-links app-bar w-full">
 			<span class="legal-credit">A <a href="https://boxingoctop.us">Boxing Octopus Creative</a> Project</span>
 			<span class="legal-sep" aria-hidden="true">|</span>
 			<span class="legal-credit">Licensed under the <a href="https://www.mozilla.org/MPL/2.0/">Mozilla Public License 2.0</a></span>
+			<span class="legal-sep" aria-hidden="true">|</span>
+			<a href="/about">About</a>
 			<span class="legal-sep" aria-hidden="true">|</span>
 			<a href="/help">Help</a>
 			<span class="legal-sep" aria-hidden="true">|</span>

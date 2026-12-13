@@ -70,7 +70,7 @@
 		backdrop={false}
 		activateClickOutside={false}
 		ariaLabel="Server menu"
-		class="h-auto w-full border-e border-gray-200 bg-nav md:w-56 dark:border-gray-700"
+		class="dark h-auto w-full border-e border-gray-200 bg-nav md:w-56 dark:border-gray-700"
 		classes={{ div: 'bg-nav' }}
 	>
 		<nav aria-label="Server sections" class="flex flex-col">

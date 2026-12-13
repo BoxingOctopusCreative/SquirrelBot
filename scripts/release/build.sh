@@ -33,7 +33,7 @@ for platform in $platforms; do
 	echo "building $name"
 	mkdir -p "$dir/web"
 	CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
-		-ldflags="-s -w -X github.com/BoxingOctopus/squirrelbot/internal/version.Version=${version}" \
+		-ldflags="-s -w -X github.com/BoxingOctopusCreative/SquirrelBot/internal/version.Version=${version}" \
 		-o "$dir/squirrelbot" ./cmd/squirrelbot
 	cp -a web/build "$dir/web/build"
 	cp LICENSE "$dir/LICENSE"

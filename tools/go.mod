@@ -1,4 +1,4 @@
-module github.com/BoxingOctopus/squirrelbot/tools
+module github.com/BoxingOctopusCreative/SquirrelBot/tools
 
 go 1.27.0
 

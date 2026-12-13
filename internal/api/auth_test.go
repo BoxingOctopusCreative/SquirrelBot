@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BoxingOctopus/squirrelbot/internal/store"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/store"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)

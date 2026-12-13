@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BoxingOctopus/squirrelbot/internal/discordmock"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/discordmock"
 	"github.com/bwmarrin/discordgo"
 )
 

@@ -36,5 +36,5 @@
 	<p>When these terms change, the date at the top of this page changes. Using SquirrelBot after that date means you accept the updated terms.</p>
 
 	<h2>Contact</h2>
-	<p>Questions about these terms can go to <a href="https://github.com/BoxingOctopus/squirrelbot">github.com/BoxingOctopus/squirrelbot</a>.</p>
+	<p>Questions about these terms can go to <a href="https://github.com/BoxingOctopusCreative/SquirrelBot">github.com/BoxingOctopusCreative/SquirrelBot</a>.</p>
 </Legal>

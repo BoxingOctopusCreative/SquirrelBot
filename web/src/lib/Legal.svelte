@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import ThemeToggle from '#lib/ThemeToggle.svelte';
 
-	let { title, intro, children }: { title: string; intro?: string; children: Snippet } = $props();
+	let { title, intro, children }: { title: string; intro?: string | null; children: Snippet } = $props();
 	let path = $derived(page.url.pathname);
 </script>
 
@@ -13,6 +13,7 @@
 	<header class="topbar">
 		<a class="brand" href="/"><img src="/squirrelbot_brandkit_wide.svg" alt="SquirrelBot" width="240" /></a>
 		<nav class="legal-nav" aria-label="Site pages">
+			<a href="/about" aria-current={path === '/about' ? 'page' : undefined}>About</a>
 			<a href="/help" aria-current={path === '/help' ? 'page' : undefined}>Help</a>
 			<a href="/terms" aria-current={path === '/terms' ? 'page' : undefined}>Terms</a>
 			<a href="/privacy" aria-current={path === '/privacy' ? 'page' : undefined}>Privacy</a>
@@ -24,14 +25,14 @@
 		<h1>{title}</h1>
 		{#if intro}
 			<p class="sub">{intro}</p>
-		{:else}
+		{:else if intro !== null}
 			<p class="sub">Effective December 1, 2026. Boxing Octopus publishes SquirrelBot. These pages cover the dashboard and bot at this site.</p>
 		{/if}
 		{@render children()}
 	</main>
 	<footer class="legal-foot">
 		<p>
-			Questions: <a href="https://github.com/BoxingOctopus/squirrelbot">github.com/BoxingOctopus/squirrelbot</a>
+			Questions: <a href="https://github.com/BoxingOctopusCreative/SquirrelBot">github.com/BoxingOctopusCreative/SquirrelBot</a>
 		</p>
 	</footer>
 </div>

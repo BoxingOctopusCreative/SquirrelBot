@@ -12,8 +12,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/BoxingOctopus/squirrelbot/e2e/harness"
-	"github.com/BoxingOctopus/squirrelbot/internal/domain"
+	"github.com/BoxingOctopusCreative/SquirrelBot/e2e/harness"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/domain"
 	"github.com/bwmarrin/discordgo"
 )
 

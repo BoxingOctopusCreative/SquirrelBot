@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/BoxingOctopus/squirrelbot/internal/domain"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/domain"
 	"github.com/osteele/liquid"
 	lua "github.com/yuin/gopher-lua"
 )
