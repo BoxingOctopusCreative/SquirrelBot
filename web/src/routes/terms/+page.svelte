@@ -12,7 +12,7 @@
 	<p>You sign in with Discord. Opening a server in the dashboard requires a Discord account and permission on that server. Installing the bot requires Manage Server. <a href="https://discord.com/terms">Discord's terms</a>, <a href="https://discord.com/guidelines">community guidelines</a>, and <a href="https://discord.com/developers/docs/policies-and-agreements/developer-terms-of-service">developer terms</a> also apply to your account, the server, and the bot.</p>
 
 	<h2>Server applications</h2>
-	<p>A server can ask new members to answer a short form. The first question is "What is your age?". An answer under 18 removes that member from the server. A case records the removal with the reason "Under the age requirement". The age number is not stored. The other answers are checked so the bot knows the form was finished, and they are not saved as a profile.</p>
+	<p>A server can ask new members to answer a short form. The first question is "What is your age?". The server sets a minimum age. The default is 18, and it can be from 13 to 120. An answer below that minimum removes that member from the server, unless they already hold a role the server marked exempt. A case records the removal with the reason "Under the age requirement". The age number is not stored. The other answers are checked so the bot knows the form was finished, and they are not saved as a profile.</p>
 
 	<h2>Confessions</h2>
 	<p>A confession goes to moderators before it is posted. The public post leaves the author's name off. Moderators can see who sent it, in the review channel and in the dashboard's records. You can attach one file. That file is posted in Discord with the confession. Send only text and files you have the right to share.</p>

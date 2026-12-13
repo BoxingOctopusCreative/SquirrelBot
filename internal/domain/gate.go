@@ -11,7 +11,9 @@ import (
 
 const (
 	AgeQuestion       = "What is your age?"
-	MinVerifyAge      = 18
+	DefaultMinAge     = 18
+	MinAgeFloor       = 13
+	MaxAgeCeil        = 120
 	MaxGateQuestions  = 4
 	MaxGatePrompt     = 45
 	ageKickReasonText = "Under the age requirement"
@@ -43,9 +45,45 @@ func GateShouldKick(now, deadline time.Time) bool {
 	return !now.Before(deadline)
 }
 
+// EffectiveMinAge keeps a missing or out-of-range value on the default of 18.
+func EffectiveMinAge(age int) int {
+	if age < MinAgeFloor || age > MaxAgeCeil {
+		return DefaultMinAge
+	}
+	return age
+}
+
+// ValidateMinAge checks the minimum age a server saves.
+func ValidateMinAge(age int) error {
+	if age < MinAgeFloor || age > MaxAgeCeil {
+		return fmt.Errorf("the minimum age must be between %d and %d", MinAgeFloor, MaxAgeCeil)
+	}
+	return nil
+}
+
+// GateAgeRule is the age sentence used in the application message and the join DM.
+func GateAgeRule(minAge int) string {
+	return fmt.Sprintf("You must be %d or older.", EffectiveMinAge(minAge))
+}
+
 // GatePanelText is the application message posted for new members.
-func GatePanelText() string {
-	return "Answer the questions to stay in the server. You must be 18 or older. If the time runs out first, you will be removed."
+func GatePanelText(minAge int) string {
+	return "Answer the questions to stay in the server. " + GateAgeRule(minAge) + " If the time runs out first, you will be removed."
+}
+
+// DefaultGateDM is the join message used when the server has not written one.
+func DefaultGateDM(minAge int) string {
+	return "Welcome to {server}. Finish the server application within {duration} or you will be removed. " + GateAgeRule(minAge)
+}
+
+// AgeRemovalReply is the form reply after an answer below the minimum.
+func AgeRemovalReply(minAge int) string {
+	return fmt.Sprintf("You were removed because you are under %d.", EffectiveMinAge(minAge))
+}
+
+// AgeRemovalLog is the log line for that removal. It names the minimum, not the answer.
+func AgeRemovalLog(userID string, minAge int) string {
+	return fmt.Sprintf("<@%s> was removed for being under %d.", userID, EffectiveMinAge(minAge))
 }
 
 // CleanGateQuestions checks the admin-written questions that follow the age question.
@@ -72,14 +110,24 @@ func CleanGateQuestions(prompts []string) ([]string, error) {
 	return out, nil
 }
 
-// ClassifyAge reports whether a whole-number answer is under 18.
+// ExemptFromGate reports whether a member already holds a role spared from removal.
+func ExemptFromGate(roles, exempt []string) bool {
+	for _, id := range exempt {
+		if ContainsID(roles, id) {
+			return true
+		}
+	}
+	return false
+}
+
+// ClassifyAge reports whether a whole-number answer is below minimum.
 // ok is false when the answer is not a whole number.
-func ClassifyAge(raw string) (under bool, ok bool) {
+func ClassifyAge(raw string, minimum int) (under bool, ok bool) {
 	n, err := strconv.Atoi(strings.TrimSpace(raw))
 	if err != nil {
 		return false, false
 	}
-	if n < MinVerifyAge {
+	if n < EffectiveMinAge(minimum) {
 		return true, true
 	}
 	return false, true

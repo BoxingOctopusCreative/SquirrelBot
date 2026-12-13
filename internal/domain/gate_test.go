@@ -33,9 +33,36 @@ func TestGateTiming(t *testing.T) {
 }
 
 func TestGatePanelText(t *testing.T) {
-	text := GatePanelText()
+	text := GatePanelText(DefaultMinAge)
 	if !strings.Contains(text, "18 or older") {
 		t.Fatalf("age rule missing: %s", text)
+	}
+	if !strings.Contains(GatePanelText(21), "21 or older") {
+		t.Fatal("panel should use the saved minimum")
+	}
+	if !strings.Contains(DefaultGateDM(16), "16 or older") {
+		t.Fatal("join message should use the saved minimum")
+	}
+	if AgeRemovalReply(0) != "You were removed because you are under 18." {
+		t.Fatal("a missing minimum stays at 18")
+	}
+}
+
+func TestValidateMinAge(t *testing.T) {
+	if err := ValidateMinAge(18); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateMinAge(13); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateMinAge(120); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateMinAge(12); err == nil {
+		t.Fatal("12 is below Discord's minimum")
+	}
+	if err := ValidateMinAge(121); err == nil {
+		t.Fatal("121 is above the limit")
 	}
 }
 
@@ -52,23 +79,43 @@ func TestCleanGateQuestions(t *testing.T) {
 	}
 }
 
+func TestExemptFromGate(t *testing.T) {
+	if !ExemptFromGate([]string{"member", "old"}, []string{"old"}) {
+		t.Fatal("a held role is exempt")
+	}
+	if ExemptFromGate([]string{"member"}, []string{"old"}) {
+		t.Fatal("a missing role is not exempt")
+	}
+	if ExemptFromGate(nil, []string{"old"}) {
+		t.Fatal("no roles is not exempt")
+	}
+}
+
 func TestClassifyAge(t *testing.T) {
-	under, ok := ClassifyAge(" 17 ")
+	under, ok := ClassifyAge(" 17 ", DefaultMinAge)
 	if !ok || !under {
 		t.Fatal("17 should be underage")
 	}
-	under, ok = ClassifyAge("18")
+	under, ok = ClassifyAge("18", DefaultMinAge)
 	if !ok || under {
 		t.Fatal("18 should pass")
 	}
-	under, ok = ClassifyAge("0")
+	under, ok = ClassifyAge("20", 21)
+	if !ok || !under {
+		t.Fatal("20 should be under a minimum of 21")
+	}
+	under, ok = ClassifyAge("21", 21)
+	if !ok || under {
+		t.Fatal("21 should pass a minimum of 21")
+	}
+	under, ok = ClassifyAge("0", DefaultMinAge)
 	if !ok || !under {
 		t.Fatal("0 should be underage")
 	}
-	if _, ok = ClassifyAge("18 years"); ok {
+	if _, ok = ClassifyAge("18 years", DefaultMinAge); ok {
 		t.Fatal("words are not a whole number")
 	}
-	if _, ok = ClassifyAge(""); ok {
+	if _, ok = ClassifyAge("", DefaultMinAge); ok {
 		t.Fatal("blank is not a whole number")
 	}
 }
