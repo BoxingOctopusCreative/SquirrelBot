@@ -54,8 +54,8 @@ test.describe('signed out', () => {
 		await expect(selfHost.locator('pre').nth(1)).toContainText('postgres:16-alpine');
 		await expect(selfHost).toContainText('docker compose up --build');
 		await expect(selfHost.locator('pre').nth(2)).toContainText('helm upgrade --install');
-		await expect(selfHost.getByRole('heading', { level: 4, name: 'Docker' })).toBeVisible();
-		await expect(selfHost.getByRole('heading', { level: 4, name: 'Docker Compose' })).toBeVisible();
+		await expect(selfHost.getByRole('heading', { level: 4, name: 'Docker', exact: true })).toBeVisible();
+		await expect(selfHost.getByRole('heading', { level: 4, name: 'Docker Compose', exact: true })).toBeVisible();
 		await expect(selfHost.getByRole('heading', { level: 4, name: 'Kubernetes (via Helm)', exact: true })).toBeVisible();
 		await expect(selfHost.getByRole('heading', { level: 4, name: 'Kubernetes (via Flux)', exact: true })).toBeVisible();
 		await expect(selfHost.locator('pre').nth(3)).toContainText('kind: HelmRelease');
