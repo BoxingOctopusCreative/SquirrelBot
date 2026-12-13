@@ -83,9 +83,11 @@ export type Gate = {
 	requiredRoleId: string;
 	deadlineSeconds: number;
 	warnBeforeSeconds: number;
+	minAge: number;
 	kickReason: string;
 	dmMessage: string;
 	logChannelId: string;
+	reviewChannelId: string;
 	exemptRoleIds: string[];
 	emoji: string;
 	channelId: string;

@@ -1,6 +1,7 @@
 package discord
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -62,7 +63,7 @@ func (b *Bot) PostGatePanel(guildID, channelID string) error {
 	if !gate.Active {
 		return errors.New("Turn the server application on in the dashboard.")
 	}
-	content := domain.GatePanelText()
+	content := domain.GatePanelText(gate.MinAge)
 	components := gatePanelComponents()
 	messageID := ""
 	if gate.ChannelID == channelID && gate.MessageID != "" {
@@ -202,15 +203,23 @@ func (b *Bot) submitVerification(s *discordgo.Session, i *discordgo.InteractionC
 		return
 	}
 	values := modalValues(i.ModalSubmitData())
-	under, ok := domain.ClassifyAge(values["age"])
+	under, ok := domain.ClassifyAge(values["age"], gate.MinAge)
 	if !ok {
 		editReply(s, i, "Enter your age as a whole number.")
 		return
 	}
 	userID := i.Member.User.ID
 	userName := display(i.Member.User, i.Member)
+	if domain.ExemptFromGate(i.Member.Roles, gate.ExemptRoleIDs) {
+		if err := b.spareExempt(ctx, i.GuildID, i.Member); err != nil {
+			editReply(s, i, "I could not record that you can stay.")
+			return
+		}
+		editReply(s, i, "You can stay.")
+		return
+	}
 	if under {
-		description := fmt.Sprintf("<@%s> was removed for being under 18.", userID)
+		description := domain.AgeRemovalLog(userID, gate.MinAge)
 		if err := b.removeForGate(ctx, i.GuildID, userID, userName, domain.AgeKickReason(), gate.LogChannelID, description); err != nil {
 			if statusOf(err) == 404 {
 				_ = b.store.SetGateStatus(ctx, i.GuildID, userID, "left")
@@ -222,20 +231,80 @@ func (b *Bot) submitVerification(s *discordgo.Session, i *discordgo.InteractionC
 			editReply(s, i, "I could not remove you. A moderator still needs to review this.")
 			return
 		}
-		editReply(s, i, "You were removed because you are under 18.")
+		editReply(s, i, domain.AgeRemovalReply(gate.MinAge))
 		return
 	}
-	for n := range gate.Questions {
-		if strings.TrimSpace(values[fmt.Sprintf("q%d", n+1)]) == "" {
+	answers := []domain.GateAnswer{{Question: domain.AgeQuestion, Answer: strings.TrimSpace(values["age"])}}
+	for n, prompt := range gate.Questions {
+		answer := strings.TrimSpace(values[fmt.Sprintf("q%d", n+1)])
+		if answer == "" {
 			editReply(s, i, "The questions changed. Open the form again.")
 			return
 		}
+		answers = append(answers, domain.GateAnswer{Question: prompt, Answer: answer})
 	}
-	if err := b.store.SetGateStatus(ctx, i.GuildID, userID, "cleared"); err != nil {
-		editReply(s, i, "I could not record that you finished.")
+	switch err := b.postApplication(ctx, i.GuildID, userID, userName, i.Member, gate, answers); {
+	case errors.Is(err, errApplicationWaiting):
+		editReply(s, i, "A moderator already has your application.")
+	case errors.Is(err, errApplicationCleared):
+		editReply(s, i, "Your application is already in.")
+	case errors.Is(err, errNoReviewChannel):
+		editReply(s, i, "A moderator has not chosen a review channel yet.")
+	case err != nil:
+		b.log.Warn("application review post", "guild", i.GuildID, "err", err)
+		if statusOf(err) == 403 {
+			editReply(s, i, "I need permission to send messages in the review channel.")
+			return
+		}
+		editReply(s, i, "I could not send your application to the moderators. Try again.")
+	default:
+		editReply(s, i, "Your application is in. A moderator will review it.")
+	}
+}
+
+func (b *Bot) spareExempt(ctx context.Context, guildID string, member *discordgo.Member) error {
+	if member == nil || member.User == nil {
+		return errors.New("missing member")
+	}
+	joined := member.JoinedAt
+	if joined.IsZero() {
+		joined = time.Now()
+	}
+	return b.store.ExemptGateMember(ctx, store.GateMember{
+		GuildID: guildID, UserID: member.User.ID, UserName: display(member.User, member),
+		JoinedAt: joined, DeadlineAt: joined,
+	})
+}
+
+// ReleaseExemptMembers drops the deadline for people already waiting who hold an exempt role.
+func (b *Bot) ReleaseExemptMembers(ctx context.Context, guildID string) {
+	if b == nil || b.session == nil || !b.Ready() {
 		return
 	}
-	editReply(s, i, "Your application is in. You can stay.")
+	gate, err := b.store.GetGate(ctx, guildID)
+	if err != nil || len(gate.ExemptRoleIDs) == 0 {
+		return
+	}
+	pending, _, err := b.store.ListGateMembers(ctx, guildID)
+	if err != nil {
+		b.log.Warn("exempt application members", "guild", guildID, "err", err)
+		return
+	}
+	for _, item := range pending {
+		member, err := b.session.GuildMember(guildID, item.UserID)
+		if err != nil {
+			if statusOf(err) == 404 {
+				_ = b.store.SetGateStatus(ctx, guildID, item.UserID, "left")
+			}
+			continue
+		}
+		if !domain.ExemptFromGate(member.Roles, gate.ExemptRoleIDs) {
+			continue
+		}
+		if err := b.spareExempt(ctx, guildID, member); err != nil {
+			b.log.Warn("exempt application member", "guild", guildID, "user", item.UserID, "err", err)
+		}
+	}
 }
 
 func modalValues(data discordgo.ModalSubmitInteractionData) map[string]string {
@@ -315,7 +384,7 @@ func (b *Bot) trackGate(event *discordgo.GuildMemberAdd) {
 		return
 	}
 	status := "pending"
-	if event.Member != nil && overlaps(event.Member.Roles, gate.ExemptRoleIDs) {
+	if event.Member != nil && domain.ExemptFromGate(event.Member.Roles, gate.ExemptRoleIDs) {
 		status = "exempt"
 	}
 	joined := event.JoinedAt
@@ -336,7 +405,7 @@ func (b *Bot) trackGate(event *discordgo.GuildMemberAdd) {
 	}
 	message := gate.DMMessage
 	if message == "" {
-		message = "Welcome to {server}. Finish the server application within {duration} or you will be removed. You must be 18 or older."
+		message = domain.DefaultGateDM(gate.MinAge)
 	}
 	b.dm(event.User.ID, domain.ApplyTemplate(message, map[string]string{
 		"server":   b.guildName(event.GuildID),
@@ -354,7 +423,7 @@ func (b *Bot) onMemberUpdate(s *discordgo.Session, event *discordgo.GuildMemberU
 	if err != nil || !gate.Active || !gate.Enabled {
 		return
 	}
-	if event.Member != nil && overlaps(event.Member.Roles, gate.ExemptRoleIDs) {
+	if event.Member != nil && domain.ExemptFromGate(event.Member.Roles, gate.ExemptRoleIDs) {
 		_ = b.store.SetGateStatus(ctx, event.GuildID, event.Member.User.ID, "exempt")
 	}
 }

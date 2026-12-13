@@ -27,7 +27,7 @@
 		<li>Cases: the action, the member's id and name, the moderator's id and name, the reason, the time, and a duration when there is one.</li>
 		<li>Announcements staff write, including who wrote them.</li>
 		<li>Temporary role grants: who received the role, who granted it, why, and when it ends.</li>
-		<li>Server application status for a member, such as pending, cleared, or removed, with the join time and the deadline. Written answers are not stored. An age number is not stored. A removal for being under 18 is a case with the reason "Under the age requirement".</li>
+		<li>Server application status for a member, such as pending, waiting for review, cleared, or removed, with the join time and the deadline. Written answers are not stored. An age number is not stored. The server sets a minimum age, from 13 to 120, and the default is 18. A removal for an answer below that minimum is a case with the reason "Under the age requirement". A rejection is a case with the reason "Application was not approved". A member who already holds an exempt role is not removed and is not sent for review.</li>
 		<li>Confessions: the text, the author's Discord id and name, the reviewer, and whether it was approved or rejected.</li>
 		<li>Support tickets: the subject, the request, who opened it, who claimed it, who closed it, the reason, the ticket channel name and purpose captured when it was opened, and a transcript of the private conversation. File names from attached files are in the transcript. The files are not saved in the database.</li>
 		<li>Custom commands staff save.</li>
@@ -37,6 +37,7 @@
 	<h2>What stays in Discord</h2>
 	<p>The bot can read message text in a server where it is installed. It uses that text for automod, prefix commands, starboard, and delete or edit logs. Chatting can grant XP. The message text is not copied into the database for that purpose. Those logs are posted to a channel the server chose. When a server turns on AI-augmented auto-moderation, the bot sends that message's text to the moderation endpoint the operator configured. The bot does not store the text for that check.</p>
 	<p>A support ticket is different. When a ticket is closed, the bot copies the messages from that ticket channel into a transcript. The channel is deleted ten seconds later. The transcript is saved so staff can read it after the channel is gone, and a copy can be posted in the transcript channel the server chose. A file attached to a ticket is read so the bot can post it in the ticket channel. On close, the bot can post a copy in the transcript channel. The file is not saved in the database.</p>
+	<p>A finished server application is posted in the review channel, including the answers and the member's name. Discord hosts that message. The answers are not copied into the database.</p>
 	<p>A confession file is read so the bot can post it in Discord. The file is not saved in the database. After it is posted, Discord hosts it. The public confession does not include the author's name. Moderators can still see the author on the review post.</p>
 
 	<h2>Who can see it</h2>
@@ -55,7 +56,7 @@
 	<p>Sign out to end your dashboard session. Ask a server's staff about a moderation case on that server. Open a request on <a href="https://github.com/BoxingOctopus/squirrelbot">github.com/BoxingOctopus/squirrelbot</a> when you want the operator to delete a session or a server's stored records.</p>
 
 	<h2>Children</h2>
-	<p>The dashboard is for people who manage a Discord server. A server application can remove a member who answers that they are under 18. SquirrelBot does not build a profile from that answer.</p>
+	<p>The dashboard is for people who manage a Discord server. A server application can remove a member who answers below the minimum age that server set, unless that member already holds a role the server marked exempt. A finished application is shown to moderators in the review channel. SquirrelBot does not store that answer or build a profile from it.</p>
 
 	<h2>Contact</h2>
 	<p>Questions about this policy, or a request to see or delete information, can go to <a href="https://github.com/BoxingOctopus/squirrelbot">github.com/BoxingOctopus/squirrelbot</a>. For a moderation case inside a server, the moderators of that server can see the case in the dashboard.</p>

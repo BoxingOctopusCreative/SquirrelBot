@@ -595,19 +595,29 @@ func TestDashboardJourney(t *testing.T) {
 	}
 
 	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/gate", map[string]any{
-		"enabled": true, "deadlineSeconds": 86400, "warnBeforeSeconds": 3600,
+		"enabled": true, "deadlineSeconds": 86400, "warnBeforeSeconds": 3600, "minAge": 12,
 		"kickReason":    "Did not finish the server application in time",
 		"dmMessage":     "Welcome to {server}. You have {duration}.",
 		"questions":     []string{"Where did you find us?"},
 		"exemptRoleIds": []string{harness.ModRoleID},
 		"logChannelId":  harness.GeneralChannelID,
 	}, stack.Cookie)
+	must(t, status, body, http.StatusBadRequest)
+	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/gate", map[string]any{
+		"enabled": true, "deadlineSeconds": 86400, "warnBeforeSeconds": 3600, "minAge": 21,
+		"kickReason":      "Did not finish the server application in time",
+		"dmMessage":       "Welcome to {server}. You have {duration}.",
+		"questions":       []string{"Where did you find us?"},
+		"exemptRoleIds":   []string{harness.ModRoleID},
+		"logChannelId":    harness.GeneralChannelID,
+		"reviewChannelId": harness.AnnounceChannelID,
+	}, stack.Cookie)
 	must(t, status, body, http.StatusOK)
-	if asMap(t, body)["enabled"] != true || asMap(t, body)["active"] != true {
+	if asMap(t, body)["enabled"] != true || asMap(t, body)["active"] != true || asMap(t, body)["minAge"] != float64(21) || asMap(t, body)["reviewChannelId"] != harness.AnnounceChannelID {
 		t.Fatalf("gate %s", body)
 	}
 	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/gate", map[string]any{
-		"active": false, "enabled": true, "deadlineSeconds": 86400, "warnBeforeSeconds": 3600,
+		"active": false, "enabled": true, "deadlineSeconds": 86400, "warnBeforeSeconds": 3600, "minAge": 21,
 		"kickReason":    "Did not finish the server application in time",
 		"dmMessage":     "Welcome to {server}. You have {duration}.",
 		"questions":     []string{"Where did you find us?"},
@@ -620,7 +630,7 @@ func TestDashboardJourney(t *testing.T) {
 	}, stack.Cookie)
 	must(t, status, body, http.StatusBadRequest)
 	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/gate", map[string]any{
-		"active": true, "enabled": true, "deadlineSeconds": 86400, "warnBeforeSeconds": 3600,
+		"active": true, "enabled": true, "deadlineSeconds": 86400, "warnBeforeSeconds": 3600, "minAge": 21,
 		"kickReason":    "Did not finish the server application in time",
 		"dmMessage":     "Welcome to {server}. You have {duration}.",
 		"questions":     []string{"Where did you find us?"},

@@ -96,12 +96,27 @@ func (b *Bot) warnGate(ctx context.Context) {
 		return
 	}
 	for _, item := range items {
+		if b.spareDueExempt(ctx, item) {
+			continue
+		}
 		b.dm(item.UserID, fmt.Sprintf("You still need to finish the server application in %s. You will be removed at %s if you do not.",
 			b.guildName(item.GuildID), item.DeadlineAt.Format(time.RFC1123)))
 		if err := b.store.MarkGateWarned(ctx, item.GuildID, item.UserID); err != nil {
 			b.log.Warn("mark gate warning", "user", item.UserID, "err", err)
 		}
 	}
+}
+
+func (b *Bot) spareDueExempt(ctx context.Context, item store.DueGateMember) bool {
+	if b.session == nil || len(item.ExemptRoleIDs) == 0 {
+		return false
+	}
+	member, err := b.session.GuildMember(item.GuildID, item.UserID)
+	if err != nil || !domain.ExemptFromGate(member.Roles, item.ExemptRoleIDs) {
+		return false
+	}
+	_ = b.store.SetGateStatus(ctx, item.GuildID, item.UserID, "exempt")
+	return true
 }
 
 func (b *Bot) kickGate(ctx context.Context) {
@@ -126,7 +141,7 @@ func (b *Bot) finishKick(ctx context.Context, item store.DueGateMember) {
 		b.log.Warn("read gate member", "user", item.UserID, "err", err)
 		return
 	}
-	if overlaps(member.Roles, item.ExemptRoleIDs) {
+	if domain.ExemptFromGate(member.Roles, item.ExemptRoleIDs) {
 		_ = b.store.SetGateStatus(ctx, item.GuildID, item.UserID, "exempt")
 		return
 	}

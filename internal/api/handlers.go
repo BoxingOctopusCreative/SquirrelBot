@@ -488,6 +488,9 @@ func (s *Server) putGate(c *fiber.Ctx) error {
 	if !optionalID(gate.LogChannelID) {
 		return fail(c, fiber.StatusBadRequest, "Log channel is not a valid id.")
 	}
+	if !optionalID(gate.ReviewChannelID) {
+		return fail(c, fiber.StatusBadRequest, "Review channel is not a valid id.")
+	}
 	if len(gate.ExemptRoleIDs) > 25 {
 		return fail(c, fiber.StatusBadRequest, "Keep exemptions to 25 roles.")
 	}
@@ -504,6 +507,9 @@ func (s *Server) putGate(c *fiber.Ctx) error {
 	if err := domain.ValidateGate(gate.Enabled, time.Duration(gate.DeadlineSeconds)*time.Second, time.Duration(gate.WarnBeforeSeconds)*time.Second); err != nil {
 		return fail(c, fiber.StatusBadRequest, err.Error())
 	}
+	if err := domain.ValidateMinAge(gate.MinAge); err != nil {
+		return fail(c, fiber.StatusBadRequest, err.Error())
+	}
 	existing, err := s.store.GetGate(c.UserContext(), gate.GuildID)
 	if err != nil {
 		return fail(c, fiber.StatusInternalServerError, "Could not save the application.")
@@ -514,6 +520,9 @@ func (s *Server) putGate(c *fiber.Ctx) error {
 	gate.Active = flagOr(c.Body(), "active", existing.Active)
 	if err := s.store.SaveGate(c.UserContext(), gate); err != nil {
 		return fail(c, fiber.StatusInternalServerError, "Could not save the application.")
+	}
+	if s.bot != nil {
+		s.bot.ReleaseExemptMembers(c.UserContext(), gate.GuildID)
 	}
 	saved, err := s.store.GetGate(c.UserContext(), gate.GuildID)
 	if err != nil {
