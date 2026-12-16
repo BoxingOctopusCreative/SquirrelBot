@@ -9,6 +9,7 @@
 	import Notice from '#lib/Notice.svelte';
 	import NumberInput from '#lib/NumberInput.svelte';
 	import PageIntro from '#lib/PageIntro.svelte';
+	import RoleSelect from '#lib/RoleSelect.svelte';
 	import TextArea from '#lib/TextArea.svelte';
 	import TextInput from '#lib/TextInput.svelte';
 	import type { Bundle, GateMember } from '#lib/types';
@@ -17,7 +18,9 @@
 	let gate = $state(
 		untrack(() => ({
 			...data.bundle.gate,
-			exemptRoleIds: [...data.bundle.gate.exemptRoleIds]
+			exemptRoleIds: [...(data.bundle.gate.exemptRoleIds ?? [])],
+			assignRoleIds: [...(data.bundle.gate.assignRoleIds ?? [])],
+			unassignRoleIds: [...(data.bundle.gate.unassignRoleIds ?? [])]
 		}))
 	);
 	let questions = $state(untrack(() => [...(data.bundle.gate.questions ?? [])]));
@@ -43,10 +46,12 @@
 		return status;
 	}
 
+	function toggleListed(ids: string[], id: string) {
+		return ids.includes(id) ? ids.filter((role) => role !== id) : [...ids, id];
+	}
+
 	function toggleExempt(id: string) {
-		gate.exemptRoleIds = gate.exemptRoleIds.includes(id)
-			? gate.exemptRoleIds.filter((role) => role !== id)
-			: [...gate.exemptRoleIds, id];
+		gate.exemptRoleIds = toggleListed(gate.exemptRoleIds, id);
 	}
 
 	async function save() {
@@ -82,7 +87,7 @@
 
 <svelte:head><title>Server Application · SquirrelBot</title></svelte:head>
 <PageIntro kicker="Application" title="Server Application">
-	<P>New members get a deadline to answer the questions. The first question is always "What is your age?". An answer below the minimum age removes them immediately, unless they already have an exempt role. Finishing the form sends the answers to the review channel. A moderator approves or rejects them there. Approval clears the deadline. Rejection removes them.</P>
+	<P>New members get a deadline to answer the questions. The first question is always "What is your age?". An answer below the minimum age removes them immediately, unless they already have an exempt role. Finishing the form sends the answers to the review channel. A moderator approves or rejects them there. Approval clears the deadline and can add one role and remove another. Rejection removes them.</P>
 </PageIntro>
 
 <Card size="xl" class="mb-6 flex-col p-5">
@@ -129,6 +134,14 @@
 			oncreated={(channel) => { gate.reviewChannelId = channel.id; }}
 		/>
 		<Field label="Log channel" hint="Kicks are recorded here."><ChannelSelect channels={data.bundle.channels} bind:value={gate.logChannelId} /></Field>
+		<div class="grid gap-4 md:grid-cols-2">
+			<Field label="Role to add" hint="Approval gives the member this role.">
+				<RoleSelect roles={data.bundle.roles} bind:value={() => gate.assignRoleIds[0] ?? '', (id) => (gate.assignRoleIds = id ? [id] : [])} />
+			</Field>
+			<Field label="Role to remove" hint="Approval takes this role away. Pick a different role than the one you add.">
+				<RoleSelect roles={data.bundle.roles} bind:value={() => gate.unassignRoleIds[0] ?? '', (id) => (gate.unassignRoleIds = id ? [id] : [])} />
+			</Field>
+		</div>
 		<fieldset class="grid gap-2">
 			<legend class="text-sm font-medium">Exempt roles</legend>
 			<Helper>Members who already have one of these roles are not removed. That includes people who were in the server before you turned this on.</Helper>

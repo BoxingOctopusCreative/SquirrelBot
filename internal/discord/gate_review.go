@@ -122,9 +122,52 @@ func (b *Bot) reviewApplication(s *discordgo.Session, i *discordgo.InteractionCr
 		followupEphemeral(s, i, "Rejected. They were removed.")
 		return
 	}
-	b.dm(userID, fmt.Sprintf("A moderator approved your application for %s. You can stay.", b.guildName(i.GuildID)))
+	gate, err := b.store.GetGate(ctx, i.GuildID)
+	if err != nil {
+		_ = b.store.SetGateStatus(ctx, i.GuildID, userID, "review")
+		b.log.Error("application approval roles", "guild", i.GuildID, "err", err)
+		followupEphemeral(s, i, "I could not load the application.")
+		return
+	}
+	if err := b.applyApprovalRoles(i.GuildID, userID, gate.AssignRoleIDs, gate.UnassignRoleIDs); err != nil {
+		if statusOf(err) == 404 {
+			if _, merr := b.session.GuildMember(i.GuildID, userID); statusOf(merr) == 404 {
+				_ = b.store.SetGateStatus(ctx, i.GuildID, userID, "left")
+				b.finishApplicationReview(i, title, color, decision)
+				followupEphemeral(s, i, "They are no longer in the server.")
+				return
+			}
+		}
+		_ = b.store.SetGateStatus(ctx, i.GuildID, userID, "review")
+		b.log.Warn("application approval roles", "guild", i.GuildID, "user", userID, "err", err)
+		followupEphemeral(s, i, "I could not change their roles. Check that the roles still exist and that my role is above them.")
+		return
+	}
+	b.dm(userID, fmt.Sprintf("A moderator approved your application for %s.", b.guildName(i.GuildID)))
 	b.finishApplicationReview(i, title, color, decision)
-	followupEphemeral(s, i, "Approved. They can stay.")
+	reply := "Approved."
+	if len(gate.AssignRoleIDs) > 0 || len(gate.UnassignRoleIDs) > 0 {
+		reply = "Approved. Their roles were updated."
+	}
+	followupEphemeral(s, i, reply)
+}
+
+func (b *Bot) applyApprovalRoles(guildID, userID string, assign, unassign []string) error {
+	if len(assign) == 0 && len(unassign) == 0 {
+		return nil
+	}
+	reason := discordgo.WithAuditLogReason(domain.AuditReason("Application approved"))
+	for _, roleID := range assign {
+		if err := b.session.GuildMemberRoleAdd(guildID, userID, roleID, reason); err != nil {
+			return err
+		}
+	}
+	for _, roleID := range unassign {
+		if err := b.session.GuildMemberRoleRemove(guildID, userID, roleID, reason); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (b *Bot) finishApplicationReview(i *discordgo.InteractionCreate, title string, color int, decision string) {

@@ -158,6 +158,43 @@ func CleanGateQuestions(prompts []string) ([]string, error) {
 	return out, nil
 }
 
+const MaxGateRoles = 25
+
+// CleanGateRoles checks the roles added and removed when a moderator approves an application.
+func CleanGateRoles(assign, unassign []string) (add, remove []string, err error) {
+	add, err = cleanGateRoleList(assign)
+	if err != nil {
+		return nil, nil, err
+	}
+	remove, err = cleanGateRoleList(unassign)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, id := range add {
+		if ContainsID(remove, id) {
+			return nil, nil, fmt.Errorf("a role cannot be both added and removed")
+		}
+	}
+	return add, remove, nil
+}
+
+func cleanGateRoleList(ids []string) ([]string, error) {
+	if len(ids) > MaxGateRoles {
+		return nil, fmt.Errorf("keep each role list to %d roles", MaxGateRoles)
+	}
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if !ValidSnowflake(id) {
+			return nil, fmt.Errorf("a role id is not valid")
+		}
+		if ContainsID(out, id) {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
 // ExemptFromGate reports whether a member already holds a role spared from removal.
 func ExemptFromGate(roles, exempt []string) bool {
 	for _, id := range exempt {

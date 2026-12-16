@@ -609,11 +609,25 @@ func TestDashboardJourney(t *testing.T) {
 		"dmMessage":       "Welcome to {server}. You have {duration}.",
 		"questions":       []string{"Where did you find us?"},
 		"exemptRoleIds":   []string{harness.ModRoleID},
+		"assignRoleIds":   []string{harness.MemberRoleID},
+		"unassignRoleIds": []string{harness.MemberRoleID},
+		"logChannelId":    harness.GeneralChannelID,
+		"reviewChannelId": harness.AnnounceChannelID,
+	}, stack.Cookie)
+	must(t, status, body, http.StatusBadRequest)
+	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/gate", map[string]any{
+		"enabled": true, "deadlineSeconds": 86400, "warnBeforeSeconds": 3600, "minAge": 21,
+		"kickReason":      "Did not finish the server application in time",
+		"dmMessage":       "Welcome to {server}. You have {duration}.",
+		"questions":       []string{"Where did you find us?"},
+		"exemptRoleIds":   []string{harness.ModRoleID},
+		"assignRoleIds":   []string{harness.MemberRoleID},
+		"unassignRoleIds": []string{harness.AdminRoleID},
 		"logChannelId":    harness.GeneralChannelID,
 		"reviewChannelId": harness.AnnounceChannelID,
 	}, stack.Cookie)
 	must(t, status, body, http.StatusOK)
-	if asMap(t, body)["enabled"] != true || asMap(t, body)["active"] != true || asMap(t, body)["minAge"] != float64(21) || asMap(t, body)["reviewChannelId"] != harness.AnnounceChannelID {
+	if asMap(t, body)["enabled"] != true || asMap(t, body)["active"] != true || asMap(t, body)["minAge"] != float64(21) || asMap(t, body)["reviewChannelId"] != harness.AnnounceChannelID || !strings.Contains(string(body), harness.MemberRoleID) || !strings.Contains(string(body), harness.AdminRoleID) {
 		t.Fatalf("gate %s", body)
 	}
 	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/gate", map[string]any{

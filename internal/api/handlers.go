@@ -499,6 +499,12 @@ func (s *Server) putGate(c *fiber.Ctx) error {
 			return fail(c, fiber.StatusBadRequest, "An exempt role id is not valid.")
 		}
 	}
+	assign, unassign, err := domain.CleanGateRoles(gate.AssignRoleIDs, gate.UnassignRoleIDs)
+	if err != nil {
+		return fail(c, fiber.StatusBadRequest, err.Error())
+	}
+	gate.AssignRoleIDs = assign
+	gate.UnassignRoleIDs = unassign
 	questions, err := domain.CleanGateQuestions(gate.Questions)
 	if err != nil {
 		return fail(c, fiber.StatusBadRequest, err.Error())

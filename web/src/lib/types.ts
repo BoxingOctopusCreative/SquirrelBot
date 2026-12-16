@@ -89,6 +89,8 @@ export type Gate = {
 	logChannelId: string;
 	reviewChannelId: string;
 	exemptRoleIds: string[];
+	assignRoleIds: string[];
+	unassignRoleIds: string[];
 	emoji: string;
 	channelId: string;
 	messageId: string;
