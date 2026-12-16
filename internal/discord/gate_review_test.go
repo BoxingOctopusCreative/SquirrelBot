@@ -2,9 +2,14 @@ package discord
 
 import (
 	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/discordmock"
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/domain"
 	"github.com/bwmarrin/discordgo"
 )
@@ -33,6 +38,51 @@ func TestApplicationReviewEmbed(t *testing.T) {
 	approve, ok := row.Components[0].(discordgo.Button)
 	if !ok || approve.CustomID != domain.GateReviewCustomID("approve", userID) {
 		t.Fatalf("approve id %v", row.Components[0])
+	}
+}
+
+func TestApplyApprovalRoles(t *testing.T) {
+	const (
+		guildID    = "111111111111111111"
+		userID     = "444444444444444444"
+		memberRole = "888888888888888881"
+		guestRole  = "888888888888888882"
+		missing    = "555555555555555555"
+	)
+	mock := discordmock.New()
+	mock.AddGuild(guildID, "Canopy", "666666666666666666")
+	mock.AddRole(guildID, memberRole, "Members", 10, false)
+	mock.AddRole(guildID, guestRole, "Applicants", 5, false)
+	mock.AddMember(guildID, discordmock.Member{ID: userID, Username: "acorn", Roles: []string{guestRole}})
+	server := httptest.NewServer(mock)
+	t.Cleanup(server.Close)
+	dest, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := discordgo.New("Bot test-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	session.Client = &http.Client{Transport: discordmock.NewTransport(nil, dest)}
+	bot := &Bot{session: session, log: slog.New(slog.DiscardHandler)}
+
+	if err := bot.applyApprovalRoles(guildID, userID, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	before, ok := mock.Member(guildID, userID)
+	if !ok || len(before.Roles) != 1 || before.Roles[0] != guestRole {
+		t.Fatalf("empty lists changed roles %#v", before.Roles)
+	}
+	if err := bot.applyApprovalRoles(guildID, userID, []string{memberRole}, []string{guestRole}); err != nil {
+		t.Fatal(err)
+	}
+	after, ok := mock.Member(guildID, userID)
+	if !ok || !domain.ContainsID(after.Roles, memberRole) || domain.ContainsID(after.Roles, guestRole) {
+		t.Fatalf("roles %#v", after.Roles)
+	}
+	if err := bot.applyApprovalRoles(guildID, missing, []string{memberRole}, nil); err == nil || statusOf(err) != http.StatusNotFound {
+		t.Fatalf("missing member %v", err)
 	}
 }
 

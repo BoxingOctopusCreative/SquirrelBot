@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -76,6 +77,34 @@ func TestCleanGateQuestions(t *testing.T) {
 	}
 	if _, err := CleanGateQuestions([]string{"one", "two", "three", "four", "five"}); err == nil {
 		t.Fatal("too many questions")
+	}
+}
+
+func TestCleanGateRoles(t *testing.T) {
+	const (
+		member = "888888888888888881"
+		guest  = "888888888888888882"
+	)
+	add, remove, err := CleanGateRoles([]string{member, member}, []string{guest})
+	if err != nil || len(add) != 1 || add[0] != member || len(remove) != 1 || remove[0] != guest {
+		t.Fatalf("add %#v remove %#v err %v", add, remove, err)
+	}
+	add, remove, err = CleanGateRoles(nil, nil)
+	if err != nil || len(add) != 0 || len(remove) != 0 {
+		t.Fatalf("empty %#v %#v %v", add, remove, err)
+	}
+	if _, _, err = CleanGateRoles([]string{member}, []string{member}); err == nil {
+		t.Fatal("the same role cannot be added and removed")
+	}
+	if _, _, err = CleanGateRoles([]string{"nope"}, nil); err == nil {
+		t.Fatal("a role id must be a snowflake")
+	}
+	tooMany := make([]string, MaxGateRoles+1)
+	for i := range tooMany {
+		tooMany[i] = fmt.Sprintf("%017d", i+1)
+	}
+	if _, _, err = CleanGateRoles(tooMany, nil); err == nil {
+		t.Fatal("too many roles")
 	}
 }
 

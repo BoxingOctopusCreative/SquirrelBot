@@ -212,10 +212,10 @@ func (b *Bot) submitVerification(s *discordgo.Session, i *discordgo.InteractionC
 	userName := display(i.Member.User, i.Member)
 	if domain.ExemptFromGate(i.Member.Roles, gate.ExemptRoleIDs) {
 		if err := b.spareExempt(ctx, i.GuildID, i.Member); err != nil {
-			editReply(s, i, "I could not record that you can stay.")
+			editReply(s, i, "I could not record the exemption.")
 			return
 		}
-		editReply(s, i, "You can stay.")
+		editReply(s, i, "You're exempt from this application.")
 		return
 	}
 	if under {
