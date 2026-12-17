@@ -95,15 +95,9 @@ func Compile(source string) error {
 	return nil
 }
 
-// Run executes a command. Text commands return their stored body as a reply.
-// Lua commands run in a fresh state with no file, process, or package access.
-func Run(ctx context.Context, in Input) ([]Effect, error) {
-	if in.Kind != KindLua {
-		if strings.TrimSpace(in.Source) == "" {
-			return nil, nil
-		}
-		return []Effect{{Op: OpReply, Value: in.Source}}, nil
-	}
+// runLua executes a Lua command in a fresh state with no file, process, or package access.
+// It runs inside a worker process; see Run.
+func runLua(ctx context.Context, in Input) ([]Effect, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}

@@ -323,6 +323,7 @@ export const helpSets: HelpSet[] = [
 							'react(emoji) and delete() act on the message that ran the command.',
 							'addRole and removeRole change a role an admin allowed for that command.',
 							'Mentions in a reply are not pinged.',
+							'A script stops after 200 ms or when it uses too much memory, and the command reports that it failed.',
 							'An older command that is plain text still sends that text until it is saved again.'
 						]
 					},

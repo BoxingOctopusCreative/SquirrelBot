@@ -7,6 +7,7 @@ import (
 	"log"
 	"log/slog"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -74,32 +75,44 @@ func New(token string, st *store.Store, log *slog.Logger) (*Bot, error) {
 		voices:  newVoiceRoster(),
 		seen:    newSeenInteractions(),
 	}
-	session.AddHandler(bot.onReady)
-	session.AddHandler(bot.onGuildCreate)
-	// discordgo runs handlers on the gateway read loop. A slow handler
-	// holds the next event, and Discord expires an interaction after 3 seconds.
-	session.AddHandler(func(s *discordgo.Session, i *discordgo.InteractionCreate) {
-		bot.goSafe("interaction", func() { bot.onInteraction(s, i) })
-	})
-	session.AddHandler(func(s *discordgo.Session, event *discordgo.Event) {
-		bot.goSafe("gateway", func() { bot.onGatewayEvent(s, event) })
-	})
-	session.AddHandler(func(s *discordgo.Session, m *discordgo.MessageCreate) {
-		bot.goSafe("message", func() { bot.onMessage(s, m) })
-	})
-	session.AddHandler(bot.onJoin)
-	session.AddHandler(bot.onLeave)
-	session.AddHandler(bot.onMemberUpdate)
-	session.AddHandler(bot.onDelete)
-	session.AddHandler(bot.onEdit)
-	session.AddHandler(bot.onBulkDelete)
-	session.AddHandler(bot.onBan)
-	session.AddHandler(bot.onReactionAdd)
-	session.AddHandler(bot.onReactionRemove)
-	session.AddHandler(bot.onReactionRemoveAll)
-	session.AddHandler(bot.onVoiceState)
-	session.AddHandler(bot.onChannelUpdate)
+	// With SyncEvents off, discordgo runs every handler on its own goroutine, so a slow
+	// handler never holds the gateway read loop. Nothing recovers a panic there, though,
+	// and one would end the process, dashboard included, so each handler goes through handle.
+	session.SyncEvents = false
+	session.AddHandler(handle(bot, "ready", bot.onReady))
+	session.AddHandler(handle(bot, "guild create", bot.onGuildCreate))
+	session.AddHandler(handle(bot, "interaction", bot.onInteraction))
+	session.AddHandler(handle(bot, "gateway", bot.onGatewayEvent))
+	session.AddHandler(handle(bot, "message", bot.onMessage))
+	session.AddHandler(handle(bot, "member join", bot.onJoin))
+	session.AddHandler(handle(bot, "member leave", bot.onLeave))
+	session.AddHandler(handle(bot, "member update", bot.onMemberUpdate))
+	session.AddHandler(handle(bot, "message delete", bot.onDelete))
+	session.AddHandler(handle(bot, "message edit", bot.onEdit))
+	session.AddHandler(handle(bot, "bulk delete", bot.onBulkDelete))
+	session.AddHandler(handle(bot, "ban", bot.onBan))
+	session.AddHandler(handle(bot, "reaction add", bot.onReactionAdd))
+	session.AddHandler(handle(bot, "reaction remove", bot.onReactionRemove))
+	session.AddHandler(handle(bot, "reaction remove all", bot.onReactionRemoveAll))
+	session.AddHandler(handle(bot, "voice state", bot.onVoiceState))
+	session.AddHandler(handle(bot, "channel update", bot.onChannelUpdate))
 	return bot, nil
+}
+
+// handle wraps a discordgo handler so a panic is logged instead of ending the process.
+// The wrapper keeps the handler's exact func type, which AddHandler switches on.
+func handle[E any](b *Bot, name string, fn func(*discordgo.Session, E)) func(*discordgo.Session, E) {
+	return func(s *discordgo.Session, event E) {
+		defer b.recoverPanic(name)
+		fn(s, event)
+	}
+}
+
+// recoverPanic logs a recovered panic with its stack. Call it deferred.
+func (b *Bot) recoverPanic(name string) {
+	if recovered := recover(); recovered != nil {
+		b.log.Error(name+" panic", "recover", fmt.Sprint(recovered), "stack", string(debug.Stack()))
+	}
 }
 
 func ignoreUnknownComponentLogs() {
@@ -118,13 +131,10 @@ func ignoreUnknownComponentLogs() {
 	}
 }
 
+// goSafe starts fn on its own goroutine and logs a panic instead of ending the process.
 func (b *Bot) goSafe(name string, fn func()) {
 	go func() {
-		defer func() {
-			if recovered := recover(); recovered != nil {
-				b.log.Error(name+" panic", "recover", recovered)
-			}
-		}()
+		defer b.recoverPanic(name)
 		fn()
 	}()
 }
@@ -199,8 +209,8 @@ func (b *Bot) registerCommands(s *discordgo.Session, appID string) error {
 
 func (b *Bot) onReady(s *discordgo.Session, r *discordgo.Ready) {
 	b.ready.Store(true)
-	go b.RestoreIntroButtons(context.Background())
-	go b.RestoreConfessionButtons(context.Background())
+	b.goSafe("restore intro buttons", func() { b.RestoreIntroButtons(context.Background()) })
+	b.goSafe("restore confession buttons", func() { b.RestoreConfessionButtons(context.Background()) })
 	if err := s.UpdateWatchStatus(0, "the canopy"); err != nil {
 		b.log.Warn("set status", "err", err)
 	}
