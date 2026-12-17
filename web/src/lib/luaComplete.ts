@@ -18,8 +18,8 @@ const field = (label: string, detail: string, doc: string): Completion => ({ lab
 
 // The command API, in the order a script author reaches for it.
 const api: Completion[] = [
-	fn('reply', 'reply(text)', 'Sends one message to the channel. Returning a string does the same.'),
-	fn('dm', 'dm(text, user?)', 'DMs the author, or a mentioned member. One DM per member, up to 5 per run.'),
+	fn('reply', 'reply(text | message)', 'Sends one message to the channel. Pass a table for an embed. Returning either does the same.'),
+	fn('dm', 'dm(text | message, user?)', 'DMs the author, or a mentioned member. Takes an embed table too. One DM per member, up to 5 per run.'),
 	fn('liquid', 'liquid(template)', 'Fills {{ author.name }}, {{ args }}, {{ guild.name }}, and the like.'),
 	fn('react', 'react(emoji)', 'Reacts to the message that ran the command.'),
 	fn('delete', 'delete()', 'Deletes the message that ran the command.'),

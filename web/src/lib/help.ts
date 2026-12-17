@@ -319,6 +319,7 @@ export const helpSets: HelpSet[] = [
 						items: [
 							'Members type the prefix, the command name, then any arguments. Mentioning the bot works in place of the prefix, as in @SquirrelBot rules.',
 							'A script is Lua 5.1. reply(text) sends a message. Returning a string does the same.',
+							'reply and dm also take a table for an embed, as in reply({ title = "Rules", description = "Be nice.", color = "#5865F2" }). Use { content = text, embed = {...} } for text and an embed, or embeds = {...} for up to 10. An embed can have title, description, url, color, footer, author, image, thumbnail, timestamp = true, and up to 25 fields of { name, value, inline }.',
 							'liquid(template) fills in the author\'s name, id, display name, the arguments, the server name, and the prefix.',
 							'dm(text) sends a direct message to the member who ran the command. dm(text, user) messages a member mentioned in the command instead. Each member gets one DM, up to 5 per run.',
 							'mentions lists the members the message mentioned, each with id, name, and displayName. Bots are left out.',
