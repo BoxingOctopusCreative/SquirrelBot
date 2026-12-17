@@ -41,6 +41,8 @@ type Stack struct {
 	Bot         *discord.Bot
 	Discord     *discordmock.Server
 	pool        *pgxpool.Pool
+	store       *store.Store
+	sessionKey  []byte
 	close       func()
 }
 
@@ -146,6 +148,8 @@ func Start(ctx context.Context, opt Options) (*Stack, error) {
 	stack.Bot = bot
 	stack.Discord = fake
 	stack.pool = pool
+	stack.store = st
+	stack.sessionKey = secretbox.Key(creds.session)
 	var poolRef *pgxpool.Pool = pool
 	stack.close = func() {
 		_ = server.Shutdown()
@@ -261,38 +265,10 @@ func newCredentials() (credentials, error) {
 }
 
 func seedSessions(ctx context.Context, st *store.Store, creds credentials) error {
-	key := secretbox.Key(creds.session)
-	access, err := secretbox.Seal(key, creds.access)
-	if err != nil {
-		return err
-	}
-	refresh, err := secretbox.Seal(key, creds.refresh)
-	if err != nil {
-		return err
-	}
-	guestAccess, err := secretbox.Seal(key, creds.guest)
-	if err != nil {
-		return err
-	}
-	now := time.Now()
-	sessions := []store.Session{
-		{
-			ID: SessionID, UserID: UserID, Username: UserName,
-			AccessToken: access, RefreshToken: refresh,
-			TokenExpiresAt: now.Add(time.Hour), ExpiresAt: now.Add(14 * 24 * time.Hour),
-		},
-		{
-			ID: GuestSessionID, UserID: GuestUserID, Username: "Guest",
-			AccessToken: guestAccess, RefreshToken: refresh,
-			TokenExpiresAt: now.Add(time.Hour), ExpiresAt: now.Add(14 * 24 * time.Hour),
-		},
-	}
-	for _, session := range sessions {
-		if err := st.SaveSession(ctx, session); err != nil {
-			return fmt.Errorf("save session: %w", err)
-		}
-	}
-	return nil
+	return saveSessions(ctx, st, secretbox.Key(creds.session), creds.refresh, []sessionSeed{
+		{id: SessionID, userID: UserID, username: UserName, access: creds.access},
+		{id: GuestSessionID, userID: GuestUserID, username: "Guest", access: creds.guest},
+	})
 }
 
 func waitHealthy(ctx context.Context, base string) error {
