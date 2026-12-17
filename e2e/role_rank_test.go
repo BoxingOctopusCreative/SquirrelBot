@@ -14,42 +14,43 @@ import (
 // The guest reaches the dashboard through a manager role and holds only Members.
 // Nothing they save may hand out, or make the bot trust, a role at or above Members.
 func TestDashboardRolesStayBelowTheEditor(t *testing.T) {
-	guild := "/api/guilds/" + harness.GuildID
-	before := ownerBundle(t)
-	t.Cleanup(func() { restoreBundle(t, before) })
+	g := newGuild(t)
+	guild := "/api/guilds/" + g.ID
+	before := ownerBundle(t, g)
+	t.Cleanup(func() { restoreBundle(t, g, before) })
 
 	status, body := call(t, http.MethodPut, guild+"/manager-roles", map[string]any{
-		"roleIds": []string{harness.MemberRoleID},
-	}, stack.Cookie)
+		"roleIds": []string{g.MemberRoleID},
+	}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 
 	t.Run("bot mod and admin roles need Manage Server", func(t *testing.T) {
 		settings := settingsBody(before)
-		settings["adminRoleId"] = harness.MemberRoleID
-		status, body := call(t, http.MethodPatch, guild, settings, stack.GuestCookie)
+		settings["adminRoleId"] = g.MemberRoleID
+		status, body := call(t, http.MethodPatch, guild, settings, g.GuestCookie)
 		must(t, status, body, http.StatusForbidden)
 
 		settings = settingsBody(before)
-		settings["modRoleId"] = harness.MemberRoleID
-		status, body = call(t, http.MethodPatch, guild, settings, stack.GuestCookie)
+		settings["modRoleId"] = g.MemberRoleID
+		status, body = call(t, http.MethodPatch, guild, settings, g.GuestCookie)
 		must(t, status, body, http.StatusForbidden)
 	})
 
 	t.Run("autorole above the editor", func(t *testing.T) {
 		settings := settingsBody(before)
-		settings["autoroleId"] = harness.AdminRoleID
-		status, body := call(t, http.MethodPatch, guild, settings, stack.GuestCookie)
+		settings["autoroleId"] = g.AdminRoleID
+		status, body := call(t, http.MethodPatch, guild, settings, g.GuestCookie)
 		must(t, status, body, http.StatusForbidden)
 	})
 
 	t.Run("unchanged settings still save", func(t *testing.T) {
 		// The owner chose roles above the guest. Saving the welcome text must not trip on them.
 		settings := settingsBody(before)
-		settings["autoroleId"] = harness.AdminRoleID
-		status, body := call(t, http.MethodPatch, guild, settings, stack.Cookie)
+		settings["autoroleId"] = g.AdminRoleID
+		status, body := call(t, http.MethodPatch, guild, settings, g.Cookie)
 		must(t, status, body, http.StatusOK)
 		settings["welcomeMessage"] = "Hello again {user}"
-		status, body = call(t, http.MethodPatch, guild, settings, stack.GuestCookie)
+		status, body = call(t, http.MethodPatch, guild, settings, g.GuestCookie)
 		must(t, status, body, http.StatusOK)
 	})
 
@@ -57,9 +58,9 @@ func TestDashboardRolesStayBelowTheEditor(t *testing.T) {
 		status, body := call(t, http.MethodPut, guild+"/escalation-roles", map[string]any{
 			"enabled": true,
 			"roles": []any{map[string]any{
-				"roleId": harness.AdminRoleID, "tier": "admin", "maxDurationSeconds": 86400,
+				"roleId": g.AdminRoleID, "tier": "admin", "maxDurationSeconds": 86400,
 			}},
-		}, stack.GuestCookie)
+		}, g.GuestCookie)
 		must(t, status, body, http.StatusForbidden)
 	})
 
@@ -67,50 +68,50 @@ func TestDashboardRolesStayBelowTheEditor(t *testing.T) {
 		status, body := call(t, http.MethodPut, guild+"/escalation-roles", map[string]any{
 			"enabled": true,
 			"roles": []any{
-				map[string]any{"roleId": harness.AdminRoleID, "tier": "admin", "maxDurationSeconds": 86400},
-				map[string]any{"roleId": harness.ModRoleID, "tier": "mod", "maxDurationSeconds": 86400},
+				map[string]any{"roleId": g.AdminRoleID, "tier": "admin", "maxDurationSeconds": 86400},
+				map[string]any{"roleId": g.ModRoleID, "tier": "mod", "maxDurationSeconds": 86400},
 			},
-		}, stack.Cookie)
+		}, g.Cookie)
 		must(t, status, body, http.StatusOK)
-		for _, roleID := range []string{harness.AdminRoleID, harness.ModRoleID} {
+		for _, roleID := range []string{g.AdminRoleID, g.ModRoleID} {
 			status, body = call(t, http.MethodPost, guild+"/escalations", map[string]any{
 				"userId": harness.TargetUserID, "roleId": roleID, "duration": "1h", "reason": "Let me in",
-			}, stack.GuestCookie)
+			}, g.GuestCookie)
 			must(t, status, body, http.StatusForbidden)
 		}
 	})
 
 	t.Run("custom command roles", func(t *testing.T) {
 		status, body := call(t, http.MethodPost, guild+"/commands", map[string]any{
-			"name": "gimme", "response": `addRole(args[1])`, "roleIds": []string{harness.AdminRoleID},
-		}, stack.GuestCookie)
+			"name": "gimme", "response": `addRole(args[1])`, "roleIds": []string{g.AdminRoleID},
+		}, g.GuestCookie)
 		must(t, status, body, http.StatusForbidden)
 	})
 
 	t.Run("level rewards", func(t *testing.T) {
 		levels := copyMap(t, before["levels"])
 		// Earlier tests may already reward one of these roles, and saved roles stay allowed.
-		roleID := harness.AdminRoleID
+		roleID := g.AdminRoleID
 		if raw, _ := json.Marshal(levels["rewards"]); strings.Contains(string(raw), roleID) {
-			roleID = harness.ModRoleID
+			roleID = g.ModRoleID
 		}
 		levels["rewards"] = []any{map[string]any{"level": 2, "roleId": roleID}}
-		status, body := call(t, http.MethodPut, guild+"/levels", levels, stack.GuestCookie)
+		status, body := call(t, http.MethodPut, guild+"/levels", levels, g.GuestCookie)
 		must(t, status, body, http.StatusForbidden)
 	})
 
 	t.Run("application roles", func(t *testing.T) {
 		gate := copyMap(t, before["gate"])
-		gate["assignRoleIds"] = []string{harness.AdminRoleID}
+		gate["assignRoleIds"] = []string{g.AdminRoleID}
 		gate["unassignRoleIds"] = []string{}
-		status, body := call(t, http.MethodPut, guild+"/gate", gate, stack.GuestCookie)
+		status, body := call(t, http.MethodPut, guild+"/gate", gate, g.GuestCookie)
 		must(t, status, body, http.StatusForbidden)
 	})
 }
 
-func ownerBundle(t *testing.T) map[string]any {
+func ownerBundle(t *testing.T, g *harness.Guild) map[string]any {
 	t.Helper()
-	status, body := call(t, http.MethodGet, "/api/guilds/"+harness.GuildID, nil, stack.Cookie)
+	status, body := call(t, http.MethodGet, "/api/guilds/"+g.ID, nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	return asMap(t, body)
 }
@@ -141,10 +142,10 @@ func copyMap(t *testing.T, value any) map[string]any {
 }
 
 // restoreBundle puts back what the test changed, as the owner.
-func restoreBundle(t *testing.T, before map[string]any) {
+func restoreBundle(t *testing.T, g *harness.Guild, before map[string]any) {
 	t.Helper()
-	guild := "/api/guilds/" + harness.GuildID
-	status, body := call(t, http.MethodPatch, guild, settingsBody(before), stack.Cookie)
+	guild := "/api/guilds/" + g.ID
+	status, body := call(t, http.MethodPatch, guild, settingsBody(before), g.Cookie)
 	if status != http.StatusOK {
 		t.Errorf("restore settings %d %s", status, body)
 	}
@@ -155,7 +156,7 @@ func restoreBundle(t *testing.T, before map[string]any) {
 	enabled := before["guild"].(map[string]any)["firecallEnabled"]
 	status, body = call(t, http.MethodPut, guild+"/escalation-roles", map[string]any{
 		"enabled": enabled, "roles": roles,
-	}, stack.Cookie)
+	}, g.Cookie)
 	if status != http.StatusOK {
 		t.Errorf("restore escalation roles %d %s", status, body)
 	}
@@ -163,11 +164,11 @@ func restoreBundle(t *testing.T, before map[string]any) {
 	if managers == nil {
 		managers = []any{}
 	}
-	status, body = call(t, http.MethodPut, guild+"/manager-roles", map[string]any{"roleIds": managers}, stack.Cookie)
+	status, body = call(t, http.MethodPut, guild+"/manager-roles", map[string]any{"roleIds": managers}, g.Cookie)
 	if status != http.StatusOK {
 		t.Errorf("restore manager roles %d %s", status, body)
 	}
-	status, _ = call(t, http.MethodDelete, guild+"/commands/gimme", nil, stack.Cookie)
+	status, _ = call(t, http.MethodDelete, guild+"/commands/gimme", nil, g.Cookie)
 	if status != http.StatusNoContent && status != http.StatusNotFound {
 		t.Errorf("delete gimme %d", status)
 	}

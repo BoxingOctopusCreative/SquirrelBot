@@ -8,21 +8,21 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BoxingOctopusCreative/SquirrelBot/e2e/harness"
 	"github.com/bwmarrin/discordgo"
 )
 
 func TestApplicationMessageFollowsTheKickSetting(t *testing.T) {
-	guild := "/api/guilds/" + harness.GuildID
+	g := newGuild(t)
+	guild := "/api/guilds/" + g.ID
 	channelID := "777777777777777788"
-	stack.Discord.AddChannel(harness.GuildID, channelID, "start-here", int(discordgo.ChannelTypeGuildText))
+	stack.Discord.AddChannel(g.ID, channelID, "start-here", int(discordgo.ChannelTypeGuildText))
 	save := func(kicks bool, minAge int) {
 		t.Helper()
 		status, body := call(t, http.MethodPut, guild+"/gate", map[string]any{
 			"active": true, "enabled": kicks, "deadlineSeconds": 86400, "warnBeforeSeconds": 3600, "minAge": minAge,
 			"kickReason":   "Did not finish the server application in time",
-			"logChannelId": harness.GeneralChannelID,
-		}, stack.Cookie)
+			"logChannelId": g.GeneralChannelID,
+		}, g.Cookie)
 		must(t, status, body, http.StatusOK)
 	}
 	panel := func() string {
@@ -40,7 +40,7 @@ func TestApplicationMessageFollowsTheKickSetting(t *testing.T) {
 	}
 
 	save(false, 21)
-	status, body := call(t, http.MethodPost, guild+"/gate/panel", map[string]any{"channelId": channelID}, stack.Cookie)
+	status, body := call(t, http.MethodPost, guild+"/gate/panel", map[string]any{"channelId": channelID}, g.Cookie)
 	must(t, status, body, http.StatusNoContent)
 	if text := panel(); strings.Contains(text, "removed") || !strings.Contains(text, "21 or older") {
 		t.Fatalf("kicks off: %q", text)

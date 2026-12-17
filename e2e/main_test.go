@@ -27,3 +27,14 @@ func TestMain(m *testing.M) {
 	st.Close()
 	os.Exit(code)
 }
+
+// newGuild gives the test a guild of its own, so nothing another test saved
+// can change what this one sees.
+func newGuild(t *testing.T) *harness.Guild {
+	t.Helper()
+	g, err := stack.NewGuild(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g
+}

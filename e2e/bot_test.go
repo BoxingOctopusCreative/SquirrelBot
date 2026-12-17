@@ -23,16 +23,17 @@ import (
 var interactionSeq atomic.Int64
 
 func TestBotCommandsUseTheDiscordMock(t *testing.T) {
+	g := newGuild(t)
 	t.Run("unknown command", func(t *testing.T) {
-		interaction := moderatorCommand(t, "dance", harness.GeneralChannelID)
+		interaction := moderatorCommand(t, g, "dance", g.GeneralChannelID)
 		stack.Bot.HandleInteraction(interaction)
 		assertReply(t, interaction.ID, "I don't know that command.")
 	})
 
 	t.Run("missing permission", func(t *testing.T) {
-		interaction := commandInteraction(t, "kick", harness.GeneralChannelID, &discordgo.Member{
+		interaction := commandInteraction(t, g, "kick", g.GeneralChannelID, &discordgo.Member{
 			User:  &discordgo.User{ID: harness.GuestUserID, Username: "guest"},
-			Roles: []string{harness.MemberRoleID},
+			Roles: []string{g.MemberRoleID},
 		})
 		stack.Bot.HandleInteraction(interaction)
 		assertReply(t, interaction.ID, "You don't have permission to do that.")
@@ -40,11 +41,11 @@ func TestBotCommandsUseTheDiscordMock(t *testing.T) {
 
 	t.Run("kick", func(t *testing.T) {
 		const userID = "444444444444444451"
-		stack.Discord.AddMember(harness.GuildID, discordmock.Member{
+		stack.Discord.AddMember(g.ID, discordmock.Member{
 			ID: userID, Username: "pebble", GlobalName: "Pebble", Nick: "Pebble",
-			Roles: []string{harness.MemberRoleID},
+			Roles: []string{g.MemberRoleID},
 		})
-		interaction := moderatorCommand(t, "kick", harness.GeneralChannelID,
+		interaction := moderatorCommand(t, g, "kick", g.GeneralChannelID,
 			userOption(userID),
 			stringOption("reason", "Broke the canopy rules"),
 		)
@@ -53,10 +54,10 @@ func TestBotCommandsUseTheDiscordMock(t *testing.T) {
 		if !ok || !strings.Contains(reply, "kick") || !strings.Contains(reply, "Broke the canopy rules") {
 			t.Fatalf("reply %q", reply)
 		}
-		if _, still := stack.Discord.Member(harness.GuildID, userID); still {
+		if _, still := stack.Discord.Member(g.ID, userID); still {
 			t.Fatal("kick left the member in the guild")
 		}
-		status, body := call(t, http.MethodGet, "/api/guilds/"+harness.GuildID+"/cases", nil, stack.Cookie)
+		status, body := call(t, http.MethodGet, "/api/guilds/"+g.ID+"/cases", nil, g.Cookie)
 		must(t, status, body, http.StatusOK)
 		if !strings.Contains(string(body), "kick") || !strings.Contains(string(body), "Broke the canopy rules") || !strings.Contains(string(body), "Pebble") {
 			t.Fatalf("cases %s", body)
@@ -65,11 +66,11 @@ func TestBotCommandsUseTheDiscordMock(t *testing.T) {
 
 	t.Run("timeout", func(t *testing.T) {
 		const userID = "444444444444444452"
-		stack.Discord.AddMember(harness.GuildID, discordmock.Member{
+		stack.Discord.AddMember(g.ID, discordmock.Member{
 			ID: userID, Username: "chip", GlobalName: "Chip", Nick: "Chip",
-			Roles: []string{harness.MemberRoleID},
+			Roles: []string{g.MemberRoleID},
 		})
-		interaction := moderatorCommand(t, "timeout", harness.GeneralChannelID,
+		interaction := moderatorCommand(t, g, "timeout", g.GeneralChannelID,
 			userOption(userID),
 			stringOption("reason", "Cooling off"),
 			stringOption("duration", "10m"),
@@ -79,7 +80,7 @@ func TestBotCommandsUseTheDiscordMock(t *testing.T) {
 		if !ok || !strings.Contains(reply, "timeout") || !strings.Contains(reply, "Cooling off") {
 			t.Fatalf("reply %q", reply)
 		}
-		member, still := stack.Discord.Member(harness.GuildID, userID)
+		member, still := stack.Discord.Member(g.ID, userID)
 		if !still || member.Timeout == nil || !member.Timeout.After(time.Now().Add(5*time.Minute)) {
 			t.Fatalf("timeout %#v", member)
 		}
@@ -87,8 +88,8 @@ func TestBotCommandsUseTheDiscordMock(t *testing.T) {
 
 	t.Run("slowmode", func(t *testing.T) {
 		channelID := "777777777777777781"
-		stack.Discord.AddChannel(harness.GuildID, channelID, "slow", int(discordgo.ChannelTypeGuildText))
-		interaction := moderatorCommand(t, "slowmode", channelID, intOption("seconds", 20))
+		stack.Discord.AddChannel(g.ID, channelID, "slow", int(discordgo.ChannelTypeGuildText))
+		interaction := moderatorCommand(t, g, "slowmode", channelID, intOption("seconds", 20))
 		stack.Bot.HandleInteraction(interaction)
 		assertReply(t, interaction.ID, "Slowmode is 20 seconds in this channel.")
 		channel, ok := stack.Discord.Channel(channelID)
@@ -99,11 +100,11 @@ func TestBotCommandsUseTheDiscordMock(t *testing.T) {
 
 	t.Run("purge", func(t *testing.T) {
 		channelID := "777777777777777782"
-		stack.Discord.AddChannel(harness.GuildID, channelID, "sweep", int(discordgo.ChannelTypeGuildText))
+		stack.Discord.AddChannel(g.ID, channelID, "sweep", int(discordgo.ChannelTypeGuildText))
 		first := stack.Discord.AddMessage(channelID, harness.TargetUserID, "one")
 		second := stack.Discord.AddMessage(channelID, harness.TargetUserID, "two")
 		third := stack.Discord.AddMessage(channelID, harness.TargetUserID, "three")
-		interaction := moderatorCommand(t, "purge", channelID, intOption("count", 3))
+		interaction := moderatorCommand(t, g, "purge", channelID, intOption("count", 3))
 		stack.Bot.HandleInteraction(interaction)
 		assertReply(t, interaction.ID, "Deleted 3 messages.")
 		left := map[string]bool{}
@@ -117,23 +118,24 @@ func TestBotCommandsUseTheDiscordMock(t *testing.T) {
 }
 
 func TestBotMessagesUseTheDiscordMock(t *testing.T) {
+	g := newGuild(t)
 	t.Run("automod deletes an invite", func(t *testing.T) {
-		status, body := call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/automod", map[string]any{
+		status, body := call(t, http.MethodPut, "/api/guilds/"+g.ID+"/automod", map[string]any{
 			"enabled": true, "blockInvites": true, "blockSpam": false,
 			"mentionLimit": 5, "capsPercent": 70, "capsMinLength": 12,
 			"badWords": []string{}, "action": "delete", "timeoutSeconds": 60,
 			"ignoredChannelIds": []string{}, "ignoredRoleIds": []string{},
-		}, stack.Cookie)
+		}, g.Cookie)
 		must(t, status, body, http.StatusOK)
 
-		messageID := stack.Discord.AddMessage(harness.GeneralChannelID, "444444444444444453", "come to discord.gg/acorns")
+		messageID := stack.Discord.AddMessage(g.GeneralChannelID, "444444444444444453", "come to discord.gg/acorns")
 		stack.Bot.HandleMessage(&discordgo.MessageCreate{Message: &discordgo.Message{
-			ID: messageID, GuildID: harness.GuildID, ChannelID: harness.GeneralChannelID,
+			ID: messageID, GuildID: g.ID, ChannelID: g.GeneralChannelID,
 			Content: "come to discord.gg/acorns",
 			Author:  &discordgo.User{ID: "444444444444444453", Username: "pebble"},
-			Member:  &discordgo.Member{Roles: []string{harness.MemberRoleID}},
+			Member:  &discordgo.Member{Roles: []string{g.MemberRoleID}},
 		}})
-		for _, message := range stack.Discord.Messages(harness.GeneralChannelID) {
+		for _, message := range stack.Discord.Messages(g.GeneralChannelID) {
 			if message.ID == messageID {
 				t.Fatal("automod left the invite in the channel")
 			}
@@ -141,19 +143,19 @@ func TestBotMessagesUseTheDiscordMock(t *testing.T) {
 	})
 
 	t.Run("custom command replies", func(t *testing.T) {
-		setPrefix(t, "!")
-		status, body := call(t, http.MethodPost, "/api/guilds/"+harness.GuildID+"/commands", map[string]any{
+		setPrefix(t, g, "!")
+		status, body := call(t, http.MethodPost, "/api/guilds/"+g.ID+"/commands", map[string]any{
 			"name": "wave", "response": `reply("nuts")`, "roleIds": []string{},
-		}, stack.Cookie)
+		}, g.Cookie)
 		must(t, status, body, http.StatusCreated)
 
 		stack.Bot.HandleMessage(&discordgo.MessageCreate{Message: &discordgo.Message{
-			ID: "910000000000009999", GuildID: harness.GuildID, ChannelID: harness.GeneralChannelID,
+			ID: "910000000000009999", GuildID: g.ID, ChannelID: g.GeneralChannelID,
 			Content: "!wave",
 			Author:  &discordgo.User{ID: harness.TargetUserID, Username: harness.TargetUsername},
-			Member:  &discordgo.Member{Roles: []string{harness.MemberRoleID}},
+			Member:  &discordgo.Member{Roles: []string{g.MemberRoleID}},
 		}})
-		for _, message := range stack.Discord.Messages(harness.GeneralChannelID) {
+		for _, message := range stack.Discord.Messages(g.GeneralChannelID) {
 			if message.Content == "nuts" {
 				return
 			}
@@ -163,6 +165,7 @@ func TestBotMessagesUseTheDiscordMock(t *testing.T) {
 }
 
 func TestAutomodAI(t *testing.T) {
+	g := newGuild(t)
 	var mode atomic.Value
 	mode.Store("unsafe")
 	var calls atomic.Int32
@@ -202,18 +205,18 @@ func TestAutomodAI(t *testing.T) {
 		server.Close()
 		stack.Bot.SetAutomodAI(nil)
 		stack.Discord.RemoveChannel(logID)
-		status, body := call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/logging", map[string]any{
+		status, body := call(t, http.MethodPut, "/api/guilds/"+g.ID+"/logging", map[string]any{
 			"enabled": true, "channelId": "", "messageDelete": true, "messageEdit": true,
-		}, stack.Cookie)
+		}, g.Cookie)
 		if status != http.StatusOK {
 			t.Errorf("reset logging %d %s", status, body)
 		}
-		status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/automod", map[string]any{
+		status, body = call(t, http.MethodPut, "/api/guilds/"+g.ID+"/automod", map[string]any{
 			"enabled": true, "blockInvites": true, "blockSpam": true, "aiEnabled": false,
 			"mentionLimit": 5, "capsPercent": 70, "capsMinLength": 12,
 			"badWords": []string{}, "action": "delete", "timeoutSeconds": 600,
 			"ignoredChannelIds": []string{}, "ignoredRoleIds": []string{},
-		}, stack.Cookie)
+		}, g.Cookie)
 		if status != http.StatusOK {
 			t.Errorf("reset automod %d %s", status, body)
 		}
@@ -224,25 +227,25 @@ func TestAutomodAI(t *testing.T) {
 		Model:   "guard",
 	}))
 
-	status, body := call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/automod", map[string]any{
+	status, body := call(t, http.MethodPut, "/api/guilds/"+g.ID+"/automod", map[string]any{
 		"enabled": true, "aiEnabled": true, "blockInvites": false, "blockSpam": false,
 		"mentionLimit": 0, "capsPercent": 0, "capsMinLength": 0,
 		"badWords": []string{}, "action": "delete", "timeoutSeconds": 600,
 		"ignoredChannelIds": []string{}, "ignoredRoleIds": []string{},
-	}, stack.Cookie)
+	}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	if asMap(t, body)["aiEnabled"] != true {
 		t.Fatalf("ai automod %s", body)
 	}
-	stack.Discord.AddChannel(harness.GuildID, logID, "logs", int(discordgo.ChannelTypeGuildText))
-	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/logging", map[string]any{
+	stack.Discord.AddChannel(g.ID, logID, "logs", int(discordgo.ChannelTypeGuildText))
+	status, body = call(t, http.MethodPut, "/api/guilds/"+g.ID+"/logging", map[string]any{
 		"enabled": true, "channelId": logID, "messageDelete": true, "messageEdit": true,
-	}, stack.Cookie)
+	}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 
-	removed := postMember(t, "a calm note about the weather")
+	removed := postMember(t, g, "a calm note about the weather")
 	waitUntil(t, func() bool {
-		if messagePresent(removed) {
+		if messagePresent(g, removed) {
 			return false
 		}
 		for _, message := range stack.Discord.Messages(logID) {
@@ -252,7 +255,7 @@ func TestAutomodAI(t *testing.T) {
 		}
 		return false
 	})
-	status, body = call(t, http.MethodGet, "/api/guilds/"+harness.GuildID+"/cases", nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, "/api/guilds/"+g.ID+"/cases", nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	var recorded struct {
 		Cases []struct {
@@ -273,81 +276,82 @@ func TestAutomodAI(t *testing.T) {
 		t.Fatalf("automod case missing: %s", body)
 	}
 
-	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/automod", map[string]any{
+	status, body = call(t, http.MethodPut, "/api/guilds/"+g.ID+"/automod", map[string]any{
 		"enabled": true, "aiEnabled": true, "blockInvites": false, "blockSpam": false,
 		"mentionLimit": 0, "capsPercent": 0, "capsMinLength": 0,
 		"badWords": []string{}, "action": "delete", "timeoutSeconds": 600,
 		"ignoredChannelIds": []string{}, "ignoredRoleIds": []string{},
 		"ignoredAiCategories": []string{"Politically Sensitive Topics"},
-	}, stack.Cookie)
+	}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 
 	mode.Store("political")
 	before := calls.Load()
-	skipped := postMember(t, "a note in an ignored category")
+	skipped := postMember(t, g, "a note in an ignored category")
 	waitUntil(t, func() bool { return calls.Load() > before })
-	if !messagePresent(skipped) {
+	if !messagePresent(g, skipped) {
 		t.Fatal("an ignored category should leave the message up")
 	}
 
 	mode.Store("mixed")
-	mixed := postMember(t, "a note with a category that is not ignored")
-	waitUntil(t, func() bool { return !messagePresent(mixed) })
+	mixed := postMember(t, g, "a note with a category that is not ignored")
+	waitUntil(t, func() bool { return !messagePresent(g, mixed) })
 
 	mode.Store("safe")
 	before = calls.Load()
-	kept := postMember(t, "another calm note")
+	kept := postMember(t, g, "another calm note")
 	waitUntil(t, func() bool { return calls.Load() > before })
-	if !messagePresent(kept) {
+	if !messagePresent(g, kept) {
 		t.Fatal("safe verdict deleted the message")
 	}
 
 	mode.Store("controversial")
 	before = calls.Load()
-	debated := postMember(t, "a disputed note")
+	debated := postMember(t, g, "a disputed note")
 	waitUntil(t, func() bool { return calls.Load() > before })
-	if !messagePresent(debated) {
+	if !messagePresent(g, debated) {
 		t.Fatal("controversial verdict deleted the message")
 	}
 
 	mode.Store("down")
 	before = calls.Load()
-	failed := postMember(t, "a note during an outage")
+	failed := postMember(t, g, "a note during an outage")
 	waitUntil(t, func() bool { return calls.Load() > before })
-	if !messagePresent(failed) {
+	if !messagePresent(g, failed) {
 		t.Fatal("a failed check should leave the message up")
 	}
 
 	before = calls.Load()
-	staffID := stack.Discord.AddMessage(harness.GeneralChannelID, "444444444444444453", "staff note")
+	staffID := stack.Discord.AddMessage(g.GeneralChannelID, "444444444444444453", "staff note")
 	stack.Bot.HandleMessage(&discordgo.MessageCreate{Message: &discordgo.Message{
-		ID: staffID, GuildID: harness.GuildID, ChannelID: harness.GeneralChannelID,
+		ID: staffID, GuildID: g.ID, ChannelID: g.GeneralChannelID,
 		Content: "staff note",
 		Author:  &discordgo.User{ID: "444444444444444453", Username: "pebble"},
-		Member:  &discordgo.Member{Roles: []string{harness.MemberRoleID}, Permissions: domain.PermManageMessages},
+		Member:  &discordgo.Member{Roles: []string{g.MemberRoleID}, Permissions: domain.PermManageMessages},
 	}})
-	if calls.Load() != before || !messagePresent(staffID) {
+	if calls.Load() != before || !messagePresent(g, staffID) {
 		t.Fatal("staff message should skip AI moderation")
 	}
 }
 
 func TestLeaveMessage(t *testing.T) {
-	status, body := call(t, http.MethodGet, "/api/guilds/"+harness.GuildID, nil, stack.Cookie)
+	g := newGuild(t)
+	status, body := call(t, http.MethodGet, "/api/guilds/"+g.ID, nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	guild := asMap(t, body)["guild"].(map[string]any)
-	guild["leaveChannelId"] = harness.GeneralChannelID
+	guild["leaveChannelId"] = g.GeneralChannelID
 	guild["leaveMessage"] = "Goodbye {username}"
-	status, body = call(t, http.MethodPatch, "/api/guilds/"+harness.GuildID, guild, stack.Cookie)
+	status, body = call(t, http.MethodPatch, "/api/guilds/"+g.ID, guild, g.Cookie)
 	must(t, status, body, http.StatusOK)
 
 	const userID = "444444444444444454"
 	stack.Bot.HandleMemberRemove(&discordgo.GuildMemberRemove{
 		Member: &discordgo.Member{
-			GuildID: harness.GuildID,
+			GuildID: g.ID,
 			User:    &discordgo.User{ID: userID, Username: "hazel"},
 		},
 	})
-	for _, message := range stack.Discord.Messages(harness.GeneralChannelID) {
+	for _, message := range stack.Discord.Messages(g.GeneralChannelID) {
 		if message.Content == "Goodbye hazel" {
 			return
 		}
@@ -356,79 +360,81 @@ func TestLeaveMessage(t *testing.T) {
 }
 
 func TestOpenTicketSurvivesMissingPanelChannel(t *testing.T) {
-	status, body := call(t, http.MethodPost, "/api/guilds/"+harness.GuildID+"/channels", map[string]any{
+	g := newGuild(t)
+	status, body := call(t, http.MethodPost, "/api/guilds/"+g.ID+"/channels", map[string]any{
 		"name": "Panel move", "purpose": "ticket-category",
-	}, stack.Cookie)
+	}, g.Cookie)
 	must(t, status, body, http.StatusCreated)
 	categoryID, _ := asMap(t, body)["id"].(string)
-	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/tickets", map[string]any{
+	status, body = call(t, http.MethodPut, "/api/guilds/"+g.ID+"/tickets", map[string]any{
 		"panelChannelId": "",
 		"panelTitle":     "Help",
 		"panelBody":      "Tell us what you need.",
 		"channels": []any{map[string]any{
 			"id": 0, "name": "Help", "purpose": "Tell us what you need.", "enabled": true,
-			"categoryId": categoryID, "supportRoleId": harness.ModRoleID,
+			"categoryId": categoryID, "supportRoleId": g.ModRoleID,
 		}},
-	}, stack.Cookie)
+	}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 
 	member := &discordgo.Member{
 		User:        &discordgo.User{ID: "444444444444444461", Username: "birch"},
-		Roles:       []string{harness.AdminRoleID},
+		Roles:       []string{g.AdminRoleID},
 		Permissions: domain.PermAdministrator,
 	}
-	click := componentInteraction(t, domain.TicketCustomID("open", 0), harness.AnnounceChannelID, member)
-	click.Message = &discordgo.Message{ID: "777777777777777780", ChannelID: harness.AnnounceChannelID}
+	click := componentInteraction(t, g, domain.TicketCustomID("open", 0), g.AnnounceChannelID, member)
+	click.Message = &discordgo.Message{ID: "777777777777777780", ChannelID: g.AnnounceChannelID}
 	stack.Bot.HandleInteraction(click)
 	reply, ok := stack.Discord.InteractionContent(click.ID)
 	if !ok || reply != "" {
 		t.Fatalf("open form %q", reply)
 	}
-	status, body = call(t, http.MethodGet, "/api/guilds/"+harness.GuildID, nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, "/api/guilds/"+g.ID, nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	tickets := asMap(t, body)["tickets"].(map[string]any)
-	if tickets["panelChannelId"] != harness.AnnounceChannelID {
+	if tickets["panelChannelId"] != g.AnnounceChannelID {
 		t.Fatalf("panel channel %v", tickets["panelChannelId"])
 	}
 
-	moved := componentInteraction(t, domain.TicketCustomID("open", 0), harness.GeneralChannelID, member)
-	moved.Message = &discordgo.Message{ID: "777777777777777781", ChannelID: harness.GeneralChannelID}
+	moved := componentInteraction(t, g, domain.TicketCustomID("open", 0), g.GeneralChannelID, member)
+	moved.Message = &discordgo.Message{ID: "777777777777777781", ChannelID: g.GeneralChannelID}
 	stack.Bot.HandleInteraction(moved)
 	reply, ok = stack.Discord.InteractionContent(moved.ID)
 	if !ok || reply != "" {
 		t.Fatalf("moved form %q", reply)
 	}
-	status, body = call(t, http.MethodGet, "/api/guilds/"+harness.GuildID, nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, "/api/guilds/"+g.ID, nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	tickets = asMap(t, body)["tickets"].(map[string]any)
-	if tickets["panelChannelId"] != harness.GeneralChannelID {
+	if tickets["panelChannelId"] != g.GeneralChannelID {
 		t.Fatalf("moved panel channel %v", tickets["panelChannelId"])
 	}
 }
 
 func TestDeleteButtonRemovesClosedTicketChannel(t *testing.T) {
-	status, body := call(t, http.MethodPost, "/api/guilds/"+harness.GuildID+"/channels", map[string]any{
+	g := newGuild(t)
+	status, body := call(t, http.MethodPost, "/api/guilds/"+g.ID+"/channels", map[string]any{
 		"name": "Delete test", "purpose": "ticket-category",
-	}, stack.Cookie)
+	}, g.Cookie)
 	must(t, status, body, http.StatusCreated)
 	categoryID, _ := asMap(t, body)["id"].(string)
-	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/tickets", map[string]any{
-		"panelChannelId": harness.GeneralChannelID,
+	status, body = call(t, http.MethodPut, "/api/guilds/"+g.ID+"/tickets", map[string]any{
+		"panelChannelId": g.GeneralChannelID,
 		"panelTitle":     "Help",
 		"panelBody":      "Tell us what you need.",
 		"channels": []any{map[string]any{
 			"id": 0, "name": "Help", "purpose": "Tell us what you need.", "enabled": true,
-			"categoryId": categoryID, "supportRoleId": harness.ModRoleID, "logChannelId": harness.AnnounceChannelID,
+			"categoryId": categoryID, "supportRoleId": g.ModRoleID, "logChannelId": g.AnnounceChannelID,
 		}},
-	}, stack.Cookie)
+	}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 
 	member := &discordgo.Member{
 		User:        &discordgo.User{ID: harness.UserID, Username: "acorn", GlobalName: harness.UserName},
-		Roles:       []string{harness.AdminRoleID},
+		Roles:       []string{g.AdminRoleID},
 		Permissions: domain.PermAdministrator,
 	}
-	openedID, opened := labelModalEvent(t, domain.TicketCustomID("form", 0), harness.GeneralChannelID, member, map[string]string{
+	openedID, opened := labelModalEvent(t, g, domain.TicketCustomID("form", 0), g.GeneralChannelID, member, map[string]string{
 		"subject": "Map pin",
 		"details": "The pin is missing.",
 	})
@@ -438,7 +444,7 @@ func TestDeleteButtonRemovesClosedTicketChannel(t *testing.T) {
 		t.Fatalf("open reply %q", reply)
 	}
 
-	status, body = call(t, http.MethodGet, "/api/guilds/"+harness.GuildID+"/tickets", nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, "/api/guilds/"+g.ID+"/tickets", nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	openItems, _ := asMap(t, body)["open"].([]any)
 	if len(openItems) != 1 {
@@ -454,22 +460,22 @@ func TestDeleteButtonRemovesClosedTicketChannel(t *testing.T) {
 	if len(messages) == 0 {
 		t.Fatal("ticket channel has no control message")
 	}
-	claim := componentInteraction(t, domain.TicketCustomID("claim", ticketID), channelID, member)
+	claim := componentInteraction(t, g, domain.TicketCustomID("claim", ticketID), channelID, member)
 	claim.Message = &discordgo.Message{ID: messages[0].ID, ChannelID: channelID}
 	stack.Bot.HandleInteraction(claim)
 	reply, ok = stack.Discord.InteractionContent(claim.ID)
 	if !ok || !strings.Contains(reply, "Claimed by <@"+harness.UserID+">") {
 		t.Fatalf("claim message %q", reply)
 	}
-	status, body = call(t, http.MethodGet, "/api/guilds/"+harness.GuildID+"/tickets", nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, "/api/guilds/"+g.ID+"/tickets", nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	openItems, _ = asMap(t, body)["open"].([]any)
 	if len(openItems) != 1 || openItems[0].(map[string]any)["claimerName"] == "" {
 		t.Fatalf("dashboard claim %s", body)
 	}
 
-	stack.Bot.HandleInteraction(componentInteraction(t, domain.TicketCustomID("close", ticketID), channelID, member))
-	closedID, closed := labelModalEvent(t, domain.TicketCustomID("close-form", ticketID), channelID, member, map[string]string{
+	stack.Bot.HandleInteraction(componentInteraction(t, g, domain.TicketCustomID("close", ticketID), channelID, member))
+	closedID, closed := labelModalEvent(t, g, domain.TicketCustomID("close-form", ticketID), channelID, member, map[string]string{
 		"reason": "Fixed the pin.",
 	})
 	stack.Bot.HandleGatewayEvent(closed)
@@ -478,11 +484,11 @@ func TestDeleteButtonRemovesClosedTicketChannel(t *testing.T) {
 		t.Fatalf("close reply %q", reply)
 	}
 
-	stack.Bot.HandleInteraction(componentInteraction(t, domain.TicketCustomID("delete", ticketID), channelID, member))
+	stack.Bot.HandleInteraction(componentInteraction(t, g, domain.TicketCustomID("delete", ticketID), channelID, member))
 	if _, found := stack.Discord.Channel(channelID); found {
 		t.Fatal("delete left the ticket channel")
 	}
-	status, body = call(t, http.MethodGet, "/api/guilds/"+harness.GuildID+"/tickets", nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, "/api/guilds/"+g.ID+"/tickets", nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	for _, raw := range asMap(t, body)["closed"].([]any) {
 		row := raw.(map[string]any)
@@ -494,27 +500,28 @@ func TestDeleteButtonRemovesClosedTicketChannel(t *testing.T) {
 }
 
 func TestLevels(t *testing.T) {
-	status, body := call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/levels", map[string]any{
+	g := newGuild(t)
+	status, body := call(t, http.MethodPut, "/api/guilds/"+g.ID+"/levels", map[string]any{
 		"enabled": true, "xpMin": 20, "xpMax": 20, "rateCount": 1, "rateSeconds": 60,
 		"announce": "off", "announceMinLevel": 0, "announceMultiple": 0,
 		"ignoredChannelIds": []string{}, "ignoredRoleIds": []string{},
-		"rewards": []map[string]any{{"level": 1, "roleId": harness.AdminRoleID}},
-	}, stack.Cookie)
+		"rewards": []map[string]any{{"level": 1, "roleId": g.AdminRoleID}},
+	}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 
 	const userID = "444444444444444461"
-	stack.Discord.AddMember(harness.GuildID, discordmock.Member{
+	stack.Discord.AddMember(g.ID, discordmock.Member{
 		ID: userID, Username: "pebble", GlobalName: "Pebble", Nick: "Pebble",
-		Roles: []string{harness.MemberRoleID},
+		Roles: []string{g.MemberRoleID},
 	})
 	stack.Bot.HandleMessage(&discordgo.MessageCreate{Message: &discordgo.Message{
-		ID: "level-msg-1", GuildID: harness.GuildID, ChannelID: harness.GeneralChannelID,
+		ID: "level-msg-1", GuildID: g.ID, ChannelID: g.GeneralChannelID,
 		Content: "hello canopy",
 		Author:  &discordgo.User{ID: userID, Username: "pebble", GlobalName: "Pebble"},
-		Member:  &discordgo.Member{Nick: "Pebble", Roles: []string{harness.MemberRoleID}},
+		Member:  &discordgo.Member{Nick: "Pebble", Roles: []string{g.MemberRoleID}},
 	}})
 
-	status, body = call(t, http.MethodGet, "/api/guilds/"+harness.GuildID+"/levels", nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, "/api/guilds/"+g.ID+"/levels", nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	board := asMap(t, body)["leaderboard"].([]any)
 	if len(board) != 1 {
@@ -525,16 +532,16 @@ func TestLevels(t *testing.T) {
 		t.Fatalf("standing %s", body)
 	}
 
-	interaction := levelAdd(t, userID, 80)
+	interaction := levelAdd(t, g, userID, 80)
 	stack.Bot.HandleInteraction(interaction)
 	assertReply(t, interaction.ID, "Added 80 XP. Pebble is level 1 with 100 XP.")
 
-	member, ok := stack.Discord.Member(harness.GuildID, userID)
-	if !ok || !containsRole(member.Roles, harness.AdminRoleID) {
+	member, ok := stack.Discord.Member(g.ID, userID)
+	if !ok || !containsRole(member.Roles, g.AdminRoleID) {
 		t.Fatalf("reward role missing: %+v", member.Roles)
 	}
 
-	status, body = call(t, http.MethodGet, "/api/guilds/"+harness.GuildID+"/levels?page=1", nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, "/api/guilds/"+g.ID+"/levels?page=1", nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	row = asMap(t, body)["leaderboard"].([]any)[0].(map[string]any)
 	if row["xp"] != float64(100) || row["level"] != float64(1) || row["rank"] != float64(1) {
@@ -546,9 +553,9 @@ func TestLevels(t *testing.T) {
 	}
 }
 
-func levelAdd(t *testing.T, userID string, amount int) *discordgo.InteractionCreate {
+func levelAdd(t *testing.T, g *harness.Guild, userID string, amount int) *discordgo.InteractionCreate {
 	t.Helper()
-	interaction := moderatorCommand(t, "level", harness.GeneralChannelID, &discordgo.ApplicationCommandInteractionDataOption{
+	interaction := moderatorCommand(t, g, "level", g.GeneralChannelID, &discordgo.ApplicationCommandInteractionDataOption{
 		Name: "add", Type: discordgo.ApplicationCommandOptionSubCommand,
 		Options: []*discordgo.ApplicationCommandInteractionDataOption{
 			userOption(userID),
@@ -561,7 +568,7 @@ func levelAdd(t *testing.T, userID string, amount int) *discordgo.InteractionCre
 			userID: {ID: userID, Username: "pebble", GlobalName: "Pebble"},
 		},
 		Members: map[string]*discordgo.Member{
-			userID: {Nick: "Pebble", Roles: []string{harness.MemberRoleID}, User: &discordgo.User{ID: userID, GlobalName: "Pebble"}},
+			userID: {Nick: "Pebble", Roles: []string{g.MemberRoleID}, User: &discordgo.User{ID: userID, GlobalName: "Pebble"}},
 		},
 	}
 	interaction.Data = data
@@ -569,23 +576,24 @@ func levelAdd(t *testing.T, userID string, amount int) *discordgo.InteractionCre
 }
 
 func TestTimedPurgeRuns(t *testing.T) {
+	g := newGuild(t)
 	ctx := t.Context()
-	guild := "/api/guilds/" + harness.GuildID
-	status, body := call(t, http.MethodPut, guild+"/purges/enabled", map[string]any{"enabled": true}, stack.Cookie)
+	guild := "/api/guilds/" + g.ID
+	status, body := call(t, http.MethodPut, guild+"/purges/enabled", map[string]any{"enabled": true}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 
 	channelID := "777777777777777796"
-	stack.Discord.AddChannel(harness.GuildID, channelID, "lobby", int(discordgo.ChannelTypeGuildText))
+	stack.Discord.AddChannel(g.ID, channelID, "lobby", int(discordgo.ChannelTypeGuildText))
 	member := stack.Discord.AddMessage(channelID, harness.TargetUserID, "member")
 	botMessage := stack.Discord.AddMessageAt(channelID, harness.BotUserID, "bot", time.Now(), true, false)
 	pinned := stack.Discord.AddMessageAt(channelID, harness.TargetUserID, "pin", time.Now(), false, true)
 	old := stack.Discord.AddMessageAt(channelID, harness.TargetUserID, "old", time.Now().Add(-15*24*time.Hour), false, false)
-	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": channelID, "preset": "1h"}, stack.Cookie)
+	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": channelID, "preset": "1h"}, g.Cookie)
 	must(t, status, body, http.StatusOK)
-	if err := stack.MakePurgeDue(ctx, harness.GuildID, channelID); err != nil {
+	if err := stack.MakePurgeDue(ctx, g.ID, channelID); err != nil {
 		t.Fatal(err)
 	}
-	_, casesBefore := call(t, http.MethodGet, guild+"/cases", nil, stack.Cookie)
+	_, casesBefore := call(t, http.MethodGet, guild+"/cases", nil, g.Cookie)
 	stack.Bot.RunDuePurges(ctx)
 	left := map[string]bool{}
 	for _, message := range stack.Discord.Messages(channelID) {
@@ -594,11 +602,11 @@ func TestTimedPurgeRuns(t *testing.T) {
 	if left[member] || left[botMessage] || left[pinned] || !left[old] || len(left) != 1 {
 		t.Fatalf("messages after wipe %#v", left)
 	}
-	_, casesAfter := call(t, http.MethodGet, guild+"/cases", nil, stack.Cookie)
+	_, casesAfter := call(t, http.MethodGet, guild+"/cases", nil, g.Cookie)
 	if string(casesBefore) != string(casesAfter) {
 		t.Fatalf("purge opened a case\nbefore %s\nafter %s", casesBefore, casesAfter)
 	}
-	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, guild+"/purges", nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	row := findRow(t, body, "schedules", channelID)
 	if row["removed"] != float64(3) || row["skipped"] != float64(1) || row["error"] != "" {
@@ -606,13 +614,13 @@ func TestTimedPurgeRuns(t *testing.T) {
 	}
 
 	wideID := "777777777777777797"
-	stack.Discord.AddChannel(harness.GuildID, wideID, "wide", int(discordgo.ChannelTypeGuildText))
+	stack.Discord.AddChannel(g.ID, wideID, "wide", int(discordgo.ChannelTypeGuildText))
 	for i := 0; i < 150; i++ {
 		stack.Discord.AddMessage(wideID, harness.TargetUserID, fmt.Sprintf("m%d", i))
 	}
-	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": wideID, "preset": "4h"}, stack.Cookie)
+	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": wideID, "preset": "4h"}, g.Cookie)
 	must(t, status, body, http.StatusOK)
-	if err := stack.MakePurgeDue(ctx, harness.GuildID, wideID); err != nil {
+	if err := stack.MakePurgeDue(ctx, g.ID, wideID); err != nil {
 		t.Fatal(err)
 	}
 	stack.Bot.RunDuePurges(ctx)
@@ -621,19 +629,19 @@ func TestTimedPurgeRuns(t *testing.T) {
 	}
 
 	blockedID := "777777777777777798"
-	stack.Discord.AddChannel(harness.GuildID, blockedID, "blocked", int(discordgo.ChannelTypeGuildText))
+	stack.Discord.AddChannel(g.ID, blockedID, "blocked", int(discordgo.ChannelTypeGuildText))
 	kept := stack.Discord.AddMessage(blockedID, harness.TargetUserID, "stay")
-	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": blockedID, "preset": "1h"}, stack.Cookie)
+	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": blockedID, "preset": "1h"}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	stack.Discord.ForbidChannel(blockedID)
-	if err := stack.MakePurgeDue(ctx, harness.GuildID, blockedID); err != nil {
+	if err := stack.MakePurgeDue(ctx, g.ID, blockedID); err != nil {
 		t.Fatal(err)
 	}
 	stack.Bot.RunDuePurges(ctx)
 	if len(stack.Discord.Messages(blockedID)) != 1 || stack.Discord.Messages(blockedID)[0].ID != kept {
 		t.Fatal("forbidden channel lost a message")
 	}
-	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, guild+"/purges", nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	if findRow(t, body, "schedules", blockedID)["error"] == "" {
 		t.Fatalf("missing failure %s", body)
@@ -644,46 +652,46 @@ func TestTimedPurgeRuns(t *testing.T) {
 	}
 
 	goneID := "777777777777777799"
-	stack.Discord.AddChannel(harness.GuildID, goneID, "gone", int(discordgo.ChannelTypeGuildText))
-	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": goneID, "preset": "1h"}, stack.Cookie)
+	stack.Discord.AddChannel(g.ID, goneID, "gone", int(discordgo.ChannelTypeGuildText))
+	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": goneID, "preset": "1h"}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	stack.Discord.RemoveChannel(goneID)
-	if err := stack.MakePurgeDue(ctx, harness.GuildID, goneID); err != nil {
+	if err := stack.MakePurgeDue(ctx, g.ID, goneID); err != nil {
 		t.Fatal(err)
 	}
 	stack.Bot.RunDuePurges(ctx)
-	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, guild+"/purges", nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	if findRow(t, body, "schedules", goneID)["state"] != "missing" {
 		t.Fatalf("missing channel %s", body)
 	}
 	stack.Bot.RunDuePurges(ctx)
-	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, guild+"/purges", nil, g.Cookie)
 	if findRow(t, body, "schedules", goneID)["state"] != "missing" {
 		t.Fatalf("missing channel was claimed again %s", body)
 	}
 
 	firstID := "777777777777777800"
 	secondID := "777777777777777801"
-	stack.Discord.AddChannel(harness.GuildID, firstID, "first", int(discordgo.ChannelTypeGuildText))
-	stack.Discord.AddChannel(harness.GuildID, secondID, "second", int(discordgo.ChannelTypeGuildText))
+	stack.Discord.AddChannel(g.ID, firstID, "first", int(discordgo.ChannelTypeGuildText))
+	stack.Discord.AddChannel(g.ID, secondID, "second", int(discordgo.ChannelTypeGuildText))
 	stack.Discord.AddMessage(firstID, harness.TargetUserID, "one")
 	secondMessage := stack.Discord.AddMessage(secondID, harness.TargetUserID, "two")
-	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": firstID, "preset": "1h"}, stack.Cookie)
+	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": firstID, "preset": "1h"}, g.Cookie)
 	must(t, status, body, http.StatusOK)
-	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": secondID, "preset": "4h"}, stack.Cookie)
+	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": secondID, "preset": "4h"}, g.Cookie)
 	must(t, status, body, http.StatusOK)
-	if err := stack.MakePurgeDue(ctx, harness.GuildID, firstID); err != nil {
+	if err := stack.MakePurgeDue(ctx, g.ID, firstID); err != nil {
 		t.Fatal(err)
 	}
-	if err := stack.MakePurgeDue(ctx, harness.GuildID, secondID); err != nil {
+	if err := stack.MakePurgeDue(ctx, g.ID, secondID); err != nil {
 		t.Fatal(err)
 	}
 	stack.Bot.RunDuePurges(ctx)
 	if len(stack.Discord.Messages(firstID)) != 0 || len(stack.Discord.Messages(secondID)) != 1 {
 		t.Fatalf("first %d second %d", len(stack.Discord.Messages(firstID)), len(stack.Discord.Messages(secondID)))
 	}
-	status, body = call(t, http.MethodDelete, guild+"/purges/"+secondID, nil, stack.Cookie)
+	status, body = call(t, http.MethodDelete, guild+"/purges/"+secondID, nil, g.Cookie)
 	if status != http.StatusNoContent {
 		t.Fatalf("remove second %d %s", status, body)
 	}
@@ -692,14 +700,14 @@ func TestTimedPurgeRuns(t *testing.T) {
 		t.Fatal("removed schedule still wiped")
 	}
 
-	status, body = call(t, http.MethodPut, guild+"/purges/enabled", map[string]any{"enabled": false}, stack.Cookie)
+	status, body = call(t, http.MethodPut, guild+"/purges/enabled", map[string]any{"enabled": false}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	pausedID := "777777777777777802"
-	stack.Discord.AddChannel(harness.GuildID, pausedID, "paused", int(discordgo.ChannelTypeGuildText))
+	stack.Discord.AddChannel(g.ID, pausedID, "paused", int(discordgo.ChannelTypeGuildText))
 	stack.Discord.AddMessage(pausedID, harness.TargetUserID, "pause")
-	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": pausedID, "preset": "1h"}, stack.Cookie)
+	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": pausedID, "preset": "1h"}, g.Cookie)
 	must(t, status, body, http.StatusOK)
-	if err := stack.MakePurgeDue(ctx, harness.GuildID, pausedID); err != nil {
+	if err := stack.MakePurgeDue(ctx, g.ID, pausedID); err != nil {
 		t.Fatal(err)
 	}
 	stack.Bot.RunDuePurges(ctx)
@@ -709,19 +717,20 @@ func TestTimedPurgeRuns(t *testing.T) {
 }
 
 func TestTimedPurgeResumesAfterRestart(t *testing.T) {
+	g := newGuild(t)
 	ctx := t.Context()
-	guild := "/api/guilds/" + harness.GuildID
-	status, body := call(t, http.MethodPut, guild+"/purges/enabled", map[string]any{"enabled": true}, stack.Cookie)
+	guild := "/api/guilds/" + g.ID
+	status, body := call(t, http.MethodPut, guild+"/purges/enabled", map[string]any{"enabled": true}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 
 	channelID := "777777777777777803"
-	stack.Discord.AddChannel(harness.GuildID, channelID, "resume", int(discordgo.ChannelTypeGuildText))
+	stack.Discord.AddChannel(g.ID, channelID, "resume", int(discordgo.ChannelTypeGuildText))
 	stack.Discord.AddMessage(channelID, harness.TargetUserID, "older")
 	stack.Discord.AddMessage(channelID, harness.TargetUserID, "old")
 	cursor := stack.Discord.AddMessage(channelID, harness.TargetUserID, "posted after the wipe started")
-	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": channelID, "preset": "1h"}, stack.Cookie)
+	status, body = call(t, http.MethodPost, guild+"/purges", map[string]any{"channelId": channelID, "preset": "1h"}, g.Cookie)
 	must(t, status, body, http.StatusOK)
-	if err := stack.InterruptPurge(ctx, harness.GuildID, channelID, cursor, 5); err != nil {
+	if err := stack.InterruptPurge(ctx, g.ID, channelID, cursor, 5); err != nil {
 		t.Fatal(err)
 	}
 	if err := stack.Restart(ctx); err != nil {
@@ -733,7 +742,7 @@ func TestTimedPurgeResumesAfterRestart(t *testing.T) {
 	if len(left) != 1 || left[0].ID != cursor {
 		t.Fatalf("resume should only wipe messages older than the cursor, left %#v", left)
 	}
-	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, guild+"/purges", nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	row := findRow(t, body, "schedules", channelID)
 	if row["state"] != "scheduled" || row["removed"] != float64(7) {
@@ -742,18 +751,19 @@ func TestTimedPurgeResumesAfterRestart(t *testing.T) {
 }
 
 func TestMessageLifetimeRuns(t *testing.T) {
+	g := newGuild(t)
 	ctx := t.Context()
-	guild := "/api/guilds/" + harness.GuildID
-	status, body := call(t, http.MethodPut, guild+"/purges/enabled", map[string]any{"enabled": true}, stack.Cookie)
+	guild := "/api/guilds/" + g.ID
+	status, body := call(t, http.MethodPut, guild+"/purges/enabled", map[string]any{"enabled": true}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 
 	channelID := "777777777777777804"
-	stack.Discord.AddChannel(harness.GuildID, channelID, "fleeting", int(discordgo.ChannelTypeGuildText))
+	stack.Discord.AddChannel(g.ID, channelID, "fleeting", int(discordgo.ChannelTypeGuildText))
 	ancient := stack.Discord.AddMessageAt(channelID, harness.TargetUserID, "ancient", time.Now().Add(-15*24*time.Hour), false, false)
 	expired := stack.Discord.AddMessageAt(channelID, harness.TargetUserID, "expired", time.Now().Add(-2*time.Hour), false, false)
 	almost := stack.Discord.AddMessageAt(channelID, harness.UserID, "almost", time.Now().Add(-50*time.Minute), false, false)
 	fresh := stack.Discord.AddMessage(channelID, harness.UserID, "fresh")
-	status, body = call(t, http.MethodPost, guild+"/purges/lifetimes", map[string]any{"channelId": channelID, "preset": "1h"}, stack.Cookie)
+	status, body = call(t, http.MethodPost, guild+"/purges/lifetimes", map[string]any{"channelId": channelID, "preset": "1h"}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	stack.Bot.RunDueExpiries(ctx)
 	left := map[string]bool{}
@@ -769,7 +779,7 @@ func TestMessageLifetimeRuns(t *testing.T) {
 		t.Fatal("a sweep ran before it was due")
 	}
 	late := stack.Discord.AddMessageAt(channelID, harness.TargetUserID, "late", time.Now().Add(-61*time.Minute), false, false)
-	if err := stack.MakeExpiryDue(ctx, harness.GuildID, channelID); err != nil {
+	if err := stack.MakeExpiryDue(ctx, g.ID, channelID); err != nil {
 		t.Fatal(err)
 	}
 	stack.Bot.RunDueExpiries(ctx)
@@ -778,7 +788,7 @@ func TestMessageLifetimeRuns(t *testing.T) {
 			t.Fatal("a message past its lifetime stayed")
 		}
 	}
-	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, guild+"/purges", nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	row := findRow(t, body, "lifetimes", channelID)
 	if row["state"] != "active" || row["removed"] != float64(2) || row["error"] != "" || row["lastSweepAt"] == nil {
@@ -786,12 +796,12 @@ func TestMessageLifetimeRuns(t *testing.T) {
 	}
 
 	wideID := "777777777777777805"
-	stack.Discord.AddChannel(harness.GuildID, wideID, "busy", int(discordgo.ChannelTypeGuildText))
+	stack.Discord.AddChannel(g.ID, wideID, "busy", int(discordgo.ChannelTypeGuildText))
 	for i := 0; i < 150; i++ {
 		stack.Discord.AddMessageAt(wideID, harness.TargetUserID, fmt.Sprintf("m%d", i), time.Now().Add(-20*time.Minute), false, false)
 	}
 	keep := stack.Discord.AddMessage(wideID, harness.TargetUserID, "keep")
-	status, body = call(t, http.MethodPost, guild+"/purges/lifetimes", map[string]any{"channelId": wideID, "preset": "15m"}, stack.Cookie)
+	status, body = call(t, http.MethodPost, guild+"/purges/lifetimes", map[string]any{"channelId": wideID, "preset": "15m"}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	stack.Bot.RunDueExpiries(ctx)
 	if got := stack.Discord.Messages(wideID); len(got) != 1 || got[0].ID != keep {
@@ -799,23 +809,23 @@ func TestMessageLifetimeRuns(t *testing.T) {
 	}
 
 	goneID := "777777777777777806"
-	stack.Discord.AddChannel(harness.GuildID, goneID, "vanished", int(discordgo.ChannelTypeGuildText))
-	status, body = call(t, http.MethodPost, guild+"/purges/lifetimes", map[string]any{"channelId": goneID, "preset": "1h"}, stack.Cookie)
+	stack.Discord.AddChannel(g.ID, goneID, "vanished", int(discordgo.ChannelTypeGuildText))
+	status, body = call(t, http.MethodPost, guild+"/purges/lifetimes", map[string]any{"channelId": goneID, "preset": "1h"}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	stack.Discord.RemoveChannel(goneID)
 	stack.Bot.RunDueExpiries(ctx)
-	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, guild+"/purges", nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	if findRow(t, body, "lifetimes", goneID)["state"] != "missing" {
 		t.Fatalf("missing channel %s", body)
 	}
 
-	status, body = call(t, http.MethodPut, guild+"/purges/enabled", map[string]any{"enabled": false}, stack.Cookie)
+	status, body = call(t, http.MethodPut, guild+"/purges/enabled", map[string]any{"enabled": false}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	pausedID := "777777777777777807"
-	stack.Discord.AddChannel(harness.GuildID, pausedID, "resting", int(discordgo.ChannelTypeGuildText))
+	stack.Discord.AddChannel(g.ID, pausedID, "resting", int(discordgo.ChannelTypeGuildText))
 	stack.Discord.AddMessageAt(pausedID, harness.TargetUserID, "old enough", time.Now().Add(-2*time.Hour), false, false)
-	status, body = call(t, http.MethodPost, guild+"/purges/lifetimes", map[string]any{"channelId": pausedID, "preset": "1h"}, stack.Cookie)
+	status, body = call(t, http.MethodPost, guild+"/purges/lifetimes", map[string]any{"channelId": pausedID, "preset": "1h"}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	if asMap(t, body)["state"] != "paused" {
 		t.Fatalf("paused lifetime %s", body)
@@ -827,16 +837,17 @@ func TestMessageLifetimeRuns(t *testing.T) {
 }
 
 func TestSelfDestructRuns(t *testing.T) {
+	g := newGuild(t)
 	ctx := t.Context()
-	guild := "/api/guilds/" + harness.GuildID
-	status, body := call(t, http.MethodPut, guild+"/purges/enabled", map[string]any{"enabled": true}, stack.Cookie)
+	guild := "/api/guilds/" + g.ID
+	status, body := call(t, http.MethodPut, guild+"/purges/enabled", map[string]any{"enabled": true}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 
 	channelID := "777777777777777810"
-	stack.Discord.AddChannel(harness.GuildID, channelID, "ephemeral", int(discordgo.ChannelTypeGuildText))
+	stack.Discord.AddChannel(g.ID, channelID, "ephemeral", int(discordgo.ChannelTypeGuildText))
 	earlier := stack.Discord.AddMessageAt(channelID, harness.TargetUserID, "earlier", time.Now().Add(-3*time.Hour), false, false)
 	ancient := stack.Discord.AddMessageAt(channelID, harness.TargetUserID, "ancient", time.Now().Add(-15*24*time.Hour), false, false)
-	status, body = call(t, http.MethodPost, guild+"/purges/self-destruct", map[string]any{"channelId": channelID, "preset": "1h"}, stack.Cookie)
+	status, body = call(t, http.MethodPost, guild+"/purges/self-destruct", map[string]any{"channelId": channelID, "preset": "1h"}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	saved := asMap(t, body)
 	if saved["state"] != "active" || saved["backlogAt"] == nil {
@@ -846,7 +857,7 @@ func TestSelfDestructRuns(t *testing.T) {
 	post := func(authorID string, bot bool, content string) string {
 		id := stack.Discord.AddMessage(channelID, authorID, content)
 		stack.Bot.HandleMessage(&discordgo.MessageCreate{Message: &discordgo.Message{
-			ID: id, ChannelID: channelID, GuildID: harness.GuildID, Content: content, Timestamp: time.Now(),
+			ID: id, ChannelID: channelID, GuildID: g.ID, Content: content, Timestamp: time.Now(),
 			Author: &discordgo.User{ID: authorID, Bot: bot},
 		}})
 		return id
@@ -857,7 +868,7 @@ func TestSelfDestructRuns(t *testing.T) {
 	if len(stack.Discord.Messages(channelID)) != 4 {
 		t.Fatal("a post self-destructed before its timer ran out")
 	}
-	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, guild+"/purges", nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	if row := findRow(t, body, "selfDestructs", channelID); row["waiting"] != float64(2) {
 		t.Fatalf("waiting posts %s", body)
@@ -875,14 +886,14 @@ func TestSelfDestructRuns(t *testing.T) {
 		t.Fatalf("after post timers %#v", left)
 	}
 
-	if err := stack.MakeBacklogDue(ctx, harness.GuildID, channelID); err != nil {
+	if err := stack.MakeBacklogDue(ctx, g.ID, channelID); err != nil {
 		t.Fatal(err)
 	}
 	stack.Bot.RunSelfDestructs(ctx)
 	if got := stack.Discord.Messages(channelID); len(got) != 1 || got[0].ID != ancient {
 		t.Fatalf("after the backlog %#v", got)
 	}
-	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, guild+"/purges", nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	row := findRow(t, body, "selfDestructs", channelID)
 	if row["waiting"] != float64(0) || row["removed"] != float64(3) || row["backlogAt"] != nil || row["error"] != "" {
@@ -890,44 +901,44 @@ func TestSelfDestructRuns(t *testing.T) {
 	}
 
 	stack.Bot.HandleMessage(&discordgo.MessageCreate{Message: &discordgo.Message{
-		ID: "1300000000000000001", ChannelID: channelID, GuildID: harness.GuildID, Timestamp: time.Now(),
+		ID: "1300000000000000001", ChannelID: channelID, GuildID: g.ID, Timestamp: time.Now(),
 		Author: &discordgo.User{ID: harness.TargetUserID},
 	}})
 	if err := stack.MakeSelfDestructsDue(ctx, channelID); err != nil {
 		t.Fatal(err)
 	}
 	stack.Bot.RunSelfDestructs(ctx)
-	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, guild+"/purges", nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	if row := findRow(t, body, "selfDestructs", channelID); row["waiting"] != float64(0) || row["error"] != "" {
 		t.Fatalf("an already-deleted post kept its timer %s", body)
 	}
 
-	status, body = call(t, http.MethodPost, guild+"/purges/self-destruct", map[string]any{"channelId": channelID, "preset": "24h"}, stack.Cookie)
+	status, body = call(t, http.MethodPost, guild+"/purges/self-destruct", map[string]any{"channelId": channelID, "preset": "24h"}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	if asMap(t, body)["backlogAt"] != nil {
 		t.Fatalf("a second save armed the backlog again %s", body)
 	}
 
 	goneID := "777777777777777811"
-	stack.Discord.AddChannel(harness.GuildID, goneID, "poof", int(discordgo.ChannelTypeGuildText))
-	status, body = call(t, http.MethodPost, guild+"/purges/self-destruct", map[string]any{"channelId": goneID, "preset": "1h"}, stack.Cookie)
+	stack.Discord.AddChannel(g.ID, goneID, "poof", int(discordgo.ChannelTypeGuildText))
+	status, body = call(t, http.MethodPost, guild+"/purges/self-destruct", map[string]any{"channelId": goneID, "preset": "1h"}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	stack.Discord.RemoveChannel(goneID)
-	if err := stack.MakeBacklogDue(ctx, harness.GuildID, goneID); err != nil {
+	if err := stack.MakeBacklogDue(ctx, g.ID, goneID); err != nil {
 		t.Fatal(err)
 	}
 	stack.Bot.RunSelfDestructs(ctx)
-	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, guild+"/purges", nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	if findRow(t, body, "selfDestructs", goneID)["state"] != "missing" {
 		t.Fatalf("missing channel %s", body)
 	}
 
-	status, body = call(t, http.MethodPut, guild+"/purges/enabled", map[string]any{"enabled": false}, stack.Cookie)
+	status, body = call(t, http.MethodPut, guild+"/purges/enabled", map[string]any{"enabled": false}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	post(harness.TargetUserID, false, "while paused")
-	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, guild+"/purges", nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	row = findRow(t, body, "selfDestructs", channelID)
 	if row["state"] != "paused" || row["waiting"] != float64(0) {
@@ -936,55 +947,56 @@ func TestSelfDestructRuns(t *testing.T) {
 }
 
 func TestTicketLanes(t *testing.T) {
-	status, body := call(t, http.MethodGet, "/api/guilds/"+harness.GuildID, nil, stack.Cookie)
+	g := newGuild(t)
+	status, body := call(t, http.MethodGet, "/api/guilds/"+g.ID, nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	guild := asMap(t, body)["guild"].(map[string]any)
-	guild["modRoleId"] = harness.ModRoleID
-	guild["adminRoleId"] = harness.AdminRoleID
-	status, body = call(t, http.MethodPatch, "/api/guilds/"+harness.GuildID, guild, stack.Cookie)
+	guild["modRoleId"] = g.ModRoleID
+	guild["adminRoleId"] = g.AdminRoleID
+	status, body = call(t, http.MethodPatch, "/api/guilds/"+g.ID, guild, g.Cookie)
 	must(t, status, body, http.StatusOK)
 
-	billingCategory := makeCategory(t, "Lane billing")
-	accountCategory := makeCategory(t, "Lane account")
-	fullCategory := makeCategory(t, "Lane full")
+	billingCategory := makeCategory(t, g, "Lane billing")
+	accountCategory := makeCategory(t, g, "Lane account")
+	fullCategory := makeCategory(t, g, "Lane full")
 	otherRole := "888888888888888885"
-	stack.Discord.AddRole(harness.GuildID, otherRole, "Other support", 12, false)
+	stack.Discord.AddRole(g.ID, otherRole, "Other support", 12, false)
 	for n := 0; n < 50; n++ {
-		stack.Discord.AddChildChannel(harness.GuildID, fullCategory, fmt.Sprintf("full-%d", n))
+		stack.Discord.AddChildChannel(g.ID, fullCategory, fmt.Sprintf("full-%d", n))
 	}
 
-	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/tickets", map[string]any{
-		"enabled": true, "panelChannelId": harness.GeneralChannelID, "panelTitle": "Help", "panelBody": "Tell us what you need.",
-		"channels": []any{ticketChannel(0, "Help", "Tell us what you need.", billingCategory, harness.MemberRoleID, harness.AnnounceChannelID)},
-	}, stack.Cookie)
+	status, body = call(t, http.MethodPut, "/api/guilds/"+g.ID+"/tickets", map[string]any{
+		"enabled": true, "panelChannelId": g.GeneralChannelID, "panelTitle": "Help", "panelBody": "Tell us what you need.",
+		"channels": []any{ticketChannel(0, "Help", "Tell us what you need.", billingCategory, g.MemberRoleID, g.AnnounceChannelID)},
+	}, g.Cookie)
 	must(t, status, body, http.StatusOK)
-	status, body = call(t, http.MethodPost, "/api/guilds/"+harness.GuildID+"/tickets/panel", nil, stack.Cookie)
+	status, body = call(t, http.MethodPost, "/api/guilds/"+g.ID+"/tickets/panel", nil, g.Cookie)
 	if status != http.StatusNoContent {
 		t.Fatalf("panel %d %s", status, body)
 	}
-	panel := newestPanel(t, harness.GeneralChannelID)
+	panel := newestPanel(t, g.GeneralChannelID)
 	if !containsString(panel.Labels, "Open a ticket") || len(panel.CustomIDs) != 1 || !strings.HasPrefix(panel.CustomIDs[0], "sb:ticket:open:") {
 		t.Fatalf("one button %#v", panel)
 	}
 
-	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/tickets", map[string]any{
-		"enabled": true, "panelChannelId": harness.GeneralChannelID, "panelTitle": "Help", "panelBody": "Tell us what you need.",
+	status, body = call(t, http.MethodPut, "/api/guilds/"+g.ID+"/tickets", map[string]any{
+		"enabled": true, "panelChannelId": g.GeneralChannelID, "panelTitle": "Help", "panelBody": "Tell us what you need.",
 		"channels": []any{
-			ticketChannel(0, "Billing", "Bills and refunds", billingCategory, harness.MemberRoleID, harness.AnnounceChannelID),
+			ticketChannel(0, "Billing", "Bills and refunds", billingCategory, g.MemberRoleID, g.AnnounceChannelID),
 			ticketChannel(0, "Account help", "Login and access", accountCategory, otherRole, ""),
-			ticketChannel(0, "Overflow", "This category is full", fullCategory, harness.MemberRoleID, ""),
+			ticketChannel(0, "Overflow", "This category is full", fullCategory, g.MemberRoleID, ""),
 		},
-	}, stack.Cookie)
+	}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	saved := asMap(t, body)["channels"].([]any)
 	billingID := int64(saved[0].(map[string]any)["id"].(float64))
 	accountID := int64(saved[1].(map[string]any)["id"].(float64))
 	fullID := int64(saved[2].(map[string]any)["id"].(float64))
-	status, body = call(t, http.MethodPost, "/api/guilds/"+harness.GuildID+"/tickets/panel", nil, stack.Cookie)
+	status, body = call(t, http.MethodPost, "/api/guilds/"+g.ID+"/tickets/panel", nil, g.Cookie)
 	if status != http.StatusNoContent {
 		t.Fatalf("panel %d %s", status, body)
 	}
-	panel = newestPanel(t, harness.GeneralChannelID)
+	panel = newestPanel(t, g.GeneralChannelID)
 	if !containsString(panel.Labels, "Billing") || !containsString(panel.Labels, "Account help") || containsString(panel.Labels, "Open a ticket") {
 		t.Fatalf("named buttons %#v", panel)
 	}
@@ -992,8 +1004,8 @@ func TestTicketLanes(t *testing.T) {
 		t.Fatalf("panel text %q", panel.Content)
 	}
 
-	member := &discordgo.Member{User: &discordgo.User{ID: "444444444444444471", Username: "maple"}, Roles: []string{harness.MemberRoleID}}
-	legacy := componentInteraction(t, domain.TicketCustomID("open", 0), harness.GeneralChannelID, member)
+	member := &discordgo.Member{User: &discordgo.User{ID: "444444444444444471", Username: "maple"}, Roles: []string{g.MemberRoleID}}
+	legacy := componentInteraction(t, g, domain.TicketCustomID("open", 0), g.GeneralChannelID, member)
 	stack.Bot.HandleInteraction(legacy)
 	reply, ok := stack.Discord.InteractionContent(legacy.ID)
 	if !ok || reply != "Choose a ticket channel." {
@@ -1003,15 +1015,15 @@ func TestTicketLanes(t *testing.T) {
 		t.Fatalf("lane select %v", stack.Discord.InteractionCustomIDs(legacy.ID))
 	}
 
-	openLane(t, member, billingID, "Bill question", "The charge is wrong.")
-	openLane(t, member, accountID, "Login", "I cannot sign in.")
-	again := submitLane(t, member, billingID, "Another bill", "Still wrong.")
+	openLane(t, g, member, billingID, "Bill question", "The charge is wrong.")
+	openLane(t, g, member, accountID, "Login", "I cannot sign in.")
+	again := submitLane(t, g, member, billingID, "Another bill", "Still wrong.")
 	reply, ok = stack.Discord.InteractionContent(again)
 	if !ok || !strings.Contains(reply, "You already have ticket") || !strings.Contains(reply, "open") {
 		t.Fatalf("second open %q", reply)
 	}
 
-	status, body = call(t, http.MethodGet, "/api/guilds/"+harness.GuildID+"/tickets", nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, "/api/guilds/"+g.ID+"/tickets", nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	openItems := asMap(t, body)["open"].([]any)
 	var billingTicket map[string]any
@@ -1034,27 +1046,27 @@ func TestTicketLanes(t *testing.T) {
 	}
 	view := int64(discordgo.PermissionViewChannel)
 	manage := int64(discordgo.PermissionManageChannels)
-	if !stack.Discord.Allows(channelID, harness.MemberRoleID, view) || !stack.Discord.Allows(channelID, harness.ModRoleID, view) || !stack.Discord.Allows(channelID, harness.AdminRoleID, view) {
+	if !stack.Discord.Allows(channelID, g.MemberRoleID, view) || !stack.Discord.Allows(channelID, g.ModRoleID, view) || !stack.Discord.Allows(channelID, g.AdminRoleID, view) {
 		t.Fatal("support, mod, or admin cannot view the billing ticket")
 	}
-	if !stack.Discord.Denies(channelID, harness.GuildID, view) {
+	if !stack.Discord.Denies(channelID, g.ID, view) {
 		t.Fatal("everyone can view the billing ticket")
 	}
-	if stack.Discord.Allows(channelID, otherRole, view) || stack.Discord.Allows(channelID, harness.ModRoleID, manage) {
+	if stack.Discord.Allows(channelID, otherRole, view) || stack.Discord.Allows(channelID, g.ModRoleID, manage) {
 		t.Fatal("the other support role can view billing, or a staff role can manage the channel")
 	}
 
 	other := &discordgo.Member{User: &discordgo.User{ID: "444444444444444472", Username: "cedar"}, Roles: []string{otherRole}}
 	ticketID := int64(billingTicket["id"].(float64))
-	claim := componentInteraction(t, domain.TicketCustomID("claim", ticketID), channelID, other)
+	claim := componentInteraction(t, g, domain.TicketCustomID("claim", ticketID), channelID, other)
 	claim.Message = &discordgo.Message{ID: "777777777777777790", ChannelID: channelID}
 	stack.Bot.HandleInteraction(claim)
 	reply, ok = stack.Discord.InteractionContent(claim.ID)
 	if !ok || reply != "You don't have permission to do that." {
 		t.Fatalf("other role claim %q", reply)
 	}
-	mod := &discordgo.Member{User: &discordgo.User{ID: "444444444444444473", Username: "spruce"}, Roles: []string{harness.ModRoleID}}
-	claim = componentInteraction(t, domain.TicketCustomID("claim", ticketID), channelID, mod)
+	mod := &discordgo.Member{User: &discordgo.User{ID: "444444444444444473", Username: "spruce"}, Roles: []string{g.ModRoleID}}
+	claim = componentInteraction(t, g, domain.TicketCustomID("claim", ticketID), channelID, mod)
 	claim.Message = &discordgo.Message{ID: "777777777777777790", ChannelID: channelID}
 	stack.Bot.HandleInteraction(claim)
 	reply, ok = stack.Discord.InteractionContent(claim.ID)
@@ -1062,11 +1074,11 @@ func TestTicketLanes(t *testing.T) {
 		t.Fatalf("mod claim %q", reply)
 	}
 
-	stack.Bot.HandleInteraction(componentInteraction(t, domain.TicketCustomID("close", ticketID), channelID, mod))
-	closedID, closed := labelModalEvent(t, domain.TicketCustomID("close-form", ticketID), channelID, mod, map[string]string{"reason": "Refunded."})
+	stack.Bot.HandleInteraction(componentInteraction(t, g, domain.TicketCustomID("close", ticketID), channelID, mod))
+	closedID, closed := labelModalEvent(t, g, domain.TicketCustomID("close-form", ticketID), channelID, mod, map[string]string{"reason": "Refunded."})
 	stack.Bot.HandleGatewayEvent(closed)
 	foundTranscript := false
-	for _, message := range stack.Discord.Messages(harness.AnnounceChannelID) {
+	for _, message := range stack.Discord.Messages(g.AnnounceChannelID) {
 		if strings.Contains(message.Content, "Channel: Billing") && strings.Contains(message.Content, "Purpose: Bills and refunds") {
 			foundTranscript = true
 		}
@@ -1078,42 +1090,42 @@ func TestTicketLanes(t *testing.T) {
 	if !ok || !strings.Contains(reply, "will be deleted in 10 seconds") {
 		t.Fatalf("close %q", reply)
 	}
-	reopen := componentInteraction(t, domain.TicketCustomID("reopen", ticketID), channelID, mod)
+	reopen := componentInteraction(t, g, domain.TicketCustomID("reopen", ticketID), channelID, mod)
 	reopen.Message = &discordgo.Message{ID: "777777777777777791", ChannelID: channelID}
 	stack.Bot.HandleInteraction(reopen)
-	if !stack.Discord.Allows(channelID, harness.MemberRoleID, view) || !stack.Discord.Allows(channelID, harness.ModRoleID, view) {
+	if !stack.Discord.Allows(channelID, g.MemberRoleID, view) || !stack.Discord.Allows(channelID, g.ModRoleID, view) {
 		t.Fatal("reopen dropped the staff overwrites")
 	}
 
-	fullMember := &discordgo.Member{User: &discordgo.User{ID: "444444444444444474", Username: "pine"}, Roles: []string{harness.MemberRoleID}}
-	fullOpen := submitLane(t, fullMember, fullID, "Nowhere", "The category is full.")
+	fullMember := &discordgo.Member{User: &discordgo.User{ID: "444444444444444474", Username: "pine"}, Roles: []string{g.MemberRoleID}}
+	fullOpen := submitLane(t, g, fullMember, fullID, "Nowhere", "The category is full.")
 	reply, ok = stack.Discord.InteractionContent(fullOpen)
 	if !ok || reply != "This category is full. Discord allows 50 channels in a category. Close or delete a ticket, then try again." {
 		t.Fatalf("full category %q", reply)
 	}
 
-	status, body = call(t, http.MethodPut, "/api/guilds/"+harness.GuildID+"/tickets", map[string]any{
-		"enabled": true, "panelChannelId": harness.GeneralChannelID, "panelTitle": "Help", "panelBody": "Tell us what you need.",
-		"channels": []any{ticketChannel(billingID, "Billing", "Bills and refunds", billingCategory, harness.MemberRoleID, harness.AnnounceChannelID)},
-	}, stack.Cookie)
+	status, body = call(t, http.MethodPut, "/api/guilds/"+g.ID+"/tickets", map[string]any{
+		"enabled": true, "panelChannelId": g.GeneralChannelID, "panelTitle": "Help", "panelBody": "Tell us what you need.",
+		"channels": []any{ticketChannel(billingID, "Billing", "Bills and refunds", billingCategory, g.MemberRoleID, g.AnnounceChannelID)},
+	}, g.Cookie)
 	must(t, status, body, http.StatusBadRequest)
 	if !strings.Contains(string(body), "Close the open tickets on this channel before removing it.") {
 		t.Fatalf("remove open lane %s", body)
 	}
 }
 
-func openLane(t *testing.T, member *discordgo.Member, laneID int64, subject, details string) {
+func openLane(t *testing.T, g *harness.Guild, member *discordgo.Member, laneID int64, subject, details string) {
 	t.Helper()
-	id := submitLane(t, member, laneID, subject, details)
+	id := submitLane(t, g, member, laneID, subject, details)
 	reply, ok := stack.Discord.InteractionContent(id)
 	if !ok || !strings.Contains(reply, "Opened ticket") {
 		t.Fatalf("open lane %d %q", laneID, reply)
 	}
 }
 
-func submitLane(t *testing.T, member *discordgo.Member, laneID int64, subject, details string) string {
+func submitLane(t *testing.T, g *harness.Guild, member *discordgo.Member, laneID int64, subject, details string) string {
 	t.Helper()
-	id, event := labelModalEvent(t, domain.TicketCustomID("form", laneID), harness.GeneralChannelID, member, map[string]string{
+	id, event := labelModalEvent(t, g, domain.TicketCustomID("form", laneID), g.GeneralChannelID, member, map[string]string{
 		"subject": subject, "details": details,
 	})
 	stack.Bot.HandleGatewayEvent(event)
@@ -1121,30 +1133,31 @@ func submitLane(t *testing.T, member *discordgo.Member, laneID int64, subject, d
 }
 
 func TestReactionRoleSetGates(t *testing.T) {
-	base := "/api/guilds/" + harness.GuildID
-	status, body := call(t, http.MethodPut, base+"/reaction-roles/enabled", map[string]any{"enabled": true}, stack.Cookie)
+	g := newGuild(t)
+	base := "/api/guilds/" + g.ID
+	status, body := call(t, http.MethodPut, base+"/reaction-roles/enabled", map[string]any{"enabled": true}, g.Cookie)
 	must(t, status, body, http.StatusOK)
-	status, body = call(t, http.MethodPost, base+"/roles", map[string]any{"name": "Acorn Club"}, stack.Cookie)
+	status, body = call(t, http.MethodPost, base+"/roles", map[string]any{"name": "Acorn Club"}, g.Cookie)
 	if status != http.StatusCreated && status != http.StatusOK {
 		t.Fatalf("role %d %s", status, body)
 	}
 	clubID := asMap(t, body)["id"].(string)
 	status, body = call(t, http.MethodPost, base+"/reaction-roles/sets", map[string]any{
-		"channelId": harness.AnnounceChannelID, "body": "Join the club.",
-		"allowRoleIds": []string{harness.MemberRoleID}, "blockRoleIds": []string{harness.ModRoleID},
-	}, stack.Cookie)
+		"channelId": g.AnnounceChannelID, "body": "Join the club.",
+		"allowRoleIds": []string{g.MemberRoleID}, "blockRoleIds": []string{g.ModRoleID},
+	}, g.Cookie)
 	must(t, status, body, http.StatusCreated)
 	set := asMap(t, body)
 	setID := fmt.Sprint(int(set["id"].(float64)))
 	messageID := set["messageId"].(string)
 	status, body = call(t, http.MethodPost, base+"/reaction-roles/sets/"+setID+"/roles", map[string]any{
 		"emoji": "🌰", "roleId": clubID,
-	}, stack.Cookie)
+	}, g.Cookie)
 	must(t, status, body, http.StatusCreated)
 
 	react := func(userID string, added bool, member *discordgo.Member) {
 		reaction := &discordgo.MessageReaction{
-			UserID: userID, MessageID: messageID, ChannelID: harness.AnnounceChannelID, GuildID: harness.GuildID,
+			UserID: userID, MessageID: messageID, ChannelID: g.AnnounceChannelID, GuildID: g.ID,
 			Emoji: discordgo.Emoji{Name: "🌰"},
 		}
 		if added {
@@ -1154,11 +1167,11 @@ func TestReactionRoleSetGates(t *testing.T) {
 		}
 	}
 	hasClub := func(userID string) bool {
-		member, ok := stack.Discord.Member(harness.GuildID, userID)
+		member, ok := stack.Discord.Member(g.ID, userID)
 		return ok && domain.ContainsID(member.Roles, clubID)
 	}
 	removed := func(userID string) bool {
-		for _, message := range stack.Discord.Messages(harness.AnnounceChannelID) {
+		for _, message := range stack.Discord.Messages(g.AnnounceChannelID) {
 			if message.ID == messageID {
 				for _, entry := range message.RemovedReactions {
 					if entry == "🌰|"+userID {
@@ -1170,7 +1183,7 @@ func TestReactionRoleSetGates(t *testing.T) {
 		return false
 	}
 
-	react(harness.TargetUserID, true, &discordgo.Member{Roles: []string{harness.MemberRoleID}})
+	react(harness.TargetUserID, true, &discordgo.Member{Roles: []string{g.MemberRoleID}})
 	if !hasClub(harness.TargetUserID) || removed(harness.TargetUserID) {
 		t.Fatal("an allowed member should get the role and keep the reaction")
 	}
@@ -1179,7 +1192,7 @@ func TestReactionRoleSetGates(t *testing.T) {
 		t.Fatal("removing the reaction should drop the role")
 	}
 
-	if err := stack.Bot.Session().GuildMemberRoleAdd(harness.GuildID, harness.UserID, clubID); err != nil {
+	if err := stack.Bot.Session().GuildMemberRoleAdd(g.ID, harness.UserID, clubID); err != nil {
 		t.Fatal(err)
 	}
 	react(harness.UserID, true, nil)
@@ -1191,14 +1204,14 @@ func TestReactionRoleSetGates(t *testing.T) {
 		t.Fatal("the bot's own reaction removal should not take away a role the member already had")
 	}
 
-	if err := stack.Bot.Session().GuildMemberRoleAdd(harness.GuildID, harness.GuestUserID, harness.ModRoleID); err != nil {
+	if err := stack.Bot.Session().GuildMemberRoleAdd(g.ID, harness.GuestUserID, g.ModRoleID); err != nil {
 		t.Fatal(err)
 	}
 	react(harness.GuestUserID, true, nil)
 	if hasClub(harness.GuestUserID) || !removed(harness.GuestUserID) {
 		t.Fatal("a blocked role should win over an allowed role")
 	}
-	if err := stack.Bot.Session().GuildMemberRoleRemove(harness.GuildID, harness.GuestUserID, harness.ModRoleID); err != nil {
+	if err := stack.Bot.Session().GuildMemberRoleRemove(g.ID, harness.GuestUserID, g.ModRoleID); err != nil {
 		t.Fatal(err)
 	}
 }
