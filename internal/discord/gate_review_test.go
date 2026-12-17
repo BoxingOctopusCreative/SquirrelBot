@@ -41,6 +41,21 @@ func TestApplicationReviewEmbed(t *testing.T) {
 	}
 }
 
+func TestReviewAnswersReadTheEmbedBack(t *testing.T) {
+	answers := []domain.GateAnswer{
+		{Question: domain.AgeQuestion, Answer: "30"},
+		{Question: "Where did you find us?", Answer: "the dashboard"},
+	}
+	embed := applicationReviewEmbed("1570661307189821511", "Acorn", answers, "Approved by Fern")
+	got := reviewAnswers(&discordgo.Message{Embeds: []*discordgo.MessageEmbed{embed}})
+	if len(got) != 2 || got[0] != answers[0] || got[1] != answers[1] {
+		t.Fatalf("answers %#v", got)
+	}
+	if got := reviewAnswers(&discordgo.Message{}); got == nil || len(got) != 0 {
+		t.Fatalf("no embed %#v", got)
+	}
+}
+
 func TestApplyApprovalRoles(t *testing.T) {
 	const (
 		guildID    = "111111111111111111"

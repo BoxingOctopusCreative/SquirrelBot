@@ -112,8 +112,8 @@ func GateReviewChannel(reviewID, logID, modLogID string) string {
 
 // GateAnswer is one question and the member's answer, for the review post only.
 type GateAnswer struct {
-	Question string
-	Answer   string
+	Question string `json:"question"`
+	Answer   string `json:"answer"`
 }
 
 // GateReviewCustomID is the approve or reject button id for one member.

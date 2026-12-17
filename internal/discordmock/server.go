@@ -139,6 +139,7 @@ type messageState struct {
 	mentionParse []string
 	customIDs    []string
 	labels       []string
+	embeds       []mockEmbed
 
 	removedReactions []string
 }

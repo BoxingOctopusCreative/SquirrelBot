@@ -17,6 +17,12 @@ var (
 	errApplicationWaiting = errors.New("application already waiting")
 	errApplicationCleared = errors.New("application already cleared")
 	errNoReviewChannel    = errors.New("no review channel")
+	// ErrApplicationReviewed means another moderator already decided.
+	ErrApplicationReviewed = errors.New("That application was already reviewed.")
+	// ErrNotAnApplication means nobody is waiting for review under that member.
+	ErrNotAnApplication = errors.New("That member has no application waiting.")
+	// ErrNoReviewPost means the review post was deleted or predates the dashboard.
+	ErrNoReviewPost = errors.New("no review post")
 )
 
 func (b *Bot) postApplication(ctx context.Context, guildID, userID, userName string, member *discordgo.Member, gate store.RoleGate, answers []domain.GateAnswer) error {
@@ -42,7 +48,7 @@ func (b *Bot) postApplication(ctx context.Context, guildID, userID, userName str
 		return errNoReviewChannel
 	}
 	content, mentions := reviewMention(modRole)
-	_, err = b.session.ChannelMessageSendComplex(channelID, &discordgo.MessageSend{
+	sent, err := b.session.ChannelMessageSendComplex(channelID, &discordgo.MessageSend{
 		Content:         content,
 		Embeds:          []*discordgo.MessageEmbed{applicationReviewEmbed(userID, userName, answers, "")},
 		Components:      gateReviewButtons(userID),
@@ -58,6 +64,7 @@ func (b *Bot) postApplication(ctx context.Context, guildID, userID, userName str
 	if err := b.store.MarkGateReview(ctx, store.GateMember{
 		GuildID: guildID, UserID: userID, UserName: userName,
 		JoinedAt: joined, DeadlineAt: joined,
+		ReviewChannelID: channelID, ReviewMessageID: sent.ID,
 	}); err != nil {
 		b.log.Error("application review record", "guild", guildID, "user", userID, "err", err)
 		return err
@@ -80,6 +87,21 @@ func (b *Bot) reviewApplication(s *discordgo.Session, i *discordgo.InteractionCr
 	ctx, cancel := contextTimeout()
 	defer cancel()
 	_, reviewerName := actor(i)
+	reply, err := b.DecideApplication(ctx, i.GuildID, userID, action, reviewerName, i.Message)
+	if err != nil {
+		reply = err.Error()
+	}
+	followupEphemeral(s, i, reply)
+}
+
+// DecideApplication approves or rejects an application that is waiting for review.
+// The Discord buttons and the dashboard both use it. message is the review post when
+// the decision came from its buttons; otherwise the saved review post is updated.
+// The reply and any error text are written for the moderator.
+func (b *Bot) DecideApplication(ctx context.Context, guildID, userID, action, reviewerName string, message *discordgo.Message) (string, error) {
+	if action != "approve" && action != "reject" {
+		return "", errors.New("Choose approve or reject.")
+	}
 	decision := "Approved by " + clipName(reviewerName)
 	next := "cleared"
 	title := "Application approved"
@@ -90,66 +112,69 @@ func (b *Bot) reviewApplication(s *discordgo.Session, i *discordgo.InteractionCr
 		title = "Application rejected"
 		color = colorBerry
 	}
-	claimed, err := b.store.ClaimGateReview(ctx, i.GuildID, userID, next)
+	saved, err := b.store.GetGateMember(ctx, guildID, userID)
+	if errors.Is(err, store.ErrNotFound) {
+		return "", ErrNotAnApplication
+	}
 	if err != nil {
-		b.log.Error("application review claim", "guild", i.GuildID, "err", err)
-		followupEphemeral(s, i, "I could not record that decision.")
-		return
+		b.log.Error("application review load", "guild", guildID, "err", err)
+		return "", errors.New("I could not load that application.")
+	}
+	finish := func() { b.finishApplicationReview(guildID, saved, message, title, color, decision) }
+	claimed, err := b.store.ClaimGateReview(ctx, guildID, userID, next)
+	if err != nil {
+		b.log.Error("application review claim", "guild", guildID, "err", err)
+		return "", errors.New("I could not record that decision.")
 	}
 	if !claimed {
-		followupEphemeral(s, i, "That application was already reviewed.")
-		return
+		if saved.Status == "review" || saved.Status == "cleared" || saved.Status == "kicking" || saved.Status == "kicked" {
+			return "", ErrApplicationReviewed
+		}
+		return "", ErrNotAnApplication
 	}
 	if action == "reject" {
-		gate, _ := b.store.GetGate(ctx, i.GuildID)
+		gate, _ := b.store.GetGate(ctx, guildID)
 		name := userID
-		if member, err := b.store.GetGateMember(ctx, i.GuildID, userID); err == nil && member.UserName != "" {
-			name = member.UserName
+		if saved.UserName != "" {
+			name = saved.UserName
 		}
-		if err := b.removeForGate(ctx, i.GuildID, userID, name, domain.ApplicationRejectReason(), gate.LogChannelID, domain.ApplicationRejectLog(userID)); err != nil {
+		if err := b.removeForGate(ctx, guildID, userID, name, domain.ApplicationRejectReason(), gate.LogChannelID, domain.ApplicationRejectLog(userID)); err != nil {
 			if statusOf(err) == 404 {
-				_ = b.store.SetGateStatus(ctx, i.GuildID, userID, "left")
-				b.finishApplicationReview(i, title, color, decision)
-				followupEphemeral(s, i, "They are no longer in the server.")
-				return
+				_ = b.store.SetGateStatus(ctx, guildID, userID, "left")
+				finish()
+				return "They are no longer in the server.", nil
 			}
-			_ = b.store.SetGateStatus(ctx, i.GuildID, userID, "review")
-			b.log.Warn("application reject", "guild", i.GuildID, "user", userID, "err", err)
-			followupEphemeral(s, i, "I could not remove them.")
-			return
+			_ = b.store.SetGateStatus(ctx, guildID, userID, "review")
+			b.log.Warn("application reject", "guild", guildID, "user", userID, "err", err)
+			return "", errors.New("I could not remove them.")
 		}
-		b.finishApplicationReview(i, title, color, decision)
-		followupEphemeral(s, i, "Rejected. They were removed.")
-		return
+		finish()
+		return "Rejected. They were removed.", nil
 	}
-	gate, err := b.store.GetGate(ctx, i.GuildID)
+	gate, err := b.store.GetGate(ctx, guildID)
 	if err != nil {
-		_ = b.store.SetGateStatus(ctx, i.GuildID, userID, "review")
-		b.log.Error("application approval roles", "guild", i.GuildID, "err", err)
-		followupEphemeral(s, i, "I could not load the application.")
-		return
+		_ = b.store.SetGateStatus(ctx, guildID, userID, "review")
+		b.log.Error("application approval roles", "guild", guildID, "err", err)
+		return "", errors.New("I could not load the application.")
 	}
-	if err := b.applyApprovalRoles(i.GuildID, userID, gate.AssignRoleIDs, gate.UnassignRoleIDs); err != nil {
+	if err := b.applyApprovalRoles(guildID, userID, gate.AssignRoleIDs, gate.UnassignRoleIDs); err != nil {
 		if statusOf(err) == 404 {
-			if _, merr := b.session.GuildMember(i.GuildID, userID); statusOf(merr) == 404 {
-				_ = b.store.SetGateStatus(ctx, i.GuildID, userID, "left")
-				b.finishApplicationReview(i, title, color, decision)
-				followupEphemeral(s, i, "They are no longer in the server.")
-				return
+			if _, merr := b.session.GuildMember(guildID, userID); statusOf(merr) == 404 {
+				_ = b.store.SetGateStatus(ctx, guildID, userID, "left")
+				finish()
+				return "They are no longer in the server.", nil
 			}
 		}
-		_ = b.store.SetGateStatus(ctx, i.GuildID, userID, "review")
-		b.log.Warn("application approval roles", "guild", i.GuildID, "user", userID, "err", err)
-		followupEphemeral(s, i, "I could not change their roles. Check that the roles still exist and that my role is above them.")
-		return
+		_ = b.store.SetGateStatus(ctx, guildID, userID, "review")
+		b.log.Warn("application approval roles", "guild", guildID, "user", userID, "err", err)
+		return "", errors.New("I could not change their roles. Check that the roles still exist and that my role is above them.")
 	}
-	b.dm(userID, fmt.Sprintf("A moderator approved your application for %s.", b.guildName(i.GuildID)))
-	b.finishApplicationReview(i, title, color, decision)
-	reply := "Approved."
+	b.dm(userID, fmt.Sprintf("A moderator approved your application for %s.", b.guildName(guildID)))
+	finish()
 	if len(gate.AssignRoleIDs) > 0 || len(gate.UnassignRoleIDs) > 0 {
-		reply = "Approved. Their roles were updated."
+		return "Approved. Their roles were updated.", nil
 	}
-	followupEphemeral(s, i, reply)
+	return "Approved.", nil
 }
 
 func (b *Bot) applyApprovalRoles(guildID, userID string, assign, unassign []string) error {
@@ -170,11 +195,29 @@ func (b *Bot) applyApprovalRoles(guildID, userID string, assign, unassign []stri
 	return nil
 }
 
-func (b *Bot) finishApplicationReview(i *discordgo.InteractionCreate, title string, color int, decision string) {
-	if b.session == nil || i == nil || i.Message == nil || i.Message.ChannelID == "" || i.Message.ID == "" {
+// finishApplicationReview marks the review post decided and drops its buttons.
+// Without the post from a button press, it loads the one saved with the application.
+func (b *Bot) finishApplicationReview(guildID string, saved store.GateMember, message *discordgo.Message, title string, color int, decision string) {
+	if b.session == nil {
 		return
 	}
-	embeds := i.Message.Embeds
+	if message == nil || message.ChannelID == "" || message.ID == "" {
+		if saved.ReviewChannelID == "" || saved.ReviewMessageID == "" {
+			return
+		}
+		loaded, err := b.session.ChannelMessage(saved.ReviewChannelID, saved.ReviewMessageID)
+		if err != nil {
+			if statusOf(err) != 404 {
+				b.log.Warn("application review load post", "guild", guildID, "err", err)
+			}
+			return
+		}
+		message = loaded
+		if message.ChannelID == "" {
+			message.ChannelID = saved.ReviewChannelID
+		}
+	}
+	embeds := message.Embeds
 	if len(embeds) == 0 || embeds[0] == nil {
 		embeds = []*discordgo.MessageEmbed{{
 			Title:  title,
@@ -187,13 +230,44 @@ func (b *Bot) finishApplicationReview(i *discordgo.InteractionCreate, title stri
 		embeds[0].Fields = append(embeds[0].Fields, &discordgo.MessageEmbedField{Name: "Decision", Value: decision})
 	}
 	empty := []discordgo.MessageComponent{}
-	edit := discordgo.NewMessageEdit(i.Message.ChannelID, i.Message.ID)
+	edit := discordgo.NewMessageEdit(message.ChannelID, message.ID)
 	edit.Components = &empty
 	edit.Embeds = &embeds
 	edit.AllowedMentions = noMentions
 	if _, err := b.session.ChannelMessageEditComplex(edit); err != nil {
-		b.log.Warn("application review edit", "guild", i.GuildID, "err", err)
+		b.log.Warn("application review edit", "guild", guildID, "err", err)
 	}
+}
+
+// ApplicationAnswers reads the answers back from the review post in Discord.
+// They are not stored, so a deleted post means they are gone.
+func (b *Bot) ApplicationAnswers(saved store.GateMember) ([]domain.GateAnswer, error) {
+	if saved.ReviewChannelID == "" || saved.ReviewMessageID == "" {
+		return nil, ErrNoReviewPost
+	}
+	message, err := b.session.ChannelMessage(saved.ReviewChannelID, saved.ReviewMessageID)
+	if err != nil {
+		if statusOf(err) == 404 {
+			return nil, ErrNoReviewPost
+		}
+		return nil, err
+	}
+	return reviewAnswers(message), nil
+}
+
+// reviewAnswers is the inverse of applicationReviewEmbed.
+func reviewAnswers(message *discordgo.Message) []domain.GateAnswer {
+	answers := []domain.GateAnswer{}
+	if message == nil || len(message.Embeds) == 0 || message.Embeds[0] == nil {
+		return answers
+	}
+	for n, field := range message.Embeds[0].Fields {
+		if field == nil || (n == 0 && field.Name == "Member") || field.Name == "Decision" {
+			continue
+		}
+		answers = append(answers, domain.GateAnswer{Question: field.Name, Answer: field.Value})
+	}
+	return answers
 }
 
 func gateReviewButtons(userID string) []discordgo.MessageComponent {

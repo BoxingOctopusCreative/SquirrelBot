@@ -185,6 +185,7 @@ export const helpSets: HelpSet[] = [
 							'An answer below the minimum age removes them immediately. The default is 18, and a server can set it from 13 to 120.',
 							'Members who already have an exempt role are not removed. That includes people who were in the server before the application was turned on.',
 							'Finishing the questionnaire sends the answers to the review channel and tags the mod role. A moderator approves or rejects it there.',
+							'Someone with dashboard access can also open it under Waiting on the Server Application page. The dashboard reads the answers from the review message and has the same Approve and Reject.',
 							'Approval clears the deadline. It can also add one role and remove another. Rejection removes the member. The answers stay on that Discord message and are not saved in the database.',
 							'If no review channel is set, the log channel is used.',
 							'A removed member gets a direct message, an optional warning, and a case. The case does not include the answer.',

@@ -320,6 +320,11 @@ export type GateMember = {
 	status: string;
 };
 
+export type GateApplication = GateMember & {
+	answers: { question: string; answer: string }[] | null;
+	postFound: boolean;
+};
+
 export type ReactionRole = {
 	id: number;
 	setId: number;
