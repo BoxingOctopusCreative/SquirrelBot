@@ -229,6 +229,15 @@ func (s *Server) ready(c *fiber.Ctx) error {
 	return c.JSON(fiber.Map{"ok": true})
 }
 
+// serverError logs why a request failed, then answers with a 500 and message.
+// The cause stays in the log; the person sees only the message.
+func (s *Server) serverError(c *fiber.Ctx, err error, message string) error {
+	if s.log != nil {
+		s.log.Error("request failed", "method", c.Method(), "path", c.Path(), "err", err)
+	}
+	return fail(c, fiber.StatusInternalServerError, message)
+}
+
 func fail(c *fiber.Ctx, status int, message string) error {
 	return c.Status(status).JSON(fiber.Map{"error": message})
 }

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/domain"
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/store"
 	"github.com/gofiber/fiber/v2"
 )
@@ -23,7 +24,7 @@ type introductionView struct {
 func (s *Server) introductions(c *fiber.Ctx) error {
 	cfg, err := s.store.GetIntroductionConfig(c.UserContext(), c.Params("guildID"))
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load introductions.")
+		return s.serverError(c, err, "Could not load introductions.")
 	}
 	return c.JSON(s.introductionView(cfg))
 }
@@ -64,10 +65,10 @@ func (s *Server) introductionView(cfg store.IntroductionConfig) introductionView
 }
 
 func introductionError(err error) int {
-	switch err.Error() {
-	case "Could not save introductions.":
+	switch domain.KindOf(err) {
+	case domain.KindInternal:
 		return fiber.StatusInternalServerError
-	case "Could not post the introduction button.", "Discord refused that channel.", "I need Manage Channels to create that channel.":
+	case domain.KindUpstream:
 		return fiber.StatusBadGateway
 	default:
 		return fiber.StatusBadRequest

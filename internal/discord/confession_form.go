@@ -304,7 +304,7 @@ func (b *Bot) submitConfessionReply(s *discordgo.Session, interaction *discordgo
 	i := &discordgo.InteractionCreate{Interaction: interaction}
 	body, err := domain.CleanConfession(fields["reply"])
 	if err != nil {
-		if err.Error() == "write a confession" {
+		if errors.Is(err, domain.ErrEmptyConfession) {
 			err = errors.New("write a reply")
 		}
 		_ = respondEphemeral(s, i, err.Error())
