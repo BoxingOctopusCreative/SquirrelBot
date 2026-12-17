@@ -87,7 +87,7 @@ internal/store/settings.go               # RecoverStuckWork gains the running-ro
 internal/store/guild.go                  # purgeEnabled on the guild row
 internal/db/migrations/019_channel_purges.sql
 internal/api/server.go                   # routes
-internal/api/handlers.go                 # list, toggle, save, remove
+internal/api/purge.go                    # list, toggle, save, remove
 internal/discordmock/channel.go          # before, unknown channel, error 50034
 e2e/harness/stack.go                     # test-only way to mark a row due
 e2e/api_test.go
