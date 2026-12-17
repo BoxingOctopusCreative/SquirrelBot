@@ -12,8 +12,17 @@
 		info,
 		roleIds,
 		prefix = '!',
-		script = $bindable('')
-	}: { guildId: string; info: AssistantInfo; roleIds: string[]; prefix?: string; script?: string } = $props();
+		script = $bindable(''),
+		onuse
+	}: {
+		guildId: string;
+		info: AssistantInfo;
+		roleIds: string[];
+		prefix?: string;
+		script?: string;
+		/** Called after a suggestion is put in the editor; save is true for Use & save. */
+		onuse?: (source: string, save: boolean) => void | Promise<void>;
+	} = $props();
 
 	const storageKey = $derived(`sb-assistant:${guildId}`);
 	const warnAt = 0.7;
@@ -34,6 +43,8 @@
 	let testArgs = $state('');
 	let diagnosis = $state<ScriptDiagnosis | null>(null);
 	let testing = $state(false);
+	let menuOpen = $state(false);
+	let menuEl = $state<HTMLDetailsElement | undefined>(undefined);
 
 	$effect(() => {
 		if (!model && info.models.length) model = info.models[0].id;
@@ -205,15 +216,25 @@
 		notice = '';
 	}
 
-	async function useScript(source: string) {
+	async function useScript(source: string, save = false) {
 		script = source;
 		noticeOk = true;
-		notice = 'The script is in the editor. Review it, then save the command.';
+		notice = save ? '' : 'The script is in the editor. Review it, then save the command.';
+		await onuse?.(source, save);
 		// While troubleshooting, test the new script right away so the fix shows.
-		if (command) {
+		if (command && !save) {
 			await tick();
 			await runTest();
 		}
+	}
+
+	function menuAction(action: () => void) {
+		menuOpen = false;
+		action();
+	}
+
+	function closeMenuOutside(event: MouseEvent) {
+		if (menuOpen && menuEl && !menuEl.contains(event.target as Node)) menuOpen = false;
 	}
 
 	function onKey(event: KeyboardEvent) {
@@ -239,80 +260,91 @@
 	}
 </script>
 
-<div class="scroll-mt-4" bind:this={cardEl}>
-	<Card size="xl" class="mb-6 flex-col gap-4 p-5" data-assistant>
-		<header class="grid gap-1">
-			<h2 class="font-display text-lg font-semibold">Script Assistant</h2>
-			<P class="text-sm">
-				Describe the command and the assistant writes the Lua and Liquid for it. SquirrelBot checks every script before you see it, and asks the model to fix
-				anything that would fail. It sees the script in the editor and the roles you selected above.
-			</P>
-		</header>
+<svelte:window onclick={closeMenuOutside} />
 
-		{#if !info.enabled}
-			<P class="text-sm">The assistant is off. The bot's operator turns it on by setting <code class="font-mono">COMMAND_AI_API_KEY</code>.</P>
-		{:else}
-			<div class="flex flex-wrap items-end gap-3">
-				<label class="grid min-w-64 flex-1 gap-1 text-sm font-medium">
-					Model
-					<ChoiceSelect options={info.models.map((m) => ({ value: m.id, name: m.label }))} bind:value={model} />
-				</label>
-				<Button color="alternative" type="button" disabled={!!busy || messages.length < 3} onclick={compact}>
-					{busy === 'compact' ? 'Compacting…' : 'Compact chat'}
-				</Button>
-				<Button color="alternative" type="button" disabled={!!busy || messages.length === 0} onclick={clearChat}>New chat</Button>
-			</div>
-
-			<div class="grid gap-1 text-sm" data-tokens>
-				<div class="flex flex-wrap justify-between gap-2">
-					<span>
-						Context: {measured ? '' : '~'}{fmt(usedTokens)} / {fmt(windowTokens)} tokens ({Math.round(share * 100)}%)
-					</span>
-					<span class="text-gray-500">Used this chat: {fmt(spentTokens)} tokens</span>
-				</div>
-				<div
-					class="meter"
-					role="meter"
-					aria-label="Context window used"
-					aria-valuemin={0}
-					aria-valuemax={windowTokens}
-					aria-valuenow={usedTokens}
+{#if !info.enabled}
+	<P class="mb-6 text-sm text-gray-500" data-assistant-off>
+		The script assistant is off. The bot's operator turns it on by setting <code class="font-mono">COMMAND_AI_API_KEY</code>.
+	</P>
+{:else}
+	<div class="scroll-mt-4" bind:this={cardEl}>
+		<Card size="xl" class="mb-6 flex-col gap-4 p-5" data-assistant>
+			<header class="flex flex-wrap items-center gap-x-3 gap-y-1">
+				<h2 class="font-display text-lg font-semibold">Script Assistant</h2>
+				<span class="text-sm text-gray-500">Describe a command; it writes, checks, and test-runs the script.</span>
+				<span
+					class="ms-auto inline-flex items-center gap-2 text-xs text-gray-500"
+					title="Context: {measured ? '' : '~'}{fmt(usedTokens)} / {fmt(windowTokens)} tokens"
 				>
-					<div class="meter-fill" class:warn={share >= warnAt} style:width="{Math.max(share * 100, 0.5)}%"></div>
-				</div>
-				{#if share >= warnAt}
-					<P class="text-sm text-amber-600 dark:text-amber-400">The chat is getting long. Compact it to keep answers fast and cheap.</P>
-				{/if}
+					<span
+						class="meter"
+						role="meter"
+						aria-label="Context window used"
+						aria-valuemin={0}
+						aria-valuemax={windowTokens}
+						aria-valuenow={usedTokens}
+					>
+						<span class="meter-fill" class:warn={share >= warnAt} style:width="{Math.max(share * 100, 0.5)}%"></span>
+					</span>
+					{measured ? '' : '~'}{Math.round(share * 100)}% context
+				</span>
+			</header>
+
+			<div class="flex flex-wrap items-center gap-2">
+				<label class="flex items-center gap-2 text-sm font-medium">
+					Model
+					<span class="min-w-56"><ChoiceSelect options={info.models.map((m) => ({ value: m.id, name: m.label }))} bind:value={model} /></span>
+				</label>
+				<details class="menu ms-auto" bind:open={menuOpen} bind:this={menuEl}>
+					<summary class="menu-button" aria-label="Chat options">⋯</summary>
+					<div class="menu-pop" data-tokens>
+						<button type="button" disabled={!!busy || messages.length < 3} onclick={() => menuAction(compact)}>
+							{busy === 'compact' ? 'Compacting…' : 'Compact chat'}
+						</button>
+						<button type="button" disabled={!!busy || messages.length === 0} onclick={() => menuAction(clearChat)}>New chat</button>
+						<span class="menu-note">Context: {measured ? '' : '~'}{fmt(usedTokens)} / {fmt(windowTokens)} tokens</span>
+						<span class="menu-note">Used this chat: {fmt(spentTokens)} tokens</span>
+					</div>
+				</details>
 			</div>
+
+			{#if share >= warnAt}
+				<P class="text-sm text-amber-600 dark:text-amber-400">
+					The chat is getting long.
+					<button type="button" class="link-button" disabled={!!busy || messages.length < 3} onclick={compact}>Compact it</button>
+					to keep answers fast and cheap.
+				</P>
+			{/if}
 
 			{#if command}
-				<section class="troubleshoot grid gap-3" data-troubleshoot aria-label="Troubleshooting {prefix}{command}">
-					<div class="flex flex-wrap items-center justify-between gap-2">
-						<strong>Editing {prefix}{command}</strong>
-						<Button size="xs" color="alternative" type="button" onclick={closeCommand}>Stop troubleshooting</Button>
-					</div>
-					<P class="text-sm">
-						The assistant sees this command's script from the editor, the checker's report, and a test run in the real sandbox. Nothing in a test run is sent to
-						Discord.
-					</P>
+				<section class="troubleshoot grid gap-2" data-troubleshoot aria-label="Troubleshooting {prefix}{command}">
 					<form class="flex flex-wrap items-end gap-2" onsubmit={runTest}>
 						<label class="grid min-w-56 flex-1 gap-1 text-sm font-medium">
-							Test with arguments
+							Test {prefix}{command} with arguments
 							<input
-								class="rounded-lg border border-gray-300 bg-gray-50 px-2.5 py-2 text-sm dark:border-gray-600 dark:bg-gray-700"
+								class="rounded-lg border border-gray-300 bg-gray-50 px-2.5 py-1.5 text-sm dark:border-gray-600 dark:bg-gray-700"
 								bind:value={testArgs}
 								maxlength={300}
-								placeholder="What a member types after {prefix}{command}, like 20 or <@123>"
+								placeholder="Like 20 or <@123>. Test runs never post to Discord."
 							/>
 						</label>
 						<Button size="sm" color="alternative" type="submit" disabled={testing || !script.trim()}>{testing ? 'Testing…' : 'Run test'}</Button>
 					</form>
 					{#if diagnosis}
-						<div class="grid gap-1 text-sm" data-diagnosis>
-							{#if diagnosis.check.ok}
-								<span class="badge ok justify-self-start">Checker: no problems found</span>
-							{:else}
-								<span class="badge bad justify-self-start">Checker found problems</span>
+						<div class="grid gap-1.5 text-sm" data-diagnosis>
+							<div class="flex flex-wrap gap-2">
+								{#if diagnosis.check.ok}
+									<span class="badge ok">Checker: no problems found</span>
+								{:else}
+									<span class="badge bad">Checker found problems</span>
+								{/if}
+								{#if diagnosis.run.ok}
+									<span class="badge ok">Test run OK</span>
+								{:else}
+									<span class="badge bad">Test run failed: {diagnosis.run.error}</span>
+								{/if}
+							</div>
+							{#if !diagnosis.check.ok}
 								<ul class="problems">
 									{#each diagnosis.check.problems as problem (problem)}<li>{problem}</li>{/each}
 								</ul>
@@ -322,17 +354,9 @@
 								<ul class="problems">
 									{#each diagnosis.run.effects as effect, i (i)}<li>{effect}</li>{/each}
 								</ul>
-							{:else}
-								<span class="badge bad justify-self-start">Test run failed: {diagnosis.run.error}</span>
 							{/if}
 						</div>
 					{/if}
-					<div class="flex flex-wrap gap-2">
-						<Button size="sm" type="button" disabled={!!busy || !script.trim()} onclick={() => send(undefined, fixPrompt)}>Find and fix the problem</Button>
-						<Button size="sm" color="alternative" type="button" disabled={!!busy || !script.trim()} onclick={() => send(undefined, explainPrompt)}>
-							Explain this script
-						</Button>
-					</div>
 				</section>
 			{/if}
 
@@ -357,6 +381,7 @@
 									<span class="badge bad">The checker still sees problems</span>
 								{/if}
 								<Button size="xs" type="button" onclick={() => useScript(message.script ?? '')}>Use this script</Button>
+								<Button size="xs" color="alternative" type="button" onclick={() => useScript(message.script ?? '', true)}>Use &amp; save</Button>
 							</div>
 							{#if message.check && !message.check.ok}
 								<ul class="problems">
@@ -367,7 +392,7 @@
 					</article>
 				{:else}
 					<P class="text-sm text-gray-500">
-						Try: "Make !coinflip that replies heads or tails", or "Give the Member role when someone types {'!'}agree, then delete their message".
+						Try: "Make {prefix}coinflip that replies heads or tails", or "Give the Member role when someone types {prefix}agree, then delete their message".
 					</P>
 				{/each}
 				{#if busy === 'chat'}
@@ -376,34 +401,46 @@
 			</div>
 
 			<form class="grid gap-2" onsubmit={send}>
-				<Textarea
-					bind:value={draft}
-					class="w-full"
-					rows={3}
-					maxlength={24000}
-					placeholder="Describe the command, or ask for a change"
-					aria-label="Message the assistant"
-					onkeydown={onKey}
-					disabled={busy === 'compact'}
-				/>
-				<div class="flex flex-wrap items-center gap-3">
-					<Button type="submit" disabled={!!busy || !draft.trim()}>{busy === 'chat' ? 'Waiting…' : 'Send'}</Button>
-					<span class="text-xs text-gray-500">Enter sends. Shift+Enter adds a line.</span>
+				{#if command}
+					<div class="flex flex-wrap gap-2">
+						<button type="button" class="chip" disabled={!!busy || !script.trim()} onclick={() => send(undefined, fixPrompt)}>
+							Find and fix the problem
+						</button>
+						<button type="button" class="chip" disabled={!!busy || !script.trim()} onclick={() => send(undefined, explainPrompt)}>
+							Explain this script
+						</button>
+					</div>
+				{/if}
+				<div class="composer">
+					<Textarea
+						bind:value={draft}
+						class="w-full pe-24"
+						rows={2}
+						maxlength={24000}
+						placeholder="Describe the command or ask for a change (Enter sends, Shift+Enter adds a line)"
+						aria-label="Message the assistant"
+						onkeydown={onKey}
+						disabled={busy === 'compact'}
+					/>
+					<span class="send"><Button size="sm" type="submit" disabled={!!busy || !draft.trim()}>{busy === 'chat' ? 'Waiting…' : 'Send'}</Button></span>
 				</div>
 			</form>
-		{/if}
-		<Notice text={notice} ok={noticeOk} />
-	</Card>
-</div>
+			<Notice text={notice} ok={noticeOk} />
+		</Card>
+	</div>
+{/if}
 
 <style>
 	.meter {
-		height: 0.5rem;
+		display: inline-block;
+		width: 5rem;
+		height: 0.35rem;
 		border-radius: 999px;
 		background: var(--color-line);
 		overflow: hidden;
 	}
 	.meter-fill {
+		display: block;
 		height: 100%;
 		background: var(--color-primary-500, #3b82f6);
 		transition: width 0.3s ease;
@@ -458,6 +495,89 @@
 	}
 	.badge.bad {
 		background: color-mix(in srgb, #dc2626 18%, transparent);
+	}
+	.menu {
+		position: relative;
+	}
+	.menu-button {
+		cursor: pointer;
+		list-style: none;
+		border-radius: 0.4rem;
+		padding: 0.15rem 0.6rem;
+		font-size: 1.1rem;
+		line-height: 1.4;
+	}
+	.menu-button::-webkit-details-marker {
+		display: none;
+	}
+	.menu-button:hover,
+	.menu[open] .menu-button {
+		background: var(--color-line);
+	}
+	.menu-pop {
+		position: absolute;
+		right: 0;
+		top: calc(100% + 0.25rem);
+		z-index: 20;
+		display: grid;
+		min-width: 13rem;
+		padding: 0.3rem;
+		border: 1px solid var(--color-line);
+		border-radius: 0.5rem;
+		background: var(--color-panel);
+		box-shadow: var(--shadow-menu);
+	}
+	.menu-pop button,
+	.chip,
+	.link-button {
+		min-height: 0;
+		background: transparent;
+		color: var(--color-lichen);
+		font-weight: 500;
+	}
+	.link-button {
+		padding: 0;
+		color: inherit;
+		text-decoration: underline;
+	}
+	.menu-pop button {
+		border-radius: 0.35rem;
+		text-align: left;
+		padding: 0.4rem 0.6rem;
+		font-size: 0.875rem;
+	}
+	.menu-pop button:hover:not(:disabled) {
+		background: var(--color-line);
+	}
+	.menu-pop button:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+	.menu-note {
+		padding: 0.2rem 0.6rem;
+		font-size: 0.75rem;
+		opacity: 0.7;
+	}
+	.chip {
+		border: 1px solid var(--color-line);
+		border-radius: 999px;
+		padding: 0.25rem 0.75rem;
+		font-size: 0.8rem;
+		font-weight: 500;
+	}
+	.chip:hover:not(:disabled) {
+		background: var(--color-line);
+	}
+	.chip:disabled {
+		opacity: 0.5;
+	}
+	.composer {
+		position: relative;
+	}
+	.send {
+		position: absolute;
+		right: 0.5rem;
+		bottom: 0.6rem;
 	}
 	.troubleshoot {
 		border: 1px dashed var(--color-line);
