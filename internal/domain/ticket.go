@@ -121,7 +121,7 @@ func PrepareTicketLanes(panelID string, lanes []TicketLane) ([]TicketLane, error
 		}
 		key := strings.ToLower(name)
 		if _, ok := seen[key]; ok {
-			return nil, fmt.Errorf("Ticket channel names have to be different.")
+			return nil, Invalid("Ticket channel names have to be different.")
 		}
 		seen[key] = struct{}{}
 		if !OptionalSnowflake(lane.CategoryID) {
@@ -163,7 +163,7 @@ func ReadyLanes(lanes []TicketLane) []TicketLane {
 // The panel channel is not required. The button already lives in a channel.
 func TicketOpenReady(categoryID, supportRoleID string) error {
 	if !ValidSnowflake(categoryID) {
-		return fmt.Errorf("Choose a category for ticket channels.")
+		return Invalid("Choose a category for ticket channels.")
 	}
 	if !ValidSnowflake(supportRoleID) {
 		return fmt.Errorf("Choose the support role.")
@@ -174,10 +174,10 @@ func TicketOpenReady(categoryID, supportRoleID string) error {
 // TicketPanelReady reports whether the panel can be posted.
 func TicketPanelReady(panelID string, lanes []TicketLane) error {
 	if !ValidSnowflake(panelID) {
-		return fmt.Errorf("Choose a panel channel.")
+		return Invalid("Choose a panel channel.")
 	}
 	if len(ReadyLanes(lanes)) == 0 {
-		return fmt.Errorf("Turn on a ticket channel with a category and a support role.")
+		return Invalid("Turn on a ticket channel with a category and a support role.")
 	}
 	return nil
 }
