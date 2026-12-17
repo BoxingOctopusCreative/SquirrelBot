@@ -221,6 +221,15 @@ func (s *Server) patchSettings(c *fiber.Ctx) error {
 	if err != nil {
 		return fail(c, fiber.StatusInternalServerError, "Could not save settings.")
 	}
+	// The bot's mod and admin roles unlock its moderation commands and firecall,
+	// so only Manage Server may move them, like the dashboard manager roles.
+	trusted := append(changedID(body.ModRoleID, existing.ModRoleID), changedID(body.AdminRoleID, existing.AdminRoleID)...)
+	if (body.ModRoleID != existing.ModRoleID || body.AdminRoleID != existing.AdminRoleID) && !canManageServer(c) {
+		return fail(c, fiber.StatusForbidden, "You need Manage Server to choose the bot's mod and admin roles.")
+	}
+	if err := s.requireRolesBelow(c, append(trusted, changedID(body.AutoroleID, existing.AutoroleID)...)...); err != nil {
+		return failWith(c, err)
+	}
 	body.WelcomeEnabled = flagOr(c.Body(), "welcomeEnabled", existing.WelcomeEnabled)
 	if err := s.store.UpdateGuildSettings(c.UserContext(), body); err != nil {
 		return fail(c, fiber.StatusInternalServerError, "Could not save settings.")
@@ -347,6 +356,9 @@ func (s *Server) sendAnnouncement(c *fiber.Ctx) error {
 }
 
 func (s *Server) putEscalationRoles(c *fiber.Ctx) error {
+	if !canManageServer(c) {
+		return fail(c, fiber.StatusForbidden, "You need Manage Server to change the firecall allowlist.")
+	}
 	var body struct {
 		Roles []store.EscalationRole `json:"roles"`
 	}
@@ -370,6 +382,13 @@ func (s *Server) putEscalationRoles(c *fiber.Ctx) error {
 		}
 		seen[role.RoleID] = true
 		body.Roles[i].GuildID = c.Params("guildID")
+	}
+	current, err := s.store.ListEscalationRoles(c.UserContext(), c.Params("guildID"))
+	if err != nil {
+		return fail(c, fiber.StatusInternalServerError, "Could not save the allowlist.")
+	}
+	if err := s.requireRolesBelow(c, addedIDs(escalationRoleIDs(body.Roles), escalationRoleIDs(current))...); err != nil {
+		return failWith(c, err)
 	}
 	if err := s.store.ReplaceEscalationRoles(c.UserContext(), c.Params("guildID"), body.Roles); err != nil {
 		return fail(c, fiber.StatusInternalServerError, "Could not save the allowlist.")
@@ -425,6 +444,11 @@ func (s *Server) createEscalation(c *fiber.Ctx) error {
 	actor, err := s.bot.Session().GuildMember(c.Params("guildID"), session.UserID)
 	if err != nil {
 		return fail(c, fiber.StatusForbidden, "Discord could not confirm your roles in that server.")
+	}
+	if allowed, err := s.canLend(c, session, body.RoleID, actor.Roles); err != nil {
+		return fail(c, fiber.StatusInternalServerError, "Could not load the escalation allowlist.")
+	} else if !allowed {
+		return fail(c, fiber.StatusForbidden, "You don't have permission to lend that role.")
 	}
 	member, err := s.bot.Session().GuildMember(c.Params("guildID"), body.UserID)
 	name := body.UserID
@@ -519,6 +543,12 @@ func (s *Server) putGate(c *fiber.Ctx) error {
 	existing, err := s.store.GetGate(c.UserContext(), gate.GuildID)
 	if err != nil {
 		return fail(c, fiber.StatusInternalServerError, "Could not save the application.")
+	}
+	// Approval adds and removes these roles, so the editor must outrank both lists.
+	if err := s.requireRolesBelow(c, append(
+		addedIDs(gate.AssignRoleIDs, existing.AssignRoleIDs),
+		addedIDs(gate.UnassignRoleIDs, existing.UnassignRoleIDs)...)...); err != nil {
+		return failWith(c, err)
 	}
 	gate.ChannelID = existing.ChannelID
 	gate.MessageID = existing.MessageID
@@ -785,6 +815,13 @@ func (s *Server) putLevels(c *fiber.Ctx) error {
 	body.IgnoredChannelIDs = cleaned.IgnoredChannelIDs
 	body.IgnoredRoleIDs = cleaned.IgnoredRoleIDs
 	body.Rewards = storeRewards(cleaned.Rewards)
+	existing, err := s.store.GetLevels(c.UserContext(), body.GuildID)
+	if err != nil {
+		return fail(c, fiber.StatusInternalServerError, "Could not save levels.")
+	}
+	if err := s.requireRolesBelow(c, addedIDs(rewardRoleIDs(body.Rewards), rewardRoleIDs(existing.Rewards))...); err != nil {
+		return failWith(c, err)
+	}
 	if err := s.store.SaveLevels(c.UserContext(), body); err != nil {
 		return fail(c, fiber.StatusInternalServerError, "Could not save levels.")
 	}
@@ -1212,6 +1249,13 @@ func (s *Server) saveCommand(c *fiber.Ctx) error {
 	roleIDs, err := s.checkedCommandRoles(c.Params("guildID"), body.RoleIDs)
 	if err != nil {
 		return fail(c, commandRoleStatus(err), err.Error())
+	}
+	existing, err := s.store.GetCommand(c.UserContext(), body.GuildID, body.Name)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return fail(c, fiber.StatusInternalServerError, "Could not save that command.")
+	}
+	if err := s.requireRolesBelow(c, addedIDs(roleIDs, existing.RoleIDs)...); err != nil {
+		return failWith(c, err)
 	}
 	body.RoleIDs = roleIDs
 	if err := s.store.SaveCommand(c.UserContext(), body); err != nil {
