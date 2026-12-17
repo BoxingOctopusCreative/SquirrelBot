@@ -80,6 +80,10 @@ jobs:
         working-directory: web
         run: npm ci
 
+      - name: Type-check dashboard
+        working-directory: web
+        run: npm run check
+
       - name: API end-to-end tests
         run: go test -tags e2e -count=1 -timeout 20m ./e2e
 
