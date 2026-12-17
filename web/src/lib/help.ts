@@ -45,6 +45,8 @@ export const helpSets: HelpSet[] = [
 					{
 						items: [
 							'You can open a server when you have Manage Server, or a role saved here for access.',
+							"Only Manage Server can change this list, the bot's mod and admin roles, and the firecall allowlist.",
+							'A role you choose for SquirrelBot to give out has to sit below your highest role, the same rule Discord uses.',
 							'From the dashboard you can add the bot to another server you manage.'
 						]
 					},
