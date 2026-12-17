@@ -3,6 +3,8 @@ package discord
 import (
 	"context"
 	"fmt"
+	"runtime/debug"
+	"sync"
 	"time"
 
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/domain"
@@ -10,34 +12,81 @@ import (
 	"github.com/bwmarrin/discordgo"
 )
 
+const schedulerTick = 15 * time.Second
+
+// scheduledJob is one piece of timed work. Each job runs on its own loop, so a slow
+// purge or a Discord call that hangs only delays that job, not birthdays or gate kicks.
+type scheduledJob struct {
+	name string
+	run  func(context.Context)
+}
+
+func (b *Bot) scheduledJobs() []scheduledJob {
+	return []scheduledJob{
+		{"announcements", b.sendDueAnnouncements},
+		{"birthdays", b.sendDueBirthdays},
+		{"purges", b.RunDuePurges},
+		{"message lifetimes", b.RunDueExpiries},
+		{"self-destruct", b.RunSelfDestructs},
+		{"voice xp", b.awardVoiceXP},
+		{"escalations", b.expireEscalations},
+		{"gate warnings", b.warnGate},
+		{"gate kicks", b.kickGate},
+		{"sessions", func(ctx context.Context) {
+			if err := b.store.DeleteExpiredSessions(ctx); err != nil {
+				b.log.Warn("expire sessions", "err", err)
+			}
+		}},
+		{"message cache", func(ctx context.Context) {
+			if err := b.store.PruneMessageCache(ctx, 30*24*time.Hour); err != nil {
+				b.log.Warn("prune message cache", "err", err)
+			}
+		}},
+	}
+}
+
+// RunScheduler runs every scheduled job until ctx ends.
 func (b *Bot) RunScheduler(ctx context.Context) {
-	ticker := time.NewTicker(15 * time.Second)
+	b.runJobs(ctx, b.scheduledJobs(), schedulerTick)
+}
+
+func (b *Bot) runJobs(ctx context.Context, jobs []scheduledJob, every time.Duration) {
+	var wg sync.WaitGroup
+	for _, job := range jobs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			b.loopJob(ctx, job, every)
+		}()
+	}
+	wg.Wait()
+}
+
+// loopJob runs one job each tick while the gateway is connected. A pass that runs past
+// the next tick skips it rather than overlapping itself.
+func (b *Bot) loopJob(ctx context.Context, job scheduledJob, every time.Duration) {
+	ticker := time.NewTicker(every)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if !b.Ready() {
-				continue
-			}
-			b.sendDueAnnouncements(ctx)
-			b.sendDueBirthdays(ctx)
-			b.RunDuePurges(ctx)
-			b.RunDueExpiries(ctx)
-			b.RunSelfDestructs(ctx)
-			b.awardVoiceXP(ctx)
-			b.expireEscalations(ctx)
-			b.warnGate(ctx)
-			b.kickGate(ctx)
-			if err := b.store.DeleteExpiredSessions(ctx); err != nil {
-				b.log.Warn("expire sessions", "err", err)
-			}
-			if err := b.store.PruneMessageCache(ctx, 30*24*time.Hour); err != nil {
-				b.log.Warn("prune message cache", "err", err)
+			if b.Ready() {
+				b.runJobOnce(ctx, job)
 			}
 		}
 	}
+}
+
+// runJobOnce runs one pass and logs a panic, so the job's loop carries on next tick.
+func (b *Bot) runJobOnce(ctx context.Context, job scheduledJob) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			b.log.Error("scheduled job panic", "job", job.name, "recover", fmt.Sprint(recovered), "stack", string(debug.Stack()))
+		}
+	}()
+	job.run(ctx)
 }
 
 func (b *Bot) sendDueAnnouncements(ctx context.Context) {
