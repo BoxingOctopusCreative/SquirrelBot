@@ -91,6 +91,11 @@
 				<code class="font-mono">{'{{ author.display_name }}'}</code>, <code class="font-mono">{'{{ args }}'}</code>, <code class="font-mono">{'{{ guild.name }}'}</code>, and
 				<code class="font-mono">{'{{ prefix }}'}</code>.
 			</P>
+			<P>
+				<code class="font-mono">dm(text)</code> DMs the member who ran the command. <code class="font-mono">dm(text, mentions[1].id)</code> DMs a member mentioned in the
+				command instead. Each member gets one DM, up to 5 per run.
+			</P>
+			<P><code class="font-mono">mentions</code> lists the members the message mentioned, each with <code class="font-mono">id</code>, <code class="font-mono">name</code>, and <code class="font-mono">displayName</code>.</P>
 			<P><code class="font-mono">react(emoji)</code> and <code class="font-mono">delete()</code> act on the message that ran the command.</P>
 			<P><code class="font-mono">addRole(name)</code> and <code class="font-mono">removeRole(name)</code> change a role selected above. A name or an id both work.</P>
 			<h2 class="mt-2 font-display text-lg font-semibold">Example</h2>

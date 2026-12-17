@@ -97,13 +97,18 @@ func (b *Bot) customCommand(s *discordgo.Session, m *discordgo.MessageCreate) bo
 	ctx, cancel := contextTimeout()
 	defer cancel()
 	guild, err := b.store.GetGuild(ctx, m.GuildID)
-	if err != nil || guild.Prefix == "" {
+	if err != nil {
 		return false
 	}
-	if !strings.HasPrefix(m.Content, guild.Prefix) {
+	selfID := ""
+	if s.State != nil && s.State.User != nil {
+		selfID = s.State.User.ID
+	}
+	body, ok := commandBody(m.Content, guild.Prefix, selfID)
+	if !ok {
 		return false
 	}
-	name, args, argsText, ok := splitCommand(m.Content, guild.Prefix)
+	name, args, argsText, ok := splitCommand(body, "")
 	if !ok || !domain.ValidCommandName(name) {
 		return false
 	}
@@ -135,6 +140,7 @@ func (b *Bot) customCommand(s *discordgo.Session, m *discordgo.MessageCreate) bo
 		GuildID:       m.GuildID,
 		GuildName:     guild.Name,
 		Allowed:       allowed,
+		Mentions:      commandMentions(m),
 	})
 	if err != nil {
 		b.log.Warn("custom command", "guild", m.GuildID, "name", name, "err", err)

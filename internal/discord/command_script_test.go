@@ -13,6 +13,27 @@ func TestSplitCommand(t *testing.T) {
 	}
 }
 
+func TestCommandBody(t *testing.T) {
+	cases := []struct {
+		content, prefix, want string
+		ok                    bool
+	}{
+		{"!rules", "!", "rules", true},
+		{"<@99> rules", "!", " rules", true},
+		{"<@!99>rules", "", "rules", true},
+		{"  <@99> rules", "!", " rules", true},
+		{"hey <@99> rules", "!", "", false},
+		{"<@12> rules", "!", "", false},
+		{"rules", "", "", false},
+	}
+	for _, c := range cases {
+		got, ok := commandBody(c.content, c.prefix, "99")
+		if got != c.want || ok != c.ok {
+			t.Errorf("%q: got %q %v", c.content, got, ok)
+		}
+	}
+}
+
 func TestPublicEffectErrorHidesHTTP(t *testing.T) {
 	if got := publicEffectError(errString("HTTP 403 Forbidden, {\"message\":\"Missing Permissions\"}")); got != "Discord refused that action." {
 		t.Fatalf("%s", got)

@@ -118,3 +118,38 @@ func TestCompileRejectsSyntaxErrors(t *testing.T) {
 		t.Fatal("compile executed the script")
 	}
 }
+
+func TestDM(t *testing.T) {
+	effects, err := Run(context.Background(), Input{Kind: KindLua, AuthorID: "1", Source: `dm("psst") reply("check your DMs")`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(effects) != 2 || effects[0].Op != OpDM || effects[0].Value != "psst" || effects[0].Target != "" || effects[1].Op != OpReply {
+		t.Fatalf("%+v", effects)
+	}
+	_, err = Run(context.Background(), Input{Kind: KindLua, AuthorID: "1", Source: `dm("one") dm("two")`})
+	if err == nil || !strings.Contains(err.Error(), "once") {
+		t.Fatalf("second dm: %v", err)
+	}
+	_, err = Run(context.Background(), Input{Kind: KindLua, AuthorID: "1", Source: `dm("  ")`})
+	if err == nil || !strings.Contains(err.Error(), "empty") {
+		t.Fatalf("empty dm: %v", err)
+	}
+}
+
+func TestDMMentionedMember(t *testing.T) {
+	in := Input{Kind: KindLua, AuthorID: "1", Mentions: []Member{{ID: "2", Name: "bea", Display: "Bea"}}}
+	in.Source = `dm("hi " .. mentions[1].displayName, mentions[1].id) dm("sent", "<@!1>")`
+	effects, err := Run(context.Background(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(effects) != 2 || effects[0].Target != "2" || effects[0].Value != "hi Bea" || effects[1].Target != "" {
+		t.Fatalf("%+v", effects)
+	}
+	in.Source = `dm("hi", "<@3>")`
+	_, err = Run(context.Background(), in)
+	if err == nil || !strings.Contains(err.Error(), "mentioned") {
+		t.Fatalf("stranger dm: %v", err)
+	}
+}

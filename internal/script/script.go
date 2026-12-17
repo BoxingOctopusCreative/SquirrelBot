@@ -17,6 +17,7 @@ const (
 	KindLua  = "lua"
 
 	OpReply      = "reply"
+	OpDM         = "dm"
 	OpReact      = "react"
 	OpDelete     = "delete"
 	OpAddRole    = "addRole"
@@ -24,6 +25,7 @@ const (
 
 	luaBudget      = 200 * time.Millisecond
 	maxRoleChanges = 5
+	maxDMs         = 5
 	maxLiquid      = 4000
 )
 
@@ -52,6 +54,13 @@ type Role struct {
 	Name string
 }
 
+// Member is a member mentioned in the triggering message.
+type Member struct {
+	ID      string
+	Name    string
+	Display string
+}
+
 // Input is the triggering message and the roles selected for the command.
 type Input struct {
 	Source        string
@@ -67,18 +76,23 @@ type Input struct {
 	GuildID       string
 	GuildName     string
 	Allowed       []Role
+	// Mentions are the members the message mentioned, without bots. A script may DM them.
+	Mentions []Member
 }
 
 // Effect is one action to apply after a script returns.
 type Effect struct {
 	Op    string
 	Value string
+	// Target is the user an effect is aimed at, when it is not the author.
+	Target string `json:",omitempty"`
 }
 
 type runtime struct {
 	in          Input
 	effects     []Effect
 	replied     bool
+	dmed        map[string]bool
 	reacted     bool
 	deleted     bool
 	roleChanges int
@@ -117,6 +131,7 @@ func runLua(ctx context.Context, in Input) ([]Effect, error) {
 		state.SetGlobal(name, lua.LNil)
 	}
 	api.RawSetString("reply", state.NewFunction(rt.reply))
+	api.RawSetString("dm", state.NewFunction(rt.dm))
 	api.RawSetString("liquid", state.NewFunction(rt.liquid))
 	api.RawSetString("react", state.NewFunction(rt.react))
 	api.RawSetString("delete", state.NewFunction(rt.deleteMessage))
@@ -125,6 +140,7 @@ func runLua(ctx context.Context, in Input) ([]Effect, error) {
 	api.RawSetString("args", stringTable(state, in.Args))
 	api.RawSetString("author", authorTable(state, in))
 	api.RawSetString("guild", guildTable(state, in))
+	api.RawSetString("mentions", mentionsTable(state, in.Mentions))
 	api.RawSetString("channelId", lua.LString(in.ChannelID))
 	api.RawSetString("prefix", lua.LString(in.Prefix))
 
@@ -206,6 +222,65 @@ func (rt *runtime) reply(state *lua.LState) int {
 	rt.replied = true
 	rt.effects = append(rt.effects, Effect{Op: OpReply, Value: text})
 	return 0
+}
+
+// dm sends a direct message to the member who ran the command, or with a second
+// argument to a member the message mentioned. A script cannot reach anyone else,
+// so a command cannot be turned on members who never touched it.
+func (rt *runtime) dm(state *lua.LState) int {
+	text := state.CheckString(1)
+	target, err := resolveDMTarget(state.OptString(2, ""), rt.in)
+	if err != nil {
+		state.RaiseError("%s", err.Error())
+		return 0
+	}
+	if rt.dmed == nil {
+		rt.dmed = map[string]bool{}
+	}
+	if rt.dmed[target] {
+		state.RaiseError("dm can message each member once")
+		return 0
+	}
+	if len(rt.dmed) >= maxDMs {
+		state.RaiseError("a command can send at most 5 DMs")
+		return 0
+	}
+	if strings.TrimSpace(text) == "" {
+		state.RaiseError("dm text is empty")
+		return 0
+	}
+	if utf8.RuneCountInString(text) > domain.MaxCustomResponse {
+		state.RaiseError("dm must be 1500 characters or fewer")
+		return 0
+	}
+	rt.dmed[target] = true
+	effect := Effect{Op: OpDM, Value: text}
+	if target != rt.in.AuthorID {
+		effect.Target = target
+	}
+	rt.effects = append(rt.effects, effect)
+	return 0
+}
+
+// resolveDMTarget accepts a user id or mention and returns the id when it is the
+// author or a mentioned member. An empty token means the author.
+func resolveDMTarget(token string, in Input) (string, error) {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return in.AuthorID, nil
+	}
+	if strings.HasPrefix(token, "<@") && strings.HasSuffix(token, ">") {
+		token = strings.TrimPrefix(token[2:len(token)-1], "!")
+	}
+	if token == in.AuthorID {
+		return token, nil
+	}
+	for _, member := range in.Mentions {
+		if member.ID == token {
+			return token, nil
+		}
+	}
+	return "", errors.New("dm can only message the author or a member mentioned in the command")
 }
 
 func (rt *runtime) liquid(state *lua.LState) int {
@@ -343,6 +418,18 @@ func authorTable(state *lua.LState, in Input) *lua.LTable {
 	table.RawSetString("name", lua.LString(in.AuthorName))
 	table.RawSetString("displayName", lua.LString(in.AuthorDisplay))
 	table.RawSetString("roleIds", stringTable(state, in.AuthorRoleIDs))
+	return table
+}
+
+func mentionsTable(state *lua.LState, members []Member) *lua.LTable {
+	table := state.NewTable()
+	for i, member := range members {
+		entry := state.NewTable()
+		entry.RawSetString("id", lua.LString(member.ID))
+		entry.RawSetString("name", lua.LString(member.Name))
+		entry.RawSetString("displayName", lua.LString(member.Display))
+		table.RawSetInt(i+1, entry)
+	}
 	return table
 }
 
