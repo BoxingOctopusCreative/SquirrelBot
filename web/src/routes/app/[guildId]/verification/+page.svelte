@@ -160,7 +160,7 @@
 				<Button color="alternative" type="button" onclick={addQuestion}>Add Question</Button>
 			{/if}
 		</fieldset>
-		<Field label="Minimum age" hint="13 to 120. An answer below this removes them. Post the message again after you change it.">
+		<Field label="Minimum age" hint="13 to 120. An answer below this removes them. Saving updates the posted message.">
 			<NumberInput min={13} max={120} required bind:value={gate.minAge} />
 		</Field>
 		<div class="grid gap-4 md:grid-cols-2">

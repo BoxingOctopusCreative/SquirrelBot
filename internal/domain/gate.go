@@ -67,7 +67,11 @@ func GateAgeRule(minAge int) string {
 }
 
 // GatePanelText is the application message posted for new members.
-func GatePanelText(minAge int) string {
+// The deadline warning is only there when missing the deadline removes people.
+func GatePanelText(minAge int, kicks bool) string {
+	if !kicks {
+		return "Answer the questions to finish joining the server. " + GateAgeRule(minAge)
+	}
 	return "Answer the questions to stay in the server. " + GateAgeRule(minAge) + " If the time runs out first, you will be removed."
 }
 

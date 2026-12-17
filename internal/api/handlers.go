@@ -530,6 +530,13 @@ func (s *Server) putGate(c *fiber.Ctx) error {
 	if s.bot != nil {
 		s.bot.ReleaseExemptMembers(c.UserContext(), gate.GuildID)
 	}
+	// The posted message says whether a missed deadline removes people, and the minimum age.
+	if s.bot != nil && s.bot.Ready() && gate.Active && existing.ChannelID != "" && existing.MessageID != "" &&
+		(gate.Enabled != existing.Enabled || gate.MinAge != existing.MinAge) {
+		if err := s.bot.RefreshGatePanel(gate.GuildID); err != nil {
+			s.log.Warn("refresh application message", "guild", gate.GuildID, "err", err)
+		}
+	}
 	saved, err := s.store.GetGate(c.UserContext(), gate.GuildID)
 	if err != nil {
 		return fail(c, fiber.StatusInternalServerError, "Could not save the application.")
