@@ -69,7 +69,7 @@ func (b *Bot) commandRoles(guildID string, ids []string) ([]script.Role, error) 
 func (b *Bot) applyCommandEffect(s *discordgo.Session, m *discordgo.MessageCreate, effect script.Effect) error {
 	switch effect.Op {
 	case script.OpReply:
-		return sendPlain(s, m.ChannelID, effect.Value)
+		return sendScripted(s, m.ChannelID, effect)
 	case script.OpDM:
 		target := m.Author.ID
 		if effect.Target != "" {
@@ -77,7 +77,7 @@ func (b *Bot) applyCommandEffect(s *discordgo.Session, m *discordgo.MessageCreat
 		}
 		channel, err := s.UserChannelCreate(target)
 		if err == nil {
-			err = sendPlain(s, channel.ID, effect.Value)
+			err = sendScripted(s, channel.ID, effect)
 		}
 		if err != nil {
 			if effect.Target != "" {
@@ -158,6 +158,49 @@ func sendPlain(s *discordgo.Session, channelID, content string) error {
 		AllowedMentions: noMentions,
 	})
 	return err
+}
+
+// sendScripted sends a reply or DM a script built: its text, its embeds, or both.
+func sendScripted(s *discordgo.Session, channelID string, effect script.Effect) error {
+	_, err := s.ChannelMessageSendComplex(channelID, &discordgo.MessageSend{
+		Content:         effect.Value,
+		Embeds:          scriptEmbeds(effect.Embeds),
+		AllowedMentions: noMentions,
+	})
+	return err
+}
+
+func scriptEmbeds(in []script.Embed) []*discordgo.MessageEmbed {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]*discordgo.MessageEmbed, 0, len(in))
+	for _, e := range in {
+		embed := &discordgo.MessageEmbed{
+			Title:       e.Title,
+			Description: e.Description,
+			URL:         e.URL,
+			Color:       e.Color,
+			Timestamp:   e.Timestamp,
+		}
+		if e.Footer != "" {
+			embed.Footer = &discordgo.MessageEmbedFooter{Text: e.Footer, IconURL: e.FooterIcon}
+		}
+		if e.Author != "" {
+			embed.Author = &discordgo.MessageEmbedAuthor{Name: e.Author, URL: e.AuthorURL, IconURL: e.AuthorIcon}
+		}
+		if e.Image != "" {
+			embed.Image = &discordgo.MessageEmbedImage{URL: e.Image}
+		}
+		if e.Thumbnail != "" {
+			embed.Thumbnail = &discordgo.MessageEmbedThumbnail{URL: e.Thumbnail}
+		}
+		for _, f := range e.Fields {
+			embed.Fields = append(embed.Fields, &discordgo.MessageEmbedField{Name: f.Name, Value: f.Value, Inline: f.Inline})
+		}
+		out = append(out, embed)
+	}
+	return out
 }
 
 func publicEffectError(err error) string {

@@ -98,6 +98,13 @@ end`;
 			<h2 class="font-display text-lg font-semibold">What a script can do</h2>
 			<P><code class="font-mono">reply(text)</code> sends one message. Returning a string does the same when you do not call reply.</P>
 			<P>
+				Pass a table for an embed: <code class="font-mono">{'reply({ title = "Rules", description = "Be nice.", color = "#5865F2" })'}</code>. Use
+				<code class="font-mono">{'{ content = text, embed = { ... } }'}</code> for text and an embed, or <code class="font-mono">embeds</code> for up to 10. Embeds take
+				<code class="font-mono">title</code>, <code class="font-mono">description</code>, <code class="font-mono">url</code>, <code class="font-mono">color</code>,
+				<code class="font-mono">footer</code>, <code class="font-mono">author</code>, <code class="font-mono">image</code>, <code class="font-mono">thumbnail</code>,
+				<code class="font-mono">timestamp = true</code>, and up to 25 <code class="font-mono">{'fields = { { name = "", value = "", inline = true } }'}</code>. dm takes the same table.
+			</P>
+			<P>
 				<code class="font-mono">liquid(template)</code> fills <code class="font-mono">{'{{ author.name }}'}</code>, <code class="font-mono">{'{{ author.id }}'}</code>,
 				<code class="font-mono">{'{{ author.display_name }}'}</code>, <code class="font-mono">{'{{ args }}'}</code>, <code class="font-mono">{'{{ guild.name }}'}</code>, and
 				<code class="font-mono">{'{{ prefix }}'}</code>.

@@ -53,8 +53,17 @@ Values:
 Functions (each one raises an error when misused, which stops the script):
 
 - `reply(text)`: sends one message to the channel. Call it at most once. Text is 1 to 1500 characters. Mentions in a reply do not ping anyone.
-- `return text` at the end of the script does the same as `reply(text)` when `reply` was not called.
-- `dm(text)`: sends a direct message to the author. `dm(text, id)` sends one to a member from `mentions` instead, where `id` is `mentions[n].id` or a mention like `<@123>`. Each member at most once, at most 5 DMs per run, 1 to 1500 characters each. Anyone else raises an error.
+- `reply(table)`: sends an embed. A table with `content`, `embed`, or `embeds` is a whole message: `content` is text (optional), `embed` is one embed, `embeds` is a list of up to 10 (never both). Any other table is one embed on its own. Embed keys, all optional but at least one of title, description, fields, image, author, footer, or thumbnail:
+  - `title` (up to 256), `description` (up to 4096), `url` (http or https link on the title)
+  - `color`: a number like `0x5865F2` or text like `"#5865F2"`
+  - `footer`: text, or `{ text = "...", iconUrl = "https://..." }`
+  - `author`: text, or `{ name = "...", url = "https://...", iconUrl = "https://..." }`
+  - `image`, `thumbnail`: http or https image links
+  - `timestamp = true` for now, or a time like `"2026-01-02T15:04:05Z"`
+  - `fields`: a list of up to 25 `{ name = "...", value = "...", inline = true }`; name up to 256, value up to 1024, both required
+  - All embed text together is at most 6000 characters. Unknown keys raise an error, so spell them exactly (`color`, not `colour`).
+- `return text` or `return table` at the end of the script does the same as `reply` when `reply` was not called.
+- `dm(text)` or `dm(table)`: sends a direct message to the author. `dm(text, id)` sends one to a member from `mentions` instead, where `id` is `mentions[n].id` or a mention like `<@123>`. Each member at most once, at most 5 DMs per run, 1 to 1500 characters each. Anyone else raises an error.
 - `liquid(template)`: returns the filled template as a string. It does not send anything; pass the result to `reply` or `dm`.
 - `react(emoji)`: adds one reaction to the command message. Use a Unicode emoji such as `"✅"`, or a custom emoji as `"name:id"`. Once per run.
 - `delete()`: deletes the command message. Once per run.
@@ -129,6 +138,25 @@ if not target then
 end
 dm(author.displayName .. " nudged you in " .. guild.name .. ".", target.id)
 react("👉")
+```
+
+An embed with fields:
+
+```lua
+-- !profile [@member]
+local who = mentions[1] or { id = author.id, displayName = author.displayName }
+reply({
+  embed = {
+    title = who.displayName,
+    description = "Member of " .. guild.name,
+    color = "#5865F2",
+    fields = {
+      { name = "ID", value = who.id, inline = true },
+      { name = "Asked by", value = author.displayName, inline = true },
+    },
+    timestamp = true,
+  },
+})
 ```
 
 Liquid doing the formatting:

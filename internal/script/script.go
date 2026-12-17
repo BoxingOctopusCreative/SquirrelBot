@@ -86,6 +86,8 @@ type Effect struct {
 	Value string
 	// Target is the user an effect is aimed at, when it is not the author.
 	Target string `json:",omitempty"`
+	// Embeds go with a reply or a DM. Value may be empty when there are embeds.
+	Embeds []Embed `json:",omitempty"`
 }
 
 type runtime struct {
@@ -164,13 +166,22 @@ func runLua(ctx context.Context, in Input) ([]Effect, error) {
 	if err := state.PCall(0, lua.MultRet, nil); err != nil {
 		return nil, err
 	}
-	if !rt.replied && state.GetTop() >= 1 && state.Get(1).Type() == lua.LTString {
-		text := state.ToString(1)
-		if strings.TrimSpace(text) != "" {
-			if utf8.RuneCountInString(text) > domain.MaxCustomResponse {
-				return nil, errors.New("reply must be 1500 characters or fewer")
+	if !rt.replied && state.GetTop() >= 1 {
+		switch returned := state.Get(1).(type) {
+		case lua.LString:
+			text := string(returned)
+			if strings.TrimSpace(text) != "" {
+				if utf8.RuneCountInString(text) > domain.MaxCustomResponse {
+					return nil, errors.New("reply must be 1500 characters or fewer")
+				}
+				rt.effects = append(rt.effects, Effect{Op: OpReply, Value: text})
 			}
-			rt.effects = append(rt.effects, Effect{Op: OpReply, Value: text})
+		case *lua.LTable:
+			msg, err := readMessage(returned, "reply")
+			if err != nil {
+				return nil, err
+			}
+			rt.effects = append(rt.effects, Effect{Op: OpReply, Value: msg.content, Embeds: msg.embeds})
 		}
 	}
 	return rt.effects, nil
@@ -210,17 +221,13 @@ func (rt *runtime) reply(state *lua.LState) int {
 		state.RaiseError("reply can be called once")
 		return 0
 	}
-	text := state.CheckString(1)
-	if strings.TrimSpace(text) == "" {
-		state.RaiseError("reply text is empty")
-		return 0
-	}
-	if utf8.RuneCountInString(text) > domain.MaxCustomResponse {
-		state.RaiseError("reply must be 1500 characters or fewer")
+	msg, err := readMessage(state.CheckAny(1), "reply")
+	if err != nil {
+		state.RaiseError("%s", err.Error())
 		return 0
 	}
 	rt.replied = true
-	rt.effects = append(rt.effects, Effect{Op: OpReply, Value: text})
+	rt.effects = append(rt.effects, Effect{Op: OpReply, Value: msg.content, Embeds: msg.embeds})
 	return 0
 }
 
@@ -228,7 +235,7 @@ func (rt *runtime) reply(state *lua.LState) int {
 // argument to a member the message mentioned. A script cannot reach anyone else,
 // so a command cannot be turned on members who never touched it.
 func (rt *runtime) dm(state *lua.LState) int {
-	text := state.CheckString(1)
+	content := state.CheckAny(1)
 	target, err := resolveDMTarget(state.OptString(2, ""), rt.in)
 	if err != nil {
 		state.RaiseError("%s", err.Error())
@@ -245,16 +252,13 @@ func (rt *runtime) dm(state *lua.LState) int {
 		state.RaiseError("a command can send at most 5 DMs")
 		return 0
 	}
-	if strings.TrimSpace(text) == "" {
-		state.RaiseError("dm text is empty")
-		return 0
-	}
-	if utf8.RuneCountInString(text) > domain.MaxCustomResponse {
-		state.RaiseError("dm must be 1500 characters or fewer")
+	msg, err := readMessage(content, "dm")
+	if err != nil {
+		state.RaiseError("%s", err.Error())
 		return 0
 	}
 	rt.dmed[target] = true
-	effect := Effect{Op: OpDM, Value: text}
+	effect := Effect{Op: OpDM, Value: msg.content, Embeds: msg.embeds}
 	if target != rt.in.AuthorID {
 		effect.Target = target
 	}
