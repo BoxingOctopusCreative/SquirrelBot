@@ -529,6 +529,34 @@ test.describe('dashboard', () => {
 		await expect(page.getByText('?hello')).toBeVisible();
 	});
 
+	test('the script editor highlights and completes Lua', async ({ page }) => {
+		await openGuild(page);
+		await page.getByRole('link', { name: 'Commands' }).click();
+		await expect(page.locator('[data-lua="example"] .tok-keyword').first()).toHaveText('if');
+		await expect(page.locator('[data-lua="example"] .tok-builtin').first()).toHaveText('args');
+		const editor = page.getByRole('combobox', { name: 'Script' });
+		await editor.click();
+		await page.keyboard.type('rep');
+		const list = page.getByRole('listbox', { name: 'Suggestions' });
+		await expect(list.getByRole('option').first()).toContainText('reply');
+		await page.keyboard.press('Enter');
+		await expect(editor).toHaveValue('reply()');
+		await page.keyboard.type('author.dis');
+		await expect(list.getByRole('option')).toHaveCount(1);
+		await expect(list.getByRole('option')).toContainText('displayName');
+		await page.keyboard.press('Tab');
+		await expect(editor).toHaveValue('reply(author.displayName)');
+		await expect(list).toBeHidden();
+		await page.keyboard.press('End');
+		await page.keyboard.press('Enter');
+		await page.keyboard.type('if x then');
+		await page.keyboard.press('Escape');
+		await page.keyboard.press('Enter');
+		await expect(editor).toHaveValue('reply(author.displayName)\nif x then\n  ');
+		await page.keyboard.type('"au');
+		await expect(list).toBeHidden();
+	});
+
 	test('sends an announcement and fills a template', async ({ page }) => {
 		await openGuild(page);
 		await page.getByRole('link', { name: 'Announcements' }).click();
