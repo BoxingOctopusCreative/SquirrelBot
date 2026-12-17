@@ -27,20 +27,20 @@ func waitUntil(t *testing.T, done func() bool) {
 	t.Fatal("timed out waiting for automod")
 }
 
-func postMember(t *testing.T, content string) string {
+func postMember(t *testing.T, g *harness.Guild, content string) string {
 	t.Helper()
-	messageID := stack.Discord.AddMessage(harness.GeneralChannelID, "444444444444444453", content)
+	messageID := stack.Discord.AddMessage(g.GeneralChannelID, "444444444444444453", content)
 	stack.Bot.HandleMessage(&discordgo.MessageCreate{Message: &discordgo.Message{
-		ID: messageID, GuildID: harness.GuildID, ChannelID: harness.GeneralChannelID,
+		ID: messageID, GuildID: g.ID, ChannelID: g.GeneralChannelID,
 		Content: content,
 		Author:  &discordgo.User{ID: "444444444444444453", Username: "pebble"},
-		Member:  &discordgo.Member{Roles: []string{harness.MemberRoleID}},
+		Member:  &discordgo.Member{Roles: []string{g.MemberRoleID}},
 	}})
 	return messageID
 }
 
-func messagePresent(id string) bool {
-	for _, message := range stack.Discord.Messages(harness.GeneralChannelID) {
+func messagePresent(g *harness.Guild, id string) bool {
+	for _, message := range stack.Discord.Messages(g.GeneralChannelID) {
 		if message.ID == id {
 			return true
 		}
@@ -48,13 +48,13 @@ func messagePresent(id string) bool {
 	return false
 }
 
-func setPrefix(t *testing.T, prefix string) {
+func setPrefix(t *testing.T, g *harness.Guild, prefix string) {
 	t.Helper()
-	status, body := call(t, http.MethodGet, "/api/guilds/"+harness.GuildID, nil, stack.Cookie)
+	status, body := call(t, http.MethodGet, "/api/guilds/"+g.ID, nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	guild := asMap(t, body)["guild"].(map[string]any)
 	guild["prefix"] = prefix
-	status, body = call(t, http.MethodPatch, "/api/guilds/"+harness.GuildID, guild, stack.Cookie)
+	status, body = call(t, http.MethodPatch, "/api/guilds/"+g.ID, guild, g.Cookie)
 	must(t, status, body, http.StatusOK)
 }
 
@@ -67,16 +67,16 @@ func containsRole(roles []string, id string) bool {
 	return false
 }
 
-func moderatorCommand(t *testing.T, name, channelID string, options ...*discordgo.ApplicationCommandInteractionDataOption) *discordgo.InteractionCreate {
+func moderatorCommand(t *testing.T, g *harness.Guild, name, channelID string, options ...*discordgo.ApplicationCommandInteractionDataOption) *discordgo.InteractionCreate {
 	t.Helper()
-	return commandInteraction(t, name, channelID, &discordgo.Member{
+	return commandInteraction(t, g, name, channelID, &discordgo.Member{
 		User:        &discordgo.User{ID: harness.UserID, Username: "acorn", GlobalName: harness.UserName},
-		Roles:       []string{harness.AdminRoleID},
+		Roles:       []string{g.AdminRoleID},
 		Permissions: domain.PermAdministrator,
 	}, options...)
 }
 
-func commandInteraction(t *testing.T, name, channelID string, member *discordgo.Member, options ...*discordgo.ApplicationCommandInteractionDataOption) *discordgo.InteractionCreate {
+func commandInteraction(t *testing.T, g *harness.Guild, name, channelID string, member *discordgo.Member, options ...*discordgo.ApplicationCommandInteractionDataOption) *discordgo.InteractionCreate {
 	t.Helper()
 	n := interactionSeq.Add(1)
 	return &discordgo.InteractionCreate{Interaction: &discordgo.Interaction{
@@ -84,7 +84,7 @@ func commandInteraction(t *testing.T, name, channelID string, member *discordgo.
 		AppID:     harness.BotUserID,
 		Token:     fmt.Sprintf("token-%d", n),
 		Type:      discordgo.InteractionApplicationCommand,
-		GuildID:   harness.GuildID,
+		GuildID:   g.ID,
 		ChannelID: channelID,
 		Member:    member,
 		Data: discordgo.ApplicationCommandInteractionData{
@@ -112,7 +112,7 @@ func intOption(name string, value int) *discordgo.ApplicationCommandInteractionD
 	}
 }
 
-func componentInteraction(t *testing.T, customID, channelID string, member *discordgo.Member) *discordgo.InteractionCreate {
+func componentInteraction(t *testing.T, g *harness.Guild, customID, channelID string, member *discordgo.Member) *discordgo.InteractionCreate {
 	t.Helper()
 	n := interactionSeq.Add(1)
 	return &discordgo.InteractionCreate{Interaction: &discordgo.Interaction{
@@ -120,7 +120,7 @@ func componentInteraction(t *testing.T, customID, channelID string, member *disc
 		AppID:     harness.BotUserID,
 		Token:     fmt.Sprintf("token-%d", n),
 		Type:      discordgo.InteractionMessageComponent,
-		GuildID:   harness.GuildID,
+		GuildID:   g.ID,
 		ChannelID: channelID,
 		Member:    member,
 		Data: discordgo.MessageComponentInteractionData{
@@ -130,7 +130,7 @@ func componentInteraction(t *testing.T, customID, channelID string, member *disc
 	}}
 }
 
-func labelModalEvent(t *testing.T, customID, channelID string, member *discordgo.Member, fields map[string]string) (string, *discordgo.Event) {
+func labelModalEvent(t *testing.T, g *harness.Guild, customID, channelID string, member *discordgo.Member, fields map[string]string) (string, *discordgo.Event) {
 	t.Helper()
 	n := interactionSeq.Add(1)
 	id := fmt.Sprintf("9100000000000%05d", n)
@@ -145,7 +145,7 @@ func labelModalEvent(t *testing.T, customID, channelID string, member *discordgo
 	}
 	raw, err := json.Marshal(map[string]any{
 		"id": id, "application_id": harness.BotUserID, "type": 5,
-		"guild_id": harness.GuildID, "channel_id": channelID,
+		"guild_id": g.ID, "channel_id": channelID,
 		"token": fmt.Sprintf("token-%d", n), "member": member,
 		"data": map[string]any{"custom_id": customID, "components": components},
 	})

@@ -119,6 +119,17 @@ The release tags the merge commit. It sets `version` and `appVersion` on the Hel
 
 Flux deploys each published chart to production. The HelmRelease lives in `BoxingOctopus/boc-eng-infra` under `apps/squirrelbot`. Flux polls GHCR every 10 minutes. The release workflow also calls a Flux webhook receiver, so a new chart usually rolls out within a minute. The webhook needs two repository secrets: `FLUX_RECEIVER_URL` is the receiver URL, and `FLUX_RECEIVER_TOKEN` matches the `token` key of the `squirrelbot-receiver` Secret in the cluster. Without them the release skips the webhook and Flux picks up the chart on its next poll.
 
+### Release App
+
+`GITHUB_TOKEN` can't create the release tag on a commit that changes `.github/workflows/`. GitHub answers 403, so a pull request that touches CI would fail to release. The release workflow publishes with a token from a GitHub App that has the Workflows permission instead. To set it up once:
+
+1. Create a GitHub App owned by the organization (Settings, Developer settings, GitHub Apps, New GitHub App). Turn off the webhook. Under repository permissions, give it **Contents: Read and write** and **Workflows: Read and write**. Nothing else is needed.
+2. Install the App on this repository only.
+3. Generate a private key for the App.
+4. In this repository's Actions settings, add a **variable** `RELEASE_APP_ID` set to the App ID, and a **secret** `RELEASE_APP_PRIVATE_KEY` holding the whole private key file.
+
+Without `RELEASE_APP_ID` the workflow falls back to `GITHUB_TOKEN`. Releases still work, except for commits that change a workflow. To release one of those, run the Release workflow by hand once a later commit without workflow changes is on `main`.
+
 Each release includes:
 
 - A Linux amd64 archive containing `squirrelbot`, `web/build`, and `LICENSE`. Extract it and run `./squirrelbot` from that directory. For any other platform, build from source.

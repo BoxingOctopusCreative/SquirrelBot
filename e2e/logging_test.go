@@ -12,9 +12,10 @@ import (
 )
 
 func TestDeleteLogUsesPersistedMessageCache(t *testing.T) {
-	guild := "/api/guilds/" + harness.GuildID
+	g := newGuild(t)
+	guild := "/api/guilds/" + g.ID
 	logChannelID := "777777777777777799"
-	stack.Discord.AddChannel(harness.GuildID, logChannelID, "mod-log", int(discordgo.ChannelTypeGuildText))
+	stack.Discord.AddChannel(g.ID, logChannelID, "mod-log", int(discordgo.ChannelTypeGuildText))
 	t.Cleanup(func() { stack.Discord.RemoveChannel(logChannelID) })
 
 	status, body := call(t, http.MethodPut, guild+"/logging", map[string]any{
@@ -22,7 +23,7 @@ func TestDeleteLogUsesPersistedMessageCache(t *testing.T) {
 		"channelId":     logChannelID,
 		"messageDelete": true,
 		"messageEdit":   true,
-	}, stack.Cookie)
+	}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 
 	msgID := "999000111222333444"
@@ -31,8 +32,8 @@ func TestDeleteLogUsesPersistedMessageCache(t *testing.T) {
 	stack.Bot.HandleMessage(&discordgo.MessageCreate{
 		Message: &discordgo.Message{
 			ID:        msgID,
-			GuildID:   harness.GuildID,
-			ChannelID: harness.GeneralChannelID,
+			GuildID:   g.ID,
+			ChannelID: g.GeneralChannelID,
 			Author:    &discordgo.User{ID: harness.TargetUserID, Username: harness.TargetUsername},
 			Content:   "cached before restart",
 		},
@@ -40,8 +41,8 @@ func TestDeleteLogUsesPersistedMessageCache(t *testing.T) {
 	stack.Bot.HandleMessage(&discordgo.MessageCreate{
 		Message: &discordgo.Message{
 			ID:        botMsgID,
-			GuildID:   harness.GuildID,
-			ChannelID: harness.GeneralChannelID,
+			GuildID:   g.ID,
+			ChannelID: g.GeneralChannelID,
 			Author:    &discordgo.User{ID: harness.BotUserID, Username: "squirrelbot", Bot: true},
 			Content:   "bot announcement",
 		},
@@ -51,15 +52,15 @@ func TestDeleteLogUsesPersistedMessageCache(t *testing.T) {
 	stack.Bot.HandleMessageDelete(&discordgo.MessageDelete{
 		Message: &discordgo.Message{
 			ID:        msgID,
-			GuildID:   harness.GuildID,
-			ChannelID: harness.GeneralChannelID,
+			GuildID:   g.ID,
+			ChannelID: g.GeneralChannelID,
 		},
 	})
 	stack.Bot.HandleMessageDelete(&discordgo.MessageDelete{
 		Message: &discordgo.Message{
 			ID:        botMsgID,
-			GuildID:   harness.GuildID,
-			ChannelID: harness.GeneralChannelID,
+			GuildID:   g.ID,
+			ChannelID: g.GeneralChannelID,
 		},
 	})
 

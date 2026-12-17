@@ -18,20 +18,21 @@ import (
 )
 
 func TestIntroductions(t *testing.T) {
+	g := newGuild(t)
 	t.Cleanup(func() { stack.Bot.SetReady(true) })
-	guild := "/api/guilds/" + harness.GuildID
+	guild := "/api/guilds/" + g.ID
 	template := introFixture(t)
-	_, casesBefore := call(t, http.MethodGet, guild+"/cases", nil, stack.Cookie)
+	_, casesBefore := call(t, http.MethodGet, guild+"/cases", nil, g.Cookie)
 
 	status, body := call(t, http.MethodPut, guild+"/introductions", map[string]any{
 		"enabled": true, "channelName": "", "template": template,
-	}, stack.GuestCookie)
+	}, g.GuestCookie)
 	must(t, status, body, http.StatusForbidden)
 
 	stack.Bot.SetReady(false)
 	status, body = call(t, http.MethodPut, guild+"/introductions", map[string]any{
 		"enabled": true, "channelName": "", "template": template,
-	}, stack.Cookie)
+	}, g.Cookie)
 	must(t, status, body, http.StatusServiceUnavailable)
 	if !strings.Contains(string(body), "The bot is still connecting to Discord.") {
 		t.Fatalf("body %s", body)
@@ -40,23 +41,23 @@ func TestIntroductions(t *testing.T) {
 
 	status, body = call(t, http.MethodPut, guild+"/introductions", map[string]any{
 		"enabled": true, "channelName": "introductions", "template": "{% for item in items %}{{ item }}{% endfor %}",
-	}, stack.Cookie)
+	}, g.Cookie)
 	must(t, status, body, http.StatusBadRequest)
 	if !strings.Contains(string(body), "for") {
 		t.Fatalf("body %s", body)
 	}
 
 	decoy := "777777777777777761"
-	stack.Discord.AddChannel(harness.GuildID, decoy, "introductions", int(discordgo.ChannelTypeGuildText))
+	stack.Discord.AddChannel(g.ID, decoy, "introductions", int(discordgo.ChannelTypeGuildText))
 	status, body = call(t, http.MethodPut, guild+"/introductions", map[string]any{
 		"enabled": true, "channelName": "", "template": template,
-	}, stack.Cookie)
+	}, g.Cookie)
 	must(t, status, body, http.StatusBadRequest)
 	if !strings.Contains(string(body), "already in use") {
 		t.Fatalf("body %s", body)
 	}
 	stack.Discord.RemoveChannel(decoy)
-	status, body = call(t, http.MethodGet, guild+"/introductions", nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, guild+"/introductions", nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	if asMap(t, body)["enabled"] != false || asMap(t, body)["channelId"] != "" {
 		t.Fatalf("rejected save changed settings %s", body)
@@ -64,7 +65,7 @@ func TestIntroductions(t *testing.T) {
 
 	status, body = call(t, http.MethodPut, guild+"/introductions", map[string]any{
 		"enabled": true, "channelName": "", "template": template,
-	}, stack.Cookie)
+	}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	saved := asMap(t, body)
 	channelID, _ := saved["channelId"].(string)
@@ -72,18 +73,18 @@ func TestIntroductions(t *testing.T) {
 		t.Fatalf("saved %#v", saved)
 	}
 	send := int64(discordgo.PermissionSendMessages)
-	if !stack.Discord.Denies(channelID, harness.GuildID, send) {
+	if !stack.Discord.Denies(channelID, g.ID, send) {
 		t.Fatal("members can still post")
 	}
-	if stack.Discord.Denies(channelID, harness.BotRoleID, send) {
+	if stack.Discord.Denies(channelID, g.BotRoleID, send) {
 		t.Fatal("the bot cannot post")
 	}
 	if messages := stack.Discord.Messages(channelID); len(messages) != 1 || messages[0].Content != "Introduce yourself." {
 		t.Fatalf("button %#v", messages)
 	}
 
-	member := introMember(harness.TargetUserID)
-	click := componentInteraction(t, domain.IntroCustomID("open", ""), channelID, member)
+	member := introMember(g, harness.TargetUserID)
+	click := componentInteraction(t, g, domain.IntroCustomID("open", ""), channelID, member)
 	stack.Bot.HandleInteraction(click)
 	ids := stack.Discord.InteractionCustomIDs(click.ID)
 	if !hasCustomID(ids, domain.IntroCustomID("form", "0")) || hasCustomID(ids, "username") || !hasCustomID(ids, "name") {
@@ -92,14 +93,14 @@ func TestIntroductions(t *testing.T) {
 	if stack.Discord.InteractionTitle(click.ID) != "Introduce Yourself 1/2" {
 		t.Fatalf("popup title %q", stack.Discord.InteractionTitle(click.ID))
 	}
-	blankID, blankEvent := labelModalEvent(t, domain.IntroCustomID("form", "0"), channelID, member, map[string]string{
+	blankID, blankEvent := labelModalEvent(t, g, domain.IntroCustomID("form", "0"), channelID, member, map[string]string{
 		"name": "", "age": "20", "gender": "Woman", "pronouns": "she", "sexuality": "Queer",
 	})
 	stack.Bot.HandleGatewayEvent(blankEvent)
 	if mustReply(t, blankID) != "Answer every question." {
 		t.Fatalf("blank reply %s", mustReply(t, blankID))
 	}
-	longID, longEvent := labelModalEvent(t, domain.IntroCustomID("form", "0"), channelID, member, map[string]string{
+	longID, longEvent := labelModalEvent(t, g, domain.IntroCustomID("form", "0"), channelID, member, map[string]string{
 		"name": strings.Repeat("a", 1501), "age": "20", "gender": "Woman", "pronouns": "she", "sexuality": "Queer",
 	})
 	stack.Bot.HandleGatewayEvent(longEvent)
@@ -110,7 +111,7 @@ func TestIntroductions(t *testing.T) {
 		t.Fatalf("posts before a valid introduction: bios %d buttons %d", bios, buttons)
 	}
 
-	postIntroduction(t, channelID, harness.TargetUserID, "Fern", "I watch the trail.")
+	postIntroduction(t, g, channelID, harness.TargetUserID, "Fern", "I watch the trail.")
 	posts := stack.Discord.Messages(channelID)
 	mention := "<@" + harness.TargetUserID + ">"
 	if len(posts) != 2 || posts[0].Content != "Introduce yourself." || !strings.Contains(posts[1].Content, "New User Intro: "+mention) || !strings.Contains(posts[1].Content, "**Name:** Fern") || !strings.Contains(posts[1].Content, "**About Me:** I watch the trail.") || len(posts[1].MentionUsers) != 1 || posts[1].MentionUsers[0] != harness.TargetUserID || len(posts[1].MentionParse) != 0 {
@@ -118,13 +119,13 @@ func TestIntroductions(t *testing.T) {
 	}
 	firstBio := posts[1].ID
 
-	postIntroduction(t, channelID, harness.TargetUserID, "Fern", "I watch the trail.")
+	postIntroduction(t, g, channelID, harness.TargetUserID, "Fern", "I watch the trail.")
 	posts = stack.Discord.Messages(channelID)
 	if len(posts) != 2 || posts[0].Content != "Introduce yourself." || posts[1].ID == firstBio || !strings.Contains(posts[1].Content, "**Name:** Fern") {
 		t.Fatalf("replacement %#v", posts)
 	}
 
-	postIntroduction(t, channelID, harness.UserID, "Moss", "I keep the map.")
+	postIntroduction(t, g, channelID, harness.UserID, "Moss", "I keep the map.")
 	if bios, buttons := countIntroPosts(channelID); bios != 2 || buttons != 1 {
 		t.Fatalf("two members bios %d buttons %d", bios, buttons)
 	}
@@ -138,7 +139,7 @@ func TestIntroductions(t *testing.T) {
 		wg.Add(1)
 		go func(userID string) {
 			defer wg.Done()
-			errCh <- postIntroductionErr(channelID, userID, userID, "Together.")
+			errCh <- postIntroductionErr(g, channelID, userID, userID, "Together.")
 		}(userID)
 	}
 	wg.Wait()
@@ -153,7 +154,7 @@ func TestIntroductions(t *testing.T) {
 	}
 
 	huge := strings.Repeat("a", 1500)
-	overID := submitIntroPages(t, channelID, harness.TargetUserID, []map[string]string{
+	overID := submitIntroPages(t, g, channelID, harness.TargetUserID, []map[string]string{
 		{"name": "Fern", "age": "20", "gender": "Woman", "pronouns": "she", "sexuality": "Queer"},
 		{"location": "Woods", "interests": huge, "about": huge},
 	})
@@ -166,7 +167,7 @@ func TestIntroductions(t *testing.T) {
 
 	status, body = call(t, http.MethodPut, guild+"/introductions", map[string]any{
 		"enabled": true, "channelName": "introductions", "template": "Hello {{name}}",
-	}, stack.Cookie)
+	}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	if !introHas(channelID, "**Name:** Fern") || introHas(channelID, "Hello Fern") {
 		t.Fatal("a template change rewrote a posted introduction")
@@ -182,7 +183,7 @@ func TestIntroductions(t *testing.T) {
 		t.Fatal(err)
 	}
 	stack.Bot.HandleMessageDelete(&discordgo.MessageDelete{
-		Message: &discordgo.Message{ID: buttonID, ChannelID: channelID, GuildID: harness.GuildID},
+		Message: &discordgo.Message{ID: buttonID, ChannelID: channelID, GuildID: g.ID},
 	})
 	posts = stack.Discord.Messages(channelID)
 	if _, buttons := countIntroPosts(channelID); buttons != 1 || posts[0].Content != "Introduce yourself." || posts[0].ID == buttonID {
@@ -194,7 +195,7 @@ func TestIntroductions(t *testing.T) {
 
 	status, body = call(t, http.MethodPut, guild+"/introductions", map[string]any{
 		"enabled": false, "channelName": "introductions", "template": template,
-	}, stack.Cookie)
+	}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	if asMap(t, body)["enabled"] != false {
 		t.Fatalf("off %#v", asMap(t, body))
@@ -202,44 +203,44 @@ func TestIntroductions(t *testing.T) {
 	if _, buttons := countIntroPosts(channelID); buttons != 0 || !introHas(channelID, "**Name:** Fern") {
 		t.Fatal("turning introductions off removed a bio or left the button")
 	}
-	closed := componentInteraction(t, domain.IntroCustomID("open", ""), channelID, member)
+	closed := componentInteraction(t, g, domain.IntroCustomID("open", ""), channelID, member)
 	stack.Bot.HandleInteraction(closed)
 	if mustReply(t, closed.ID) != "Introductions are closed." {
 		t.Fatalf("closed %s", mustReply(t, closed.ID))
 	}
 
 	stack.Discord.RemoveChannel(channelID)
-	status, body = call(t, http.MethodGet, guild+"/introductions", nil, stack.Cookie)
+	status, body = call(t, http.MethodGet, guild+"/introductions", nil, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	if asMap(t, body)["channelMissing"] != true || asMap(t, body)["template"] != template {
 		t.Fatalf("missing %#v", asMap(t, body))
 	}
 	status, body = call(t, http.MethodPut, guild+"/introductions", map[string]any{
 		"enabled": true, "channelName": "introductions", "template": template,
-	}, stack.Cookie)
+	}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	rebuilt := asMap(t, body)
 	newID, _ := rebuilt["channelId"].(string)
-	if rebuilt["channelMissing"] != false || newID == "" || newID == channelID || !stack.Discord.Denies(newID, harness.GuildID, send) {
+	if rebuilt["channelMissing"] != false || newID == "" || newID == channelID || !stack.Discord.Denies(newID, g.ID, send) {
 		t.Fatalf("rebuilt %#v", rebuilt)
 	}
 	if messages := stack.Discord.Messages(newID); len(messages) != 1 || messages[0].Content != "Introduce yourself." {
 		t.Fatalf("rebuilt button %#v", messages)
 	}
 
-	voice := stack.Discord.AddChannel(harness.GuildID, "", "lounge", int(discordgo.ChannelTypeGuildVoice))
+	voice := stack.Discord.AddChannel(g.ID, "", "lounge", int(discordgo.ChannelTypeGuildVoice))
 	status, body = call(t, http.MethodPut, guild+"/introductions", map[string]any{
 		"enabled": true, "channelName": "introductions", "channelId": voice, "template": template,
-	}, stack.Cookie)
+	}, g.Cookie)
 	must(t, status, body, http.StatusBadRequest)
 	if !strings.Contains(string(body), "Pick a text channel in this server.") {
 		t.Fatalf("body %s", body)
 	}
 
-	picked := stack.Discord.AddChannel(harness.GuildID, "", "say-hello", int(discordgo.ChannelTypeGuildText))
+	picked := stack.Discord.AddChannel(g.ID, "", "say-hello", int(discordgo.ChannelTypeGuildText))
 	status, body = call(t, http.MethodPut, guild+"/introductions", map[string]any{
 		"enabled": true, "channelName": "introductions", "channelId": picked, "template": template,
-	}, stack.Cookie)
+	}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	if asMap(t, body)["channelId"] != picked {
 		t.Fatalf("picked %#v", asMap(t, body))
@@ -250,49 +251,49 @@ func TestIntroductions(t *testing.T) {
 	if _, buttons := countIntroPosts(newID); buttons != 0 {
 		t.Fatal("the old channel kept its button")
 	}
-	if channel, _ := stack.Discord.Channel(picked); channel.Name != "say-hello" || stack.Discord.Denies(picked, harness.GuildID, send) {
+	if channel, _ := stack.Discord.Channel(picked); channel.Name != "say-hello" || stack.Discord.Denies(picked, g.ID, send) {
 		t.Fatalf("a picked channel was renamed or locked %#v", channel)
 	}
 	status, body = call(t, http.MethodPut, guild+"/introductions", map[string]any{
 		"enabled": true, "channelName": "introductions", "channelId": picked, "template": "Hello {{name}}",
-	}, stack.Cookie)
+	}, g.Cookie)
 	must(t, status, body, http.StatusOK)
-	if channel, _ := stack.Discord.Channel(picked); channel.Name != "say-hello" || stack.Discord.Denies(picked, harness.GuildID, send) {
+	if channel, _ := stack.Discord.Channel(picked); channel.Name != "say-hello" || stack.Discord.Denies(picked, g.ID, send) {
 		t.Fatalf("saving again renamed or locked the picked channel %#v", channel)
 	}
 
 	status, body = call(t, http.MethodPut, guild+"/introductions", map[string]any{
 		"enabled": true, "channelName": "fresh-intros", "channelId": "", "template": template,
-	}, stack.Cookie)
+	}, g.Cookie)
 	must(t, status, body, http.StatusOK)
 	freshID, _ := asMap(t, body)["channelId"].(string)
-	if freshID == "" || freshID == picked || !stack.Discord.Denies(freshID, harness.GuildID, send) {
+	if freshID == "" || freshID == picked || !stack.Discord.Denies(freshID, g.ID, send) {
 		t.Fatalf("create after pick %#v", asMap(t, body))
 	}
 	if _, buttons := countIntroPosts(picked); buttons != 0 {
 		t.Fatal("the picked channel kept its button")
 	}
 
-	_, casesAfter := call(t, http.MethodGet, guild+"/cases", nil, stack.Cookie)
+	_, casesAfter := call(t, http.MethodGet, guild+"/cases", nil, g.Cookie)
 	if string(casesBefore) != string(casesAfter) {
 		t.Fatal("an introduction opened a case")
 	}
-	for _, message := range stack.Discord.Messages(harness.GeneralChannelID) {
+	for _, message := range stack.Discord.Messages(g.GeneralChannelID) {
 		if strings.Contains(message.Content, "I watch the trail.") {
 			t.Fatal("an introduction was copied into another channel")
 		}
 	}
 }
 
-func postIntroduction(t *testing.T, channelID, userID, name, about string) {
+func postIntroduction(t *testing.T, g *harness.Guild, channelID, userID, name, about string) {
 	t.Helper()
-	if err := postIntroductionErr(channelID, userID, name, about); err != nil {
+	if err := postIntroductionErr(g, channelID, userID, name, about); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func postIntroductionErr(channelID, userID, name, about string) error {
-	id, err := submitIntroID(channelID, userID, []map[string]string{
+func postIntroductionErr(g *harness.Guild, channelID, userID, name, about string) error {
+	id, err := submitIntroID(g, channelID, userID, []map[string]string{
 		{"name": name, "age": "20", "gender": "Woman", "pronouns": "she", "sexuality": "Queer"},
 		{"location": "Woods", "interests": "Trails", "about": about},
 	})
@@ -306,18 +307,18 @@ func postIntroductionErr(channelID, userID, name, about string) error {
 	return nil
 }
 
-func submitIntroPages(t *testing.T, channelID, userID string, pages []map[string]string) string {
+func submitIntroPages(t *testing.T, g *harness.Guild, channelID, userID string, pages []map[string]string) string {
 	t.Helper()
-	id, err := submitIntroID(channelID, userID, pages)
+	id, err := submitIntroID(g, channelID, userID, pages)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return id
 }
 
-func submitIntroID(channelID, userID string, pages []map[string]string) (string, error) {
-	member := introMember(userID)
-	click := newComponent(domain.IntroCustomID("open", ""), channelID, member)
+func submitIntroID(g *harness.Guild, channelID, userID string, pages []map[string]string) (string, error) {
+	member := introMember(g, userID)
+	click := newComponent(g, domain.IntroCustomID("open", ""), channelID, member)
 	stack.Bot.HandleInteraction(click)
 	var lastID string
 	for page, fields := range pages {
@@ -326,14 +327,14 @@ func submitIntroID(channelID, userID string, pages []map[string]string) (string,
 			if cont == "" {
 				return lastID, fmt.Errorf("missing continue for %s", userID)
 			}
-			click = newComponent(cont, channelID, member)
+			click = newComponent(g, cont, channelID, member)
 			stack.Bot.HandleInteraction(click)
 		}
 		want := fmt.Sprintf("Introduce Yourself %d/%d", page+1, len(pages))
 		if got := stack.Discord.InteractionTitle(click.ID); got != want {
 			return lastID, fmt.Errorf("popup title %q", got)
 		}
-		event, err := newModal(domain.IntroCustomID("form", fmt.Sprintf("%d", page)), channelID, member, fields)
+		event, err := newModal(g, domain.IntroCustomID("form", fmt.Sprintf("%d", page)), channelID, member, fields)
 		if err != nil {
 			return lastID, err
 		}
@@ -343,14 +344,14 @@ func submitIntroID(channelID, userID string, pages []map[string]string) (string,
 	return lastID, nil
 }
 
-func newComponent(customID, channelID string, member *discordgo.Member) *discordgo.InteractionCreate {
+func newComponent(g *harness.Guild, customID, channelID string, member *discordgo.Member) *discordgo.InteractionCreate {
 	n := interactionSeq.Add(1)
 	return &discordgo.InteractionCreate{Interaction: &discordgo.Interaction{
 		ID:        fmt.Sprintf("9100000000000%05d", n),
 		AppID:     harness.BotUserID,
 		Token:     fmt.Sprintf("token-%d", n),
 		Type:      discordgo.InteractionMessageComponent,
-		GuildID:   harness.GuildID,
+		GuildID:   g.ID,
 		ChannelID: channelID,
 		Member:    member,
 		Data: discordgo.MessageComponentInteractionData{
@@ -365,7 +366,7 @@ type introModal struct {
 	event *discordgo.Event
 }
 
-func newModal(customID, channelID string, member *discordgo.Member, fields map[string]string) (introModal, error) {
+func newModal(g *harness.Guild, customID, channelID string, member *discordgo.Member, fields map[string]string) (introModal, error) {
 	n := interactionSeq.Add(1)
 	id := fmt.Sprintf("9100000000000%05d", n)
 	components := make([]map[string]any, 0, len(fields))
@@ -379,7 +380,7 @@ func newModal(customID, channelID string, member *discordgo.Member, fields map[s
 	}
 	raw, err := json.Marshal(map[string]any{
 		"id": id, "application_id": harness.BotUserID, "type": 5,
-		"guild_id": harness.GuildID, "channel_id": channelID,
+		"guild_id": g.ID, "channel_id": channelID,
 		"token": fmt.Sprintf("token-%d", n), "member": member,
 		"data": map[string]any{"custom_id": customID, "components": components},
 	})
@@ -389,10 +390,10 @@ func newModal(customID, channelID string, member *discordgo.Member, fields map[s
 	return introModal{id: id, event: &discordgo.Event{Type: "INTERACTION_CREATE", RawData: raw}}, nil
 }
 
-func introMember(userID string) *discordgo.Member {
+func introMember(g *harness.Guild, userID string) *discordgo.Member {
 	return &discordgo.Member{
 		User:  &discordgo.User{ID: userID, Username: introUsername(userID)},
-		Roles: []string{harness.MemberRoleID},
+		Roles: []string{g.MemberRoleID},
 	}
 }
 

@@ -225,21 +225,41 @@ jobs:
         run: |
           set -euo pipefail
           echo "$GH_TOKEN" | helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin
-          if helm push "dist/squirrelbot-${VERSION}.tgz" "oci://${CHART}"; then
-            exit 0
-          fi
-          if helm show chart "oci://${CHART}/squirrelbot" --version "$VERSION" >/dev/null; then
-            echo "Chart ${VERSION} is already published."
-            exit 0
-          fi
+          # GHCR sometimes answers "not found" while tagging a chart it has
+          # just stored, until its storage catches up. Wait and try again.
+          for attempt in 1 2 3 4 5; do
+            if helm push "dist/squirrelbot-${VERSION}.tgz" "oci://${CHART}"; then
+              exit 0
+            fi
+            if helm show chart "oci://${CHART}/squirrelbot" --version "$VERSION" >/dev/null 2>&1; then
+              echo "Chart ${VERSION} is already published."
+              exit 0
+            fi
+            if [ "$attempt" -lt 5 ]; then
+              echo "Push attempt ${attempt} failed. Retrying in $((attempt * 10))s." >&2
+              sleep $((attempt * 10))
+            fi
+          done
           exit 1
+
+      # GITHUB_TOKEN can't create the release tag on a commit that changes
+      # .github/workflows (GitHub answers 403). A token from the release App,
+      # which has the Workflows permission, can. Without the App configured,
+      # GITHUB_TOKEN is used, and only CI-changing commits fail to release.
+      - name: Get the release App token
+        id: app-token
+        if: ${{ vars.RELEASE_APP_ID != '' }}
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 
       - name: Publish the GitHub release
         env:
           VERSION: ${{ needs.plan.outputs.semver }}
           IMAGE: ${{ steps.names.outputs.image }}
           CHART: ${{ steps.names.outputs.chart }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           git fetch origin main --tags --force
