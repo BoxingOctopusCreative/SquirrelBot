@@ -384,3 +384,44 @@ export type BirthdayEntry = {
 	lastNotifiedYear: number;
 	updatedAt: string;
 };
+
+export type AssistantModel = {
+	id: string;
+	label: string;
+	contextTokens: number;
+};
+
+export type AssistantInfo = {
+	enabled: boolean;
+	models: AssistantModel[];
+	systemTokens: number;
+};
+
+export type AssistantUsage = {
+	promptTokens: number;
+	completionTokens: number;
+	contextTokens: number;
+	spentTokens: number;
+};
+
+export type ScriptCheck = {
+	ok: boolean;
+	problems: string[];
+};
+
+export type AssistantMessage = {
+	role: 'user' | 'assistant';
+	content: string;
+	script?: string;
+	check?: ScriptCheck;
+	repaired?: boolean;
+	compacted?: boolean;
+};
+
+export type AssistantReply = {
+	content: string;
+	script?: string;
+	check?: ScriptCheck;
+	repaired: boolean;
+	usage: AssistantUsage;
+};

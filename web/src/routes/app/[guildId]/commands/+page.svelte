@@ -8,10 +8,11 @@
 	import IdMultiSelect from '#lib/IdMultiSelect.svelte';
 	import Notice from '#lib/Notice.svelte';
 	import PageIntro from '#lib/PageIntro.svelte';
+	import ScriptAssistant from './ScriptAssistant.svelte';
 	import TextInput from '#lib/TextInput.svelte';
-	import type { Bundle, CustomCommand } from '#lib/types';
+	import type { AssistantInfo, Bundle, CustomCommand } from '#lib/types';
 
-	let { data }: { data: { bundle: Bundle; commands: CustomCommand[] } } = $props();
+	let { data }: { data: { bundle: Bundle; commands: CustomCommand[]; assistant: AssistantInfo } } = $props();
 	let name = $state('');
 	let response = $state('');
 	let roleIds = $state<string[]>([]);
@@ -118,6 +119,7 @@ end`;
 		</div>
 	</form>
 </Card>
+<ScriptAssistant guildId={data.bundle.guild.id} info={data.assistant} {roleIds} bind:script={response} />
 <section class="list grid gap-3">
 	{#each data.commands as command (command.name)}
 		<Card size="xl" class="flex-col gap-2 p-4">

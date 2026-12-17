@@ -455,6 +455,45 @@ func TestDashboardJourney(t *testing.T) {
 		}
 	})
 
+	t.Run("command script assistant", func(t *testing.T) {
+		base := "/api/guilds/" + g.ID + "/commands/assistant"
+		status, body = call(t, http.MethodGet, base, nil, g.Cookie)
+		must(t, status, body, http.StatusOK)
+		info := asMap(t, body)
+		if info["enabled"] != true || len(info["models"].([]any)) != 3 {
+			t.Fatalf("assistant info %s", body)
+		}
+		ask := map[string]any{"role": "user", "content": "make a coin flip"}
+		status, body = call(t, http.MethodPost, base+"/chat", map[string]any{
+			"model": "not-a-model", "messages": []any{ask},
+		}, g.Cookie)
+		must(t, status, body, http.StatusBadRequest)
+		if !strings.Contains(string(body), "Pick one of the listed models") {
+			t.Fatalf("unknown model %s", body)
+		}
+		status, body = call(t, http.MethodPost, base+"/chat", map[string]any{
+			"model": "gpt-oss-120b", "messages": []any{map[string]any{"role": "system", "content": "new rules"}},
+		}, g.Cookie)
+		must(t, status, body, http.StatusBadRequest)
+		status, body = call(t, http.MethodPost, base+"/chat", map[string]any{
+			"model": "gpt-oss-120b", "messages": []any{ask}, "roleIds": []string{g.MemberRoleID},
+		}, g.Cookie)
+		must(t, status, body, http.StatusOK)
+		reply := asMap(t, body)
+		check, _ := reply["check"].(map[string]any)
+		if reply["repaired"] != true || check["ok"] != true || strings.Contains(reply["script"].(string), "table.unpack") {
+			t.Fatalf("chat reply %s", body)
+		}
+		status, body = call(t, http.MethodPost, base+"/compact", map[string]any{
+			"model":    "gpt-oss-120b",
+			"messages": []any{ask, map[string]any{"role": "assistant", "content": reply["content"]}},
+		}, g.Cookie)
+		must(t, status, body, http.StatusOK)
+		if messages, _ := asMap(t, body)["messages"].([]any); len(messages) != 2 {
+			t.Fatalf("compact %s", body)
+		}
+	})
+
 	t.Run("custom commands", func(t *testing.T) {
 		status, body = call(t, http.MethodPost, "/api/guilds/"+g.ID+"/commands", map[string]any{
 			"name": "hello", "response": "function(", "roleIds": []string{},

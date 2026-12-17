@@ -439,3 +439,18 @@ func guildTable(state *lua.LState, in Input) *lua.LTable {
 	table.RawSetString("name", lua.LString(in.GuildName))
 	return table
 }
+
+// CheckLiquid parses and renders a template with sample values, the way liquid() would.
+// It catches syntax errors, unknown filters, and variables a command never gets.
+func CheckLiquid(template string) error {
+	sample := Input{
+		Prefix:        "!",
+		ArgsText:      "one two",
+		AuthorID:      "100000000000000001",
+		AuthorName:    "member",
+		AuthorDisplay: "Member",
+		GuildName:     "Server",
+	}
+	_, err := commandLiquid.ParseAndRenderString(template, commandBindings(sample))
+	return err
+}

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/commandai"
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/config"
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/discord"
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/secretbox"
@@ -40,6 +41,9 @@ type Server struct {
 	roles  *memberRoleCache
 	meta   *metaCache
 	csp    string
+	// assistant writes command scripts; nil when no key is set.
+	assistant *commandai.Client
+	limits    *assistantLimiter
 }
 
 func New(cfg config.Config, st *store.Store, bot *discord.Bot, log *slog.Logger) *Server {
@@ -55,6 +59,10 @@ func New(cfg config.Config, st *store.Store, bot *discord.Bot, log *slog.Logger)
 		access: newAccessCache(),
 		roles:  newMemberRoleCache(),
 		meta:   newMetaCache(),
+		limits: newAssistantLimiter(),
+	}
+	if cfg.CommandAI.Enabled() {
+		s.assistant = commandai.New(cfg.CommandAI)
 	}
 	s.app = fiber.New(fiber.Config{
 		BodyLimit:             2 << 20,
@@ -192,6 +200,9 @@ func (s *Server) routes() {
 	guild.Get("/commands", s.commands)
 	guild.Post("/commands", s.saveCommand)
 	guild.Delete("/commands/:name", s.deleteCommand)
+	guild.Get("/commands/assistant", s.assistantInfo)
+	guild.Post("/commands/assistant/chat", s.assistantChat)
+	guild.Post("/commands/assistant/compact", s.assistantCompact)
 	guild.Get("/birthdays", s.birthdays)
 	guild.Put("/birthdays", s.putBirthdays)
 	guild.Delete("/birthdays/:userID", s.deleteBirthday)

@@ -557,6 +557,38 @@ test.describe('dashboard', () => {
 		await expect(list).toBeHidden();
 	});
 
+	test('the script assistant writes, checks, and compacts', async ({ page }) => {
+		await openGuild(page);
+		await page.getByRole('link', { name: 'Commands' }).click();
+		const assistant = page.locator('[data-assistant]');
+		await expect(assistant.getByRole('heading', { name: 'Script assistant' })).toBeVisible();
+		const model = assistant.getByLabel('Model');
+		await expect(model.locator('option')).toHaveText(['Qwen3.5 397B (best quality)', 'DeepSeek V4.1 Flash (fast)', 'gpt-oss 120B']);
+		await model.selectOption({ label: 'DeepSeek V4.1 Flash (fast)' });
+		await expect(assistant.locator('[data-tokens]')).toContainText('~');
+
+		const box = assistant.getByLabel('Message the assistant');
+		await box.fill('Make !coinflip that says heads or tails');
+		await box.press('Enter');
+		const answer = assistant.locator('[data-role="assistant"]').last();
+		// The fake model's first script uses table.unpack; the checker sends it back and the fix comes through.
+		await expect(answer).toContainText('Checked: no problems found (fixed automatically)');
+		await expect(answer.locator('pre')).not.toContainText('table.unpack');
+		await expect(assistant.locator('[data-tokens]')).toContainText('3.3k / 131k tokens');
+		await expect(assistant.locator('[data-tokens]')).toContainText('Used this chat: 6.5k tokens');
+
+		await answer.getByRole('button', { name: 'Use this script' }).click();
+		await expect(page.getByRole('combobox', { name: 'Script' })).toHaveValue(/math\.random\(1, 2\)/);
+
+		await box.fill('Can it ban people?');
+		await box.press('Enter');
+		await expect(assistant.locator('[data-role="assistant"]')).toHaveCount(2);
+		await assistant.getByRole('button', { name: 'Compact chat' }).click();
+		await expect(assistant).toContainText('Compacted notes');
+		await expect(assistant.locator('[data-role]')).toHaveCount(2);
+		await expect(assistant.getByRole('status')).toContainText('Compacted about');
+	});
+
 	test('sends an announcement and fills a template', async ({ page }) => {
 		await openGuild(page);
 		await page.getByRole('link', { name: 'Announcements' }).click();
