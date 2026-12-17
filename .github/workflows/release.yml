@@ -297,26 +297,6 @@ jobs:
             dist/squirrelbot_"${VERSION}"_*.tar.gz \
             "dist/squirrelbot-${VERSION}.tgz"
 
-      - name: Set package visibility
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VISIBILITY: ${{ github.event.repository.visibility }}
-          IMAGE: ${{ steps.names.outputs.image }}
-        run: |
-          set -euo pipefail
-          image_name="${IMAGE##*/}"
-          owner="${GITHUB_REPOSITORY_OWNER}"
-          visibility=private
-          if [ "$VISIBILITY" = "public" ]; then
-            visibility=public
-          fi
-          for name in "$image_name" "charts/${image_name}"; do
-            gh api --method PATCH "/orgs/${owner}/packages/container/${name}" -f visibility="$visibility" \
-              || gh api --method PATCH "/users/${owner}/packages/container/${name}" -f visibility="$visibility" \
-              || echo "Could not set ${name} visibility to ${visibility}." >&2
-          done
-
       # Flux also polls the chart every 10 minutes, so a failed call only delays the deploy.
       - name: Tell Flux about the release
         continue-on-error: true
