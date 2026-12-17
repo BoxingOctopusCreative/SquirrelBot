@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/api"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/commandai"
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/config"
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/db"
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/discord"
@@ -82,6 +83,12 @@ func Start(ctx context.Context, opt Options) (*Stack, error) {
 	}
 
 	fake := newDiscord(creds.access, creds.guest, creds.refresh)
+	model := newModel()
+	cleanups = append(cleanups, model.Close)
+	commandAI, err := commandai.FromEnv(model.URL+"/v1", "e2e-model-key", "", "", "")
+	if err != nil {
+		return fail(err)
+	}
 	discordServer := http.Server{Handler: fake}
 	discordLn, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -129,6 +136,7 @@ func Start(ctx context.Context, opt Options) (*Stack, error) {
 		DiscordClientSecret: creds.clientSecret,
 		DiscordToken:        creds.botToken,
 		WebDir:              "missing",
+		CommandAI:           commandAI,
 	}, st, bot, log)
 	server.SetHTTPClient(client)
 	go func() {
@@ -156,6 +164,7 @@ func Start(ctx context.Context, opt Options) (*Stack, error) {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		_ = discordServer.Shutdown(shutdownCtx)
+		model.Close()
 		poolRef.Close()
 		_ = dropDatabase(context.Background(), admin, dbName)
 	}

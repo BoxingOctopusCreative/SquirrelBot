@@ -12,3 +12,8 @@ data:
   {{- $automodAI := .Values.automodAi | default dict }}
   AUTOMOD_AI_BASE_URL: {{ $automodAI.baseUrl | default "" | quote }}
   AUTOMOD_AI_MODEL: {{ $automodAI.model | default "" | quote }}
+  {{- $commandAI := .Values.commandAi | default dict }}
+  COMMAND_AI_BASE_URL: {{ $commandAI.baseUrl | default "" | quote }}
+  COMMAND_AI_MODEL_QWEN: {{ $commandAI.qwenModel | default "" | quote }}
+  COMMAND_AI_MODEL_DEEPSEEK: {{ $commandAI.deepseekModel | default "" | quote }}
+  COMMAND_AI_MODEL_GPT_OSS: {{ $commandAI.gptOssModel | default "" | quote }}
