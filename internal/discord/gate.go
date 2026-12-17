@@ -148,10 +148,6 @@ func (b *Bot) verifyMember(s *discordgo.Session, i *discordgo.InteractionCreate)
 		_ = respondEphemeral(s, i, "The server application is off. Turn it on in the dashboard.")
 		return
 	}
-	if !gate.Enabled {
-		_ = respondEphemeral(s, i, "The server application is not set up.")
-		return
-	}
 	rows := []discordgo.MessageComponent{questionRow("age", domain.AgeQuestion, "Whole number", 3)}
 	for n, prompt := range gate.Questions {
 		rows = append(rows, questionRow(fmt.Sprintf("q%d", n+1), prompt, "", 300))
@@ -196,10 +192,6 @@ func (b *Bot) submitVerification(s *discordgo.Session, i *discordgo.InteractionC
 	gate, err := b.store.GetGate(ctx, i.GuildID)
 	if err != nil || !gate.Active {
 		editReply(s, i, "The server application is off. Turn it on in the dashboard.")
-		return
-	}
-	if !gate.Enabled {
-		editReply(s, i, "The server application is not set up.")
 		return
 	}
 	values := modalValues(i.ModalSubmitData())
