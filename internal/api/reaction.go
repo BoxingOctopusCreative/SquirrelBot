@@ -191,11 +191,15 @@ func (s *Server) createReactionRole(c *fiber.Ctx) error {
 		return fail(c, fiber.StatusBadRequest, "Save this role set to post its message first.")
 	}
 	existed := false
+	held := []string{}
 	for _, item := range set.Roles {
+		held = append(held, item.RoleID)
 		if item.Emoji == body.Emoji {
 			existed = true
-			break
 		}
+	}
+	if err := s.requireRolesBelow(c, addedIDs([]string{body.RoleID}, held)...); err != nil {
+		return failWith(c, err)
 	}
 	if !existed && len(set.Roles) >= domain.MaxReactionRoles {
 		return fail(c, fiber.StatusBadRequest, "A message can hold 20 reactions. Add another role set for more roles.")

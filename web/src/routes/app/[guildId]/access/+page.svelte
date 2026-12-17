@@ -54,8 +54,9 @@
 <PageIntro kicker="Who can open this" title="Dashboard Access">
 	<P>
 		People with Manage Server can open this dashboard. A role saved here can open it and change settings. Only Manage
-		Server can change this list. A role SquirrelBot creates has no Discord permissions of its own. Assign it in Discord
-		to the people who should sign in.
+		Server can change this list, the bot's mod and admin roles, and the firecall allowlist. When you choose a role for
+		SquirrelBot to give out, it has to sit below your highest role, the same rule Discord uses. A role SquirrelBot
+		creates has no Discord permissions of its own. Assign it in Discord to the people who should sign in.
 	</P>
 </PageIntro>
 

@@ -53,6 +53,25 @@ func CanManageGuild(bits int64) bool {
 	return HasPermission(bits, PermManageGuild)
 }
 
+// CanLendTier reports whether a member may lend an allowlisted role of the given tier.
+// It matches /escalate: an admin-tier role needs Administrator or the bot's admin role,
+// and a mod-tier role needs Manage Roles or the bot's mod or admin role.
+func CanLendTier(tier string, perms int64, held []string, modRoleID, adminRoleID string) bool {
+	if HasPermission(perms, PermAdministrator) {
+		return true
+	}
+	if adminRoleID != "" && ContainsID(held, adminRoleID) {
+		return true
+	}
+	if tier == "admin" {
+		return false
+	}
+	if HasPermission(perms, PermManageRoles) {
+		return true
+	}
+	return modRoleID != "" && ContainsID(held, modRoleID)
+}
+
 // SharesRole reports whether a member holds any role in the allowed list.
 func SharesRole(held, allowed []string) bool {
 	for _, id := range held {

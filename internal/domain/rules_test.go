@@ -108,3 +108,31 @@ func TestPermissions(t *testing.T) {
 		t.Fatal("member role is not a dashboard role")
 	}
 }
+
+func TestCanLendTier(t *testing.T) {
+	const mod, admin = "mod", "admin"
+	cases := []struct {
+		name  string
+		tier  string
+		perms int64
+		held  []string
+		want  bool
+	}{
+		{"administrator lends admin", "admin", PermAdministrator, nil, true},
+		{"admin role lends admin", "admin", 0, []string{admin}, true},
+		{"manage roles cannot lend admin", "admin", PermManageRoles, nil, false},
+		{"mod role cannot lend admin", "admin", 0, []string{mod}, false},
+		{"manage roles lends mod", "mod", PermManageRoles, nil, true},
+		{"mod role lends mod", "mod", 0, []string{mod}, true},
+		{"admin role lends mod", "mod", 0, []string{admin}, true},
+		{"manage server alone lends nothing", "mod", PermManageGuild, []string{"member"}, false},
+	}
+	for _, tc := range cases {
+		if got := CanLendTier(tc.tier, tc.perms, tc.held, mod, admin); got != tc.want {
+			t.Errorf("%s: got %v", tc.name, got)
+		}
+	}
+	if CanLendTier("mod", 0, []string{""}, "", "") {
+		t.Fatal("unset bot roles match nobody")
+	}
+}
