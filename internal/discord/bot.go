@@ -211,9 +211,6 @@ func (b *Bot) onReady(s *discordgo.Session, r *discordgo.Ready) {
 	b.ready.Store(true)
 	b.goSafe("restore intro buttons", func() { b.RestoreIntroButtons(context.Background()) })
 	b.goSafe("restore confession buttons", func() { b.RestoreConfessionButtons(context.Background()) })
-	if err := s.UpdateWatchStatus(0, "the canopy"); err != nil {
-		b.log.Warn("set status", "err", err)
-	}
 	b.once.Do(func() {
 		if err := b.registerCommands(s, r.User.ID); err != nil {
 			b.log.Error("register commands", "err", err)
