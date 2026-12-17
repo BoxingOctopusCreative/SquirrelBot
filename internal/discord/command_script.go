@@ -71,11 +71,18 @@ func (b *Bot) applyCommandEffect(s *discordgo.Session, m *discordgo.MessageCreat
 	case script.OpReply:
 		return sendPlain(s, m.ChannelID, effect.Value)
 	case script.OpDM:
-		channel, err := s.UserChannelCreate(m.Author.ID)
+		target := m.Author.ID
+		if effect.Target != "" {
+			target = effect.Target
+		}
+		channel, err := s.UserChannelCreate(target)
 		if err == nil {
 			err = sendPlain(s, channel.ID, effect.Value)
 		}
 		if err != nil {
+			if effect.Target != "" {
+				return errDMMemberClosed
+			}
 			return errDMClosed
 		}
 		return nil
@@ -104,7 +111,46 @@ func (b *Bot) applyCommandEffect(s *discordgo.Session, m *discordgo.MessageCreat
 	}
 }
 
-var errDMClosed = errors.New("I could not DM you. Your DMs from this server may be turned off.")
+var (
+	errDMClosed       = errors.New("I could not DM you. Your DMs from this server may be turned off.")
+	errDMMemberClosed = errors.New("I could not DM that member. Their DMs from this server may be turned off.")
+)
+
+// commandBody returns the message with its trigger removed: the server prefix, or a
+// mention of the bot at the start. ok is false when the message is not a command.
+func commandBody(content, prefix, selfID string) (string, bool) {
+	if prefix != "" && strings.HasPrefix(content, prefix) {
+		return strings.TrimPrefix(content, prefix), true
+	}
+	if selfID == "" {
+		return "", false
+	}
+	trimmed := strings.TrimSpace(content)
+	for _, mention := range []string{"<@" + selfID + ">", "<@!" + selfID + ">"} {
+		if strings.HasPrefix(trimmed, mention) {
+			return strings.TrimPrefix(trimmed, mention), true
+		}
+	}
+	return "", false
+}
+
+// commandMentions lists the members a command message mentioned, without bots.
+func commandMentions(m *discordgo.MessageCreate) []script.Member {
+	out := []script.Member{}
+	seen := map[string]bool{}
+	for _, user := range m.Mentions {
+		if user == nil || user.Bot || seen[user.ID] {
+			continue
+		}
+		seen[user.ID] = true
+		display := user.Username
+		if user.GlobalName != "" {
+			display = user.GlobalName
+		}
+		out = append(out, script.Member{ID: user.ID, Name: user.Username, Display: display})
+	}
+	return out
+}
 
 func sendPlain(s *discordgo.Session, channelID, content string) error {
 	_, err := s.ChannelMessageSendComplex(channelID, &discordgo.MessageSend{

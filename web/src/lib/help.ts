@@ -317,10 +317,11 @@ export const helpSets: HelpSet[] = [
 					'Custom commands use the prefix from Welcome. The default prefix is !.',
 					{
 						items: [
-							'Members type the prefix, the command name, then any arguments.',
+							'Members type the prefix, the command name, then any arguments. Mentioning the bot works in place of the prefix, as in @SquirrelBot rules.',
 							'A script is Lua 5.1. reply(text) sends a message. Returning a string does the same.',
 							'liquid(template) fills in the author\'s name, id, display name, the arguments, the server name, and the prefix.',
-							'dm(text) sends a direct message to the member who ran the command. It can be called once.',
+							'dm(text) sends a direct message to the member who ran the command. dm(text, user) messages a member mentioned in the command instead. Each member gets one DM, up to 5 per run.',
+							'mentions lists the members the message mentioned, each with id, name, and displayName. Bots are left out.',
 							'react(emoji) and delete() act on the message that ran the command.',
 							'addRole and removeRole change a role an admin allowed for that command.',
 							'Mentions in a reply are not pinged.',
