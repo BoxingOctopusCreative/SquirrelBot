@@ -144,7 +144,7 @@ helm repo update
 helm upgrade --install squirrelbot squirrelbot/squirrelbot --version 0.1.0
 ```
 
-CI sets the GHCR package visibility to match the repository.
+The image and chart packages on GHCR are public. GitHub has no API for changing package visibility, so set it in each package's settings on GitHub if it ever needs to change.
 
 ## License
 
