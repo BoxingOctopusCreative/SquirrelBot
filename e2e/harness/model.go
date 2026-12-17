@@ -27,8 +27,16 @@ func newModel() *httptest.Server {
 			return
 		}
 		last := req.Messages[len(req.Messages)-1].Content
+		system := req.Messages[0].Content
 		var answer string
 		switch {
+		case strings.Contains(last, "not working"):
+			// Troubleshooting only works when the saved script and its diagnosis reach the model.
+			if strings.Contains(system, "Editing a saved command") && strings.Contains(system, "sendMessage does not exist") && strings.Contains(system, "It failed with this error") {
+				answer = "Found it: sendMessage is not part of the command API, so the script stops. reply sends the message instead.\n\n```lua\n-- !broken\nreply(\"hi\")\n```"
+			} else {
+				answer = "I cannot see the saved command or its test run."
+			}
 		case strings.Contains(last, "Compact our conversation"):
 			answer = "The admin wants !coinflip to reply heads or tails.\n\n```lua\n-- !coinflip\nlocal sides = { \"Heads\", \"Tails\" }\nreturn sides[math.random(1, 2)]\n```"
 		case strings.Contains(last, "checker rejected"):

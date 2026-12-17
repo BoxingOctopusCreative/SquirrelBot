@@ -76,10 +76,12 @@ test.describe('signed out', () => {
 		const commands = page.locator('.help-function', { has: page.locator('#commands') });
 		await expect(commands).toContainText('!');
 		await expect(commands).not.toContainText('/warn');
+		await expect(commands.getByRole('heading', { level: 4, name: 'Script assistant' })).toBeVisible();
+		await expect(commands).toContainText('Edit on a saved command opens it in the assistant for troubleshooting.');
 
 		const toc = page.getByRole('navigation', { name: 'Table of contents' });
 		const hrefs = await toc.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-		expect(hrefs).toHaveLength(27);
+		expect(hrefs).toHaveLength(28);
 		for (const href of hrefs) {
 			await toc.locator(`a[href="${href}"]`).click();
 			await expect(page.locator(href ?? '')).toBeInViewport();
@@ -587,6 +589,41 @@ test.describe('dashboard', () => {
 		await expect(assistant).toContainText('Compacted notes');
 		await expect(assistant.locator('[data-role]')).toHaveCount(2);
 		await expect(assistant.getByRole('status')).toContainText('Compacted about');
+	});
+
+	test('edit opens a broken command in the assistant to troubleshoot', async ({ page }) => {
+		await openGuild(page);
+		await page.getByRole('link', { name: 'Commands' }).click();
+		// A generated script that calls an API commands do not have saves, then fails at run time.
+		await page.getByLabel('Name', { exact: true }).fill('broken');
+		await page.getByLabel('Script').fill('sendMessage(channelId, "hi")');
+		await page.getByRole('button', { name: 'Save Command' }).click();
+		await expect(page.getByText('?broken')).toBeVisible();
+
+		const card = page.locator('section.list > div').filter({ hasText: '?broken' });
+		await card.getByRole('button', { name: 'Edit' }).click();
+		const panel = page.locator('[data-troubleshoot]');
+		await expect(panel).toContainText('Editing ?broken');
+		const diagnosis = panel.locator('[data-diagnosis]');
+		await expect(diagnosis).toContainText('sendMessage does not exist');
+		await expect(diagnosis).toContainText('Test run failed');
+
+		await panel.getByRole('button', { name: 'Find and fix the problem' }).click();
+		const answer = page.locator('[data-assistant] [data-role="assistant"]').last();
+		await expect(answer).toContainText('Found it');
+		await answer.getByRole('button', { name: 'Use this script' }).click();
+		await expect(page.getByRole('combobox', { name: 'Script' })).toHaveValue(/reply\("hi"\)/);
+		// The fix is tested again right away.
+		await expect(diagnosis).toContainText('Checker: no problems found');
+		await expect(diagnosis).toContainText('Replied: "hi"');
+
+		await panel.getByLabel('Test with arguments').fill('one two');
+		await panel.getByRole('button', { name: 'Run test' }).click();
+		await expect(diagnosis).toContainText('Test run with "one two"');
+
+		await page.getByRole('button', { name: 'Update Command' }).click();
+		await expect(page.getByText('Saved.')).toBeVisible();
+		await expect(panel).toBeHidden();
 	});
 
 	test('sends an announcement and fills a template', async ({ page }) => {

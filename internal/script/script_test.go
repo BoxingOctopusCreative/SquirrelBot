@@ -153,3 +153,13 @@ func TestDMMentionedMember(t *testing.T) {
 		t.Fatalf("stranger dm: %v", err)
 	}
 }
+
+func TestGlobalsMatchSandbox(t *testing.T) {
+	var checks []string
+	for _, name := range Globals() {
+		checks = append(checks, `assert(`+name+` ~= nil, "`+name+`")`)
+	}
+	if _, err := Run(context.Background(), Input{Kind: KindLua, Source: strings.Join(checks, "\n")}); err != nil {
+		t.Fatalf("a listed global is missing in the sandbox: %v", err)
+	}
+}

@@ -18,6 +18,7 @@
 	let roleIds = $state<string[]>([]);
 	let editing = $state(false);
 	let notice = $state('');
+	let assistant = $state<ReturnType<typeof ScriptAssistant> | undefined>(undefined);
 
 	const example = `-- !join gives the Member role and says hello
 if args[1] == "join" then
@@ -42,6 +43,8 @@ end`;
 		response = scriptSource(command);
 		roleIds = [...(command.roleIds ?? [])];
 		notice = '';
+		// Load the saved script into the assistant for troubleshooting.
+		if (data.assistant.enabled) assistant?.openCommand(command.name);
 	}
 
 	function clearForm() {
@@ -49,6 +52,7 @@ end`;
 		name = '';
 		response = '';
 		roleIds = [];
+		assistant?.closeCommand();
 	}
 
 	async function save(event: SubmitEvent) {
@@ -126,7 +130,14 @@ end`;
 		</div>
 	</form>
 </Card>
-<ScriptAssistant guildId={data.bundle.guild.id} info={data.assistant} {roleIds} bind:script={response} />
+<ScriptAssistant
+	bind:this={assistant}
+	guildId={data.bundle.guild.id}
+	info={data.assistant}
+	prefix={data.bundle.guild.prefix}
+	{roleIds}
+	bind:script={response}
+/>
 <section class="list grid gap-3">
 	{#each data.commands as command (command.name)}
 		<Card size="xl" class="flex-col gap-2 p-4">

@@ -65,6 +65,9 @@ func TestCheckScriptFindsProblems(t *testing.T) {
 		`reply(liquid("{{ args | money }}"))`:            "Liquid template",
 		`reply(liquid [[{% if %}]])`:                     "Liquid template",
 		"for i = 1, 3 do goto continue ::continue:: end": "goto",
+		`channel.send("hi")`:                             "channel does not exist",
+		`local msg = message.content`:                    "message does not exist",
+		"function helper() return 1 end":                 "local function helper",
 	}
 	for source, want := range cases {
 		got := CheckScript(source)

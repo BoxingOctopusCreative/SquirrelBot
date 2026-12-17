@@ -118,6 +118,10 @@ type Context struct {
 	GuildName string
 	RoleNames []string
 	Script    string
+	// CommandName is set when the admin is editing a saved command.
+	CommandName string
+	// Diagnosis is the checker's report and a test run of Script, when there is one.
+	Diagnosis *Diagnosis
 }
 
 // Usage counts tokens. ContextTokens is roughly how large the conversation is
@@ -209,10 +213,17 @@ func SystemPrompt(cx Context) string {
 		}
 		fmt.Fprintf(&b, "- Roles this command may change: %s. Any other role needs the admin to select it first.\n", strings.Join(names, ", "))
 	}
+	if cx.CommandName != "" {
+		fmt.Fprintf(&b, "\n# Editing a saved command\n\nThe admin opened the saved command `%s%s` to fix or change it. It may not work as they expect, possibly because of an earlier generated script. Read the script below and the diagnostics before answering. When something is wrong, say plainly what and why, then send the full fixed script. Keep what already works; do not rewrite the command from scratch unless asked.\n", prefix, oneLine(cx.CommandName, 32))
+	}
 	if strings.TrimSpace(cx.Script) != "" {
 		b.WriteString("\nThe script currently in the editor (the admin may have edited it since your last answer). Treat it as the starting point:\n\n```lua\n")
 		b.WriteString(cx.Script)
 		b.WriteString("\n```\n")
+	}
+	if cx.Diagnosis != nil {
+		b.WriteString("\nSquirrelBot checked and test-ran that editor script just now. The test run used sample values, so an error from a missing argument can be expected behavior rather than a bug:\n\n")
+		b.WriteString(cx.Diagnosis.promptText())
 	}
 	return b.String()
 }

@@ -425,3 +425,9 @@ export type AssistantReply = {
 	repaired: boolean;
 	usage: AssistantUsage;
 };
+
+export type ScriptDiagnosis = {
+	check: ScriptCheck;
+	run: { ok: boolean; error?: string; effects: string[] };
+	args: string;
+};

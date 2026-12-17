@@ -458,3 +458,15 @@ func CheckLiquid(template string) error {
 	_, err := commandLiquid.ParseAndRenderString(template, commandBindings(sample))
 	return err
 }
+
+// apiGlobals are the names runLua adds for a command. Keep in step with runLua.
+var apiGlobals = []string{
+	"reply", "dm", "liquid", "react", "delete", "addRole", "removeRole",
+	"args", "author", "guild", "mentions", "channelId", "prefix",
+}
+
+// Globals lists every global name a command script can read.
+func Globals() []string {
+	out := append([]string{}, safeGlobals...)
+	return append(out, apiGlobals...)
+}

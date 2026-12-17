@@ -331,6 +331,20 @@ export const helpSets: HelpSet[] = [
 						]
 					},
 					shot('commands', 'Custom commands editor, with the reply, reactions, and roles a command can use'),
+					{ heading: 'Script assistant', id: 'commands-assistant' },
+					'The Commands page has a chat that writes command scripts for you. Describe what the command should do, and it answers with a script and a short note on how to use it.',
+					{
+						items: [
+							'Pick a model: Qwen3.5 397B gives the best results, DeepSeek V4.1 Flash is faster, and gpt-oss 120B is a middle ground.',
+							'The assistant sees the script in the editor, the server prefix, and the roles selected for the command, so it can change what you already have.',
+							'SquirrelBot checks every script it suggests before you see it. It flags Lua newer than 5.1, functions or variables that do not exist in commands, and Liquid that would not fill in. When the check finds something, the assistant gets one try to fix it.',
+							'Use this script puts a suggestion in the editor. Nothing is saved until you save the command.',
+							'Edit on a saved command opens it in the assistant for troubleshooting. You see the checker\'s report and a test run in the sandbox, and you can test with arguments, such as 20 or a mention. Find and fix the problem asks the assistant to repair it. A test run never sends anything to Discord.',
+							'The meter shows how much of the model\'s context the chat uses. Compact chat replaces a long chat with short notes and the latest script, so answers stay fast.',
+							'The chat stays in this browser tab and is not saved by SquirrelBot. Each server can send 30 requests every 10 minutes.',
+							'The assistant only appears when the bot\'s operator sets COMMAND_AI_API_KEY.'
+						]
+					},
 				]
 			}
 		]

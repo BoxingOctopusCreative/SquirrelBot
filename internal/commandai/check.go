@@ -61,6 +61,7 @@ func CheckScript(source string) Check {
 			problems = append(problems, rule.message)
 		}
 	}
+	problems = append(problems, unknownGlobals(code)...)
 	for _, lit := range literals {
 		if !lit.liquidArg {
 			continue
@@ -185,4 +186,72 @@ func unescape(c byte) string {
 	default:
 		return string(c)
 	}
+}
+
+var (
+	keywords = map[string]bool{
+		"and": true, "break": true, "do": true, "else": true, "elseif": true, "end": true,
+		"false": true, "for": true, "function": true, "if": true, "in": true, "local": true,
+		"nil": true, "not": true, "or": true, "repeat": true, "return": true, "then": true,
+		"true": true, "until": true, "while": true,
+	}
+	knownGlobals = func() map[string]bool {
+		out := map[string]bool{"self": true}
+		for _, name := range script.Globals() {
+			out[name] = true
+		}
+		return out
+	}()
+	localNames = regexp.MustCompile(`\blocal\s+(?:function\s+)?([A-Za-z_][\w\s,]*)`)
+	paramNames = regexp.MustCompile(`\bfunction\b[\w.:\s]*\(([^)]*)\)`)
+	forNames   = regexp.MustCompile(`\bfor\s+([A-Za-z_][\w\s,]*?)\s*(?:=|\bin\b)`)
+	globalFunc = regexp.MustCompile(`(?m)(?:^|[^\w.])function\s+([A-Za-z_]\w*)\s*[.:(]`)
+	usedGlobal = regexp.MustCompile(`([A-Za-z_]\w*)\s*([.(\[:]|$)`)
+	nameInList = regexp.MustCompile(`[A-Za-z_]\w*`)
+)
+
+// unknownGlobals finds names used as functions or tables that are neither declared
+// with local nor provided by the sandbox, such as an invented sendMessage(...) or
+// message.content. gopher-lua reports those only as "attempt to call a
+// non-function object", which does not say which name was wrong.
+func unknownGlobals(code string) []string {
+	declared := map[string]bool{}
+	for _, re := range []*regexp.Regexp{localNames, paramNames, forNames} {
+		for _, m := range re.FindAllStringSubmatch(code, -1) {
+			list := m[1]
+			if i := strings.Index(list, "="); i >= 0 {
+				list = list[:i]
+			}
+			for _, name := range nameInList.FindAllString(list, -1) {
+				if !keywords[name] {
+					declared[name] = true
+				}
+			}
+		}
+	}
+	problems := []string{}
+	seen := map[string]bool{}
+	for _, m := range globalFunc.FindAllStringSubmatch(code, -1) {
+		if name := m[1]; !declared[name] && !knownGlobals[name] && !seen[name] {
+			seen[name] = true
+			problems = append(problems, "function "+name+" is a global, and globals are read-only. Write local function "+name+".")
+		}
+	}
+	for _, idx := range usedGlobal.FindAllStringSubmatchIndex(code, -1) {
+		name := code[idx[2]:idx[3]]
+		if keywords[name] || declared[name] || knownGlobals[name] || seen[name] {
+			continue
+		}
+		// Skip fields and methods (a.b, a:b), and table keys inside a constructor.
+		before := strings.TrimRight(code[:idx[2]], " \t\n")
+		if strings.HasSuffix(before, ".") && !strings.HasSuffix(before, "..") || strings.HasSuffix(before, ":") {
+			continue
+		}
+		if idx[4] == idx[5] { // matched end of text, not a use
+			continue
+		}
+		seen[name] = true
+		problems = append(problems, name+" does not exist in commands. Declare it with local, or use the SquirrelBot API.")
+	}
+	return problems
 }

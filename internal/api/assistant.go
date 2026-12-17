@@ -2,12 +2,14 @@ package api
 
 import (
 	"errors"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/commandai"
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/domain"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/script"
 	"github.com/gofiber/fiber/v2"
 )
 
@@ -22,6 +24,10 @@ type assistantRequest struct {
 	Messages []commandai.Message `json:"messages"`
 	Script   string              `json:"script"`
 	RoleIDs  []string            `json:"roleIds"`
+	// Command is the saved command being edited, if any.
+	Command string `json:"command"`
+	// TestArgs is what a test run pretends the member typed after the command name.
+	TestArgs string `json:"testArgs"`
 }
 
 func (s *Server) assistantInfo(c *fiber.Ctx) error {
@@ -79,21 +85,76 @@ func (s *Server) assistantSetup(c *fiber.Ctx, endsWithUser bool) (model commanda
 	if err := commandai.ValidateHistory(body.Messages, endsWithUser); err != nil {
 		return stop(fiber.StatusBadRequest, err.Error())
 	}
-	if utf8.RuneCountInString(body.Script) > domain.MaxCommandSource {
-		return stop(fiber.StatusBadRequest, "The script in the editor is longer than 8000 characters.")
-	}
-	if len(body.RoleIDs) > commandai.MaxRoleNames {
-		return stop(fiber.StatusBadRequest, "Choose at most 10 roles.")
+	if message := checkAssistantBody(&body); message != "" {
+		return stop(fiber.StatusBadRequest, message)
 	}
 	guildID := c.Params("guildID")
 	if !s.limits.allow(guildID, time.Now()) {
 		return stop(fiber.StatusTooManyRequests, "The assistant is busy for this server. Try again in a few minutes.")
 	}
-	guild, err := s.store.GetGuild(c.UserContext(), guildID)
+	cx, test, err := s.assistantContext(c, body)
 	if err != nil {
 		return commandai.Model{}, body, commandai.Context{}, true, s.serverError(c, err, "Could not load this server.")
 	}
-	cx = commandai.Context{Prefix: guild.Prefix, GuildName: guild.Name, Script: body.Script}
+	// Chat answers get a fresh check and test run of the editor script; compaction does not need one.
+	if endsWithUser && strings.TrimSpace(body.Script) != "" {
+		diagnosis := commandai.Diagnose(c.UserContext(), body.Script, test)
+		cx.Diagnosis = &diagnosis
+	}
+	return model, body, cx, false, nil
+}
+
+// assistantDiagnose checks the editor script and runs it once with sample input,
+// without asking a model. The dashboard shows it when an admin edits a command.
+func (s *Server) assistantDiagnose(c *fiber.Ctx) error {
+	var body assistantRequest
+	if err := c.BodyParser(&body); err != nil {
+		return fail(c, fiber.StatusBadRequest, "Could not read that request.")
+	}
+	if message := checkAssistantBody(&body); message != "" {
+		return fail(c, fiber.StatusBadRequest, message)
+	}
+	if strings.TrimSpace(body.Script) == "" {
+		return fail(c, fiber.StatusBadRequest, "Write a script to test.")
+	}
+	// Test runs share the worker pool with live commands, so they get their own budget.
+	if !s.limits.allow(c.Params("guildID")+":test", time.Now()) {
+		return fail(c, fiber.StatusTooManyRequests, "Too many test runs. Try again in a few minutes.")
+	}
+	_, test, err := s.assistantContext(c, body)
+	if err != nil {
+		return s.serverError(c, err, "Could not load this server.")
+	}
+	return c.JSON(commandai.Diagnose(c.UserContext(), body.Script, test))
+}
+
+func checkAssistantBody(body *assistantRequest) string {
+	body.Command = strings.ToLower(strings.TrimSpace(body.Command))
+	body.TestArgs = strings.TrimSpace(body.TestArgs)
+	if utf8.RuneCountInString(body.Script) > domain.MaxCommandSource {
+		return "The script in the editor is longer than 8000 characters."
+	}
+	if len(body.RoleIDs) > commandai.MaxRoleNames {
+		return "Choose at most 10 roles."
+	}
+	if body.Command != "" && !domain.ValidCommandName(body.Command) {
+		return "Command names use lowercase letters, numbers, _ or -."
+	}
+	if utf8.RuneCountInString(body.TestArgs) > commandai.MaxTestArgsRunes {
+		return "Test arguments must be 300 characters or fewer."
+	}
+	return ""
+}
+
+// assistantContext gathers what the model and a test run should know about the server.
+func (s *Server) assistantContext(c *fiber.Ctx, body assistantRequest) (commandai.Context, commandai.TestInput, error) {
+	guildID := c.Params("guildID")
+	guild, err := s.store.GetGuild(c.UserContext(), guildID)
+	if err != nil {
+		return commandai.Context{}, commandai.TestInput{}, err
+	}
+	cx := commandai.Context{Prefix: guild.Prefix, GuildName: guild.Name, Script: body.Script, CommandName: body.Command}
+	test := commandai.TestInput{Prefix: guild.Prefix, GuildID: guildID, GuildName: guild.Name, Args: body.TestArgs}
 	if len(body.RoleIDs) > 0 {
 		_, _, roles, _, _ := s.guildMeta(guildID)
 		wanted := map[string]bool{}
@@ -103,10 +164,11 @@ func (s *Server) assistantSetup(c *fiber.Ctx, endsWithUser bool) (model commanda
 		for _, role := range roles {
 			if wanted[role.ID] {
 				cx.RoleNames = append(cx.RoleNames, role.Name)
+				test.Roles = append(test.Roles, script.Role{ID: role.ID, Name: role.Name})
 			}
 		}
 	}
-	return model, body, cx, false, nil
+	return cx, test, nil
 }
 
 func (s *Server) assistantFailed(c *fiber.Ctx, err error) error {
