@@ -203,6 +203,7 @@ func (s *Server) routes() {
 	guild.Get("/commands/assistant", s.assistantInfo)
 	guild.Post("/commands/assistant/chat", s.assistantChat)
 	guild.Post("/commands/assistant/compact", s.assistantCompact)
+	guild.Post("/commands/assistant/diagnose", s.assistantDiagnose)
 	guild.Get("/birthdays", s.birthdays)
 	guild.Put("/birthdays", s.putBirthdays)
 	guild.Delete("/birthdays/:userID", s.deleteBirthday)

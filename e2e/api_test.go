@@ -492,6 +492,23 @@ func TestDashboardJourney(t *testing.T) {
 		if messages, _ := asMap(t, body)["messages"].([]any); len(messages) != 2 {
 			t.Fatalf("compact %s", body)
 		}
+		status, body = call(t, http.MethodPost, base+"/diagnose", map[string]any{
+			"script": `sendMessage(channelId, "hi")`, "command": "broken", "testArgs": "one two",
+		}, g.Cookie)
+		must(t, status, body, http.StatusOK)
+		diagnosis := asMap(t, body)
+		run, _ := diagnosis["run"].(map[string]any)
+		if run["ok"] != false || !strings.Contains(string(body), "sendMessage does not exist") || diagnosis["args"] != "one two" {
+			t.Fatalf("diagnose %s", body)
+		}
+		status, body = call(t, http.MethodPost, base+"/chat", map[string]any{
+			"model": "gpt-oss-120b", "script": `sendMessage(channelId, "hi")`, "command": "broken",
+			"messages": []any{map[string]any{"role": "user", "content": "This command is not working."}},
+		}, g.Cookie)
+		must(t, status, body, http.StatusOK)
+		if !strings.Contains(string(body), "Found it") {
+			t.Fatalf("troubleshooting chat did not get the script and diagnosis: %s", body)
+		}
 	})
 
 	t.Run("custom commands", func(t *testing.T) {
