@@ -211,7 +211,7 @@
 </Card>
 
 <section class="list mb-6 grid gap-3" aria-labelledby="open-tickets">
-	<Heading id="open-tickets" tag="h2" class="font-display text-xl font-semibold">Open tickets</Heading>
+	<Heading id="open-tickets" tag="h2" class="font-display text-xl font-semibold">Open Tickets</Heading>
 	{#each data.open as item (item.id)}
 		<Card size="xl" class="flex-col gap-2 p-4">
 			<header class="flex items-baseline justify-between gap-3">
@@ -233,7 +233,7 @@
 </section>
 
 <section class="list grid gap-3" aria-labelledby="closed-tickets">
-	<Heading id="closed-tickets" tag="h2" class="font-display text-xl font-semibold">Closed tickets</Heading>
+	<Heading id="closed-tickets" tag="h2" class="font-display text-xl font-semibold">Closed Tickets</Heading>
 	{#each data.closed as item (item.id)}
 		<Card size="xl" class="flex-col gap-2 p-4">
 			<header class="flex items-baseline justify-between gap-3">

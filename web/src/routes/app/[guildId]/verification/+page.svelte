@@ -204,7 +204,7 @@
 </Card>
 
 <Card size="xl" class="mb-6 flex-col gap-4 p-5">
-	<Heading tag="h2" class="font-display text-xl font-semibold">Application message</Heading>
+	<Heading tag="h2" class="font-display text-xl font-semibold">Application Message</Heading>
 	<P class="text-sm">Save first. Members press Answer questions and fill out the form. Posting in the same channel updates the current message.</P>
 	<Field label="Channel"><ChannelSelect channels={data.bundle.channels} bind:value={panelChannel} allowEmpty={false} /></Field>
 	<Button type="button" onclick={postPanel}>Post Message</Button>
@@ -276,7 +276,7 @@
 		</div>
 	</div>
 	<div>
-		<Heading tag="h2" class="mb-3 font-display text-xl font-semibold">Removed this week</Heading>
+		<Heading tag="h2" class="mb-3 font-display text-xl font-semibold">Removed This Week</Heading>
 		<div class="list grid gap-3">
 			{#each data.recent as member (member.userId)}
 				<Card size="xl" class="p-4">{member.userName || member.userId} · {when(member.deadlineAt)}</Card>

@@ -224,7 +224,7 @@
 		<P>Body</P>
 		<pre class="overflow-x-auto rounded-lg bg-gray-100 p-3 font-mono text-sm whitespace-pre-wrap dark:bg-gray-900">{'{{ server }} pauses at {{ when }}. Posted by {{ author }}.'}</pre>
 		<P>Put <code class="font-mono">when=Tonight</code> in Values for the next use, then press Use. The title is the server name in capitals, then the word downtime. The body names the server, Tonight, and you.</P>
-		<Heading tag="h2" class="mt-2 font-display text-lg font-semibold">Built-in variables</Heading>
+		<Heading tag="h2" class="mt-2 font-display text-lg font-semibold">Built-In Variables</Heading>
 		<dl class="grid gap-3">
 			<div>
 				<dt><code class="font-mono">{'{{ server }}'}</code></dt>

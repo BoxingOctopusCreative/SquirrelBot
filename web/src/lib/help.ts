@@ -331,7 +331,7 @@ export const helpSets: HelpSet[] = [
 						]
 					},
 					shot('commands', 'Custom commands editor, with the reply, reactions, and roles a command can use'),
-					{ heading: 'Script assistant', id: 'commands-assistant' },
+					{ heading: 'Script Assistant', id: 'commands-assistant' },
 					'The Commands page has a chat that writes command scripts for you. Describe what the command should do, and it answers with a script and a short note on how to use it.',
 					{
 						items: [
@@ -351,11 +351,11 @@ export const helpSets: HelpSet[] = [
 	},
 	{
 		id: 'set-run',
-		title: 'Run it yourself',
+		title: 'Run It Yourself',
 		functions: [
 			{
 				id: 'self-hosting',
-				title: 'Self-hosting',
+				title: 'Self-Hosting',
 				body: [
 					'The repository is github.com/BoxingOctopusCreative/SquirrelBot. One process holds the Discord gateway, the dashboard, and the scheduler. Postgres stores server settings, cases, and sessions.',
 					{

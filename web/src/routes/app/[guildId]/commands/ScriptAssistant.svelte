@@ -242,7 +242,7 @@
 <div class="scroll-mt-4" bind:this={cardEl}>
 	<Card size="xl" class="mb-6 flex-col gap-4 p-5" data-assistant>
 		<header class="grid gap-1">
-			<h2 class="font-display text-lg font-semibold">Script assistant</h2>
+			<h2 class="font-display text-lg font-semibold">Script Assistant</h2>
 			<P class="text-sm">
 				Describe the command and the assistant writes the Lua and Liquid for it. SquirrelBot checks every script before you see it, and asks the model to fix
 				anything that would fail. It sees the script in the editor and the roles you selected above.

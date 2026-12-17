@@ -99,7 +99,7 @@ end`;
 			/>
 		</Field>
 		<div class="grid gap-2 text-sm">
-			<h2 class="font-display text-lg font-semibold">What a script can do</h2>
+			<h2 class="font-display text-lg font-semibold">What a Script Can Do</h2>
 			<P><code class="font-mono">reply(text)</code> sends one message. Returning a string does the same when you do not call reply.</P>
 			<P>
 				Pass a table for an embed: <code class="font-mono">{'reply({ title = "Rules", description = "Be nice.", color = "#5865F2" })'}</code>. Use

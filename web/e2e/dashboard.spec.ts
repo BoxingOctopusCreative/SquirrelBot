@@ -76,7 +76,7 @@ test.describe('signed out', () => {
 		const commands = page.locator('.help-function', { has: page.locator('#commands') });
 		await expect(commands).toContainText('!');
 		await expect(commands).not.toContainText('/warn');
-		await expect(commands.getByRole('heading', { level: 4, name: 'Script assistant' })).toBeVisible();
+		await expect(commands.getByRole('heading', { level: 4, name: 'Script Assistant' })).toBeVisible();
 		await expect(commands).toContainText('Edit on a saved command opens it in the assistant for troubleshooting.');
 
 		const toc = page.getByRole('navigation', { name: 'Table of contents' });
@@ -414,7 +414,7 @@ test.describe('dashboard', () => {
 		await expect(page.getByRole('combobox', { name: /Ticket category/ })).not.toHaveValue('');
 		await expect(page.getByRole('combobox', { name: /Transcript channel/ })).not.toHaveValue('');
 		await expect(page.getByRole('combobox', { name: /Support role/ })).toHaveValue(/.+/);
-		await expect(page.getByRole('heading', { name: 'Open tickets' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Open Tickets' })).toBeVisible();
 		await expect(page.getByText('No open tickets.')).toBeVisible();
 	});
 
@@ -497,7 +497,7 @@ test.describe('dashboard', () => {
 		await page.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: 'Support Tickets' }).click();
 		await expect(page.getByRole('heading', { name: 'Ticket 4: Map pin' })).toBeVisible();
 		await expect(page.getByText('Billing: Bills and refunds')).toBeVisible();
-		const closed = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Closed tickets' }) });
+		const closed = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Closed Tickets' }) });
 		await expect(closed.getByRole('heading', { name: 'Ticket 3: Old request' })).toBeVisible();
 		await expect(closed).not.toContainText('Billing');
 	});
@@ -563,7 +563,7 @@ test.describe('dashboard', () => {
 		await openGuild(page);
 		await page.getByRole('link', { name: 'Commands' }).click();
 		const assistant = page.locator('[data-assistant]');
-		await expect(assistant.getByRole('heading', { name: 'Script assistant' })).toBeVisible();
+		await expect(assistant.getByRole('heading', { name: 'Script Assistant' })).toBeVisible();
 		const model = assistant.getByLabel('Model');
 		await expect(model.locator('option')).toHaveText(['Qwen3.5 397B (best quality)', 'DeepSeek V4.1 Flash (fast)', 'gpt-oss 120B']);
 		await model.selectOption({ label: 'DeepSeek V4.1 Flash (fast)' });

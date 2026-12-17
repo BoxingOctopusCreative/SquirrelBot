@@ -5,7 +5,7 @@
 <Legal title="Privacy Policy">
 	<p>This policy describes the information SquirrelBot handles when you sign in to the dashboard or when the bot is used on a Discord server. Boxing Octopus publishes SquirrelBot. <a href="https://discord.com/privacy">Discord's privacy policy</a> covers your Discord account itself.</p>
 
-	<h2>Signing in</h2>
+	<h2>Signing In</h2>
 	<p>Sign-in uses Discord OAuth with the <code>identify</code> and <code>guilds</code> scopes. Adding the bot also asks Discord for permission to install it. We receive your Discord user id, username, and avatar, plus the servers Discord includes in that response. We do not receive your Discord password.</p>
 	<p>The dashboard stores an access token and a refresh token so it can stay signed in and list your servers. Both tokens are encrypted before they are saved. A session lasts 14 days. Signing out deletes that session.</p>
 
@@ -17,10 +17,10 @@
 	</ul>
 	<p>The site does not use advertising cookies or a third-party analytics tool.</p>
 
-	<h2>Discord intents</h2>
+	<h2>Discord Intents</h2>
 	<p>The bot asks Discord for the Message Content privileged intent, plus guild, member, moderation, message, reaction, and voice state intents. Message content is used for automod, prefix commands, starboard, and delete or edit logs. Member data is used for joins, leaves, roles, timeouts, and the server application. Voice state is used only to grant voice XP while that setting is on. The bot only uses that data on servers where it is installed.</p>
 
-	<h2>What the bot stores</h2>
+	<h2>What the Bot Stores</h2>
 	<p>For each server that uses the bot, the operator's database can hold:</p>
 	<ul>
 		<li>The server id, name, and icon, and the settings staff save.</li>
@@ -34,25 +34,25 @@
 		<li>Levels: a member's Discord id, display name, and XP, plus the last 100 level ups. A server-wide reset keeps one backup of those scores until the next reset. Voice state is not saved.</li>
 	</ul>
 
-	<h2>What stays in Discord</h2>
+	<h2>What Stays in Discord</h2>
 	<p>The bot can read message text in a server where it is installed. It uses that text for automod, prefix commands, starboard, and delete or edit logs. Chatting can grant XP. The message text is not copied into the database for that purpose. Those logs are posted to a channel the server chose. When a server turns on AI-augmented auto-moderation, the bot sends that message's text to the moderation endpoint the operator configured. The bot does not store the text for that check.</p>
 	<p>A support ticket is different. When a ticket is closed, the bot copies the messages from that ticket channel into a transcript. The channel is deleted ten seconds later. The transcript is saved so staff can read it after the channel is gone, and a copy can be posted in the transcript channel the server chose. A file attached to a ticket is read so the bot can post it in the ticket channel. On close, the bot can post a copy in the transcript channel. The file is not saved in the database.</p>
 	<p>A finished server application is posted in the review channel, including the answers and the member's name. Discord hosts that message. The answers are not copied into the database. When a moderator opens the application on the dashboard, the dashboard reads the answers from that Discord message for that view only.</p>
 	<p>A confession file is read so the bot can post it in Discord. The file is not saved in the database. After it is posted, Discord hosts it. The public confession does not include the author's name. Moderators can still see the author on the review post.</p>
 
-	<h2>Who can see it</h2>
+	<h2>Who Can See It</h2>
 	<p>The dashboard shows a server to people Discord says can manage that server, and to people who hold a dashboard role the server saved. Confession authors are visible to moderators. Everyone who can read the confessions channel can see an approved confession, without the author's name. A ticket transcript is visible to people who can open that server in the dashboard, to people who can read the ticket channel, and to people who can read the transcript channel. A member's level and the leaderboard are visible to people who can use slash commands in the server, and to people who can open that server in the dashboard. Discord receives what the bot posts, because the bot runs inside Discord.</p>
 
-	<h2>How it is used</h2>
+	<h2>How It Is Used</h2>
 	<p>The information is used to run the dashboard, to carry out the moderation and server tools staff turned on, and to keep a record of those actions. It is not sold. It is not used for advertising. It is shared with Discord, with the staff of the server it belongs to, with the moderation endpoint when that server has turned AI-augmented auto-moderation on, and when the law requires it.</p>
 
-	<h2>Third parties</h2>
+	<h2>Third Parties</h2>
 	<p>Discord provides account sign-in, the bot gateway, and message delivery. The operator runs the SquirrelBot process and a Postgres database that holds the records above. Hosting for that process and database is under the operator's control. When AI-augmented auto-moderation is on, message text is also sent to the moderation endpoint the operator configured. No advertising network receives this information.</p>
 
-	<h2>How long it is kept</h2>
+	<h2>How Long It Is Kept</h2>
 	<p>A session lasts 14 days, or until you sign out. The sign-in check cookie lasts about 10 minutes. Server records stay so the bot can keep doing the job that server asked for. Removing the bot stops new actions and does not by itself delete rows already stored. Ask us to delete a server's records, or your session, and we will.</p>
 
-	<h2>Your choices</h2>
+	<h2>Your Choices</h2>
 	<p>Sign out to end your dashboard session. Ask a server's staff about a moderation case on that server. Open a request on <a href="https://github.com/BoxingOctopus/squirrelbot">github.com/BoxingOctopus/squirrelbot</a> when you want the operator to delete a session or a server's stored records.</p>
 
 	<h2>Children</h2>
