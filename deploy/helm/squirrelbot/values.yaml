@@ -1,6 +1,7 @@
 imagePullSecrets: []
 
-# The Discord gateway allows one session per bot token. The Deployment
+# Run one copy per bot token. Discord accepts a second session, and both
+# copies then get every event and race to answer it. The Deployment
 # hardcodes replicas to 1 and uses Recreate. Do not scale this chart.
 
 publicUrl: ""
