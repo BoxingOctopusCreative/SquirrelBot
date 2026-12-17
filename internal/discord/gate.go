@@ -63,7 +63,7 @@ func (b *Bot) PostGatePanel(guildID, channelID string) error {
 	if !gate.Active {
 		return errors.New("Turn the server application on in the dashboard.")
 	}
-	content := domain.GatePanelText(gate.MinAge)
+	content := domain.GatePanelText(gate.MinAge, gate.Enabled)
 	components := gatePanelComponents()
 	messageID := ""
 	if gate.ChannelID == channelID && gate.MessageID != "" {
@@ -108,6 +108,30 @@ func (b *Bot) PostGatePanel(guildID, channelID string) error {
 	return nil
 }
 
+// RefreshGatePanel rewrites the posted application message from the saved settings.
+// It only edits. A deleted message stays deleted until someone posts it again.
+func (b *Bot) RefreshGatePanel(guildID string) error {
+	ctx, cancel := contextTimeout()
+	defer cancel()
+	gate, err := b.store.GetGate(ctx, guildID)
+	if err != nil {
+		return err
+	}
+	if !gate.Active || gate.ChannelID == "" || gate.MessageID == "" {
+		return nil
+	}
+	content := domain.GatePanelText(gate.MinAge, gate.Enabled)
+	components := gatePanelComponents()
+	edit := discordgo.NewMessageEdit(gate.ChannelID, gate.MessageID)
+	edit.Content = &content
+	edit.Components = &components
+	edit.AllowedMentions = noMentions
+	if _, err := b.session.ChannelMessageEditComplex(edit); err != nil && statusOf(err) != 404 {
+		return err
+	}
+	return nil
+}
+
 func gatePanelComponents() []discordgo.MessageComponent {
 	return []discordgo.MessageComponent{
 		discordgo.ActionsRow{Components: []discordgo.MessageComponent{
@@ -146,10 +170,6 @@ func (b *Bot) verifyMember(s *discordgo.Session, i *discordgo.InteractionCreate)
 	gate, err := b.store.GetGate(ctx, i.GuildID)
 	if err != nil || !gate.Active {
 		_ = respondEphemeral(s, i, "The server application is off. Turn it on in the dashboard.")
-		return
-	}
-	if !gate.Enabled {
-		_ = respondEphemeral(s, i, "The server application is not set up.")
 		return
 	}
 	rows := []discordgo.MessageComponent{questionRow("age", domain.AgeQuestion, "Whole number", 3)}
@@ -198,10 +218,6 @@ func (b *Bot) submitVerification(s *discordgo.Session, i *discordgo.InteractionC
 		editReply(s, i, "The server application is off. Turn it on in the dashboard.")
 		return
 	}
-	if !gate.Enabled {
-		editReply(s, i, "The server application is not set up.")
-		return
-	}
 	values := modalValues(i.ModalSubmitData())
 	under, ok := domain.ClassifyAge(values["age"], gate.MinAge)
 	if !ok {
@@ -212,10 +228,10 @@ func (b *Bot) submitVerification(s *discordgo.Session, i *discordgo.InteractionC
 	userName := display(i.Member.User, i.Member)
 	if domain.ExemptFromGate(i.Member.Roles, gate.ExemptRoleIDs) {
 		if err := b.spareExempt(ctx, i.GuildID, i.Member); err != nil {
-			editReply(s, i, "I could not record that you can stay.")
+			editReply(s, i, "I could not record the exemption.")
 			return
 		}
-		editReply(s, i, "You can stay.")
+		editReply(s, i, "You're exempt from this application.")
 		return
 	}
 	if under {

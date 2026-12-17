@@ -25,6 +25,8 @@ type RoleGate struct {
 	LogChannelID      string   `json:"logChannelId"`
 	ReviewChannelID   string   `json:"reviewChannelId"`
 	ExemptRoleIDs     []string `json:"exemptRoleIds"`
+	AssignRoleIDs     []string `json:"assignRoleIds"`
+	UnassignRoleIDs   []string `json:"unassignRoleIds"`
 	Emoji             string   `json:"emoji"`
 	ChannelID         string   `json:"channelId"`
 	MessageID         string   `json:"messageId"`
@@ -33,13 +35,15 @@ type RoleGate struct {
 
 func (s *Store) GetGate(ctx context.Context, guildID string) (RoleGate, error) {
 	var gate RoleGate
-	var raw []byte
+	var exemptRaw, assignRaw, unassignRaw []byte
 	err := s.pool.QueryRow(ctx, `
 		SELECT guild_id, active, enabled, required_role_id, deadline_seconds, warn_before_seconds, min_age,
-		       kick_reason, dm_message, log_channel_id, review_channel_id, exempt_role_ids, emoji, channel_id, message_id
+		       kick_reason, dm_message, log_channel_id, review_channel_id, exempt_role_ids,
+		       assign_role_ids, unassign_role_ids, emoji, channel_id, message_id
 		FROM role_gates WHERE guild_id = $1`, guildID).Scan(
 		&gate.GuildID, &gate.Active, &gate.Enabled, &gate.RequiredRoleID, &gate.DeadlineSeconds, &gate.WarnBeforeSeconds, &gate.MinAge,
-		&gate.KickReason, &gate.DMMessage, &gate.LogChannelID, &gate.ReviewChannelID, &raw, &gate.Emoji, &gate.ChannelID, &gate.MessageID,
+		&gate.KickReason, &gate.DMMessage, &gate.LogChannelID, &gate.ReviewChannelID, &exemptRaw,
+		&assignRaw, &unassignRaw, &gate.Emoji, &gate.ChannelID, &gate.MessageID,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return RoleGate{
@@ -50,13 +54,17 @@ func (s *Store) GetGate(ctx context.Context, guildID string) (RoleGate, error) {
 			MinAge:            domain.DefaultMinAge,
 			KickReason:        "Did not finish the server application in time",
 			ExemptRoleIDs:     []string{},
+			AssignRoleIDs:     []string{},
+			UnassignRoleIDs:   []string{},
 			Questions:         []string{},
 		}, nil
 	}
 	if err != nil {
 		return RoleGate{}, err
 	}
-	gate.ExemptRoleIDs = decodeIDs(raw)
+	gate.ExemptRoleIDs = decodeIDs(exemptRaw)
+	gate.AssignRoleIDs = decodeIDs(assignRaw)
+	gate.UnassignRoleIDs = decodeIDs(unassignRaw)
 	gate.Questions, err = s.gateQuestions(ctx, guildID)
 	if err != nil {
 		return RoleGate{}, err
@@ -91,8 +99,9 @@ func (s *Store) SaveGate(ctx context.Context, gate RoleGate) error {
 	if _, err = tx.Exec(ctx, `
 		INSERT INTO role_gates (
 			guild_id, active, enabled, required_role_id, deadline_seconds, warn_before_seconds, min_age,
-			kick_reason, dm_message, log_channel_id, review_channel_id, exempt_role_ids, emoji
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, '')
+			kick_reason, dm_message, log_channel_id, review_channel_id, exempt_role_ids,
+			assign_role_ids, unassign_role_ids, emoji
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, '')
 		ON CONFLICT (guild_id) DO UPDATE SET
 			active = EXCLUDED.active,
 			enabled = EXCLUDED.enabled,
@@ -105,9 +114,12 @@ func (s *Store) SaveGate(ctx context.Context, gate RoleGate) error {
 			log_channel_id = EXCLUDED.log_channel_id,
 			review_channel_id = EXCLUDED.review_channel_id,
 			exempt_role_ids = EXCLUDED.exempt_role_ids,
+			assign_role_ids = EXCLUDED.assign_role_ids,
+			unassign_role_ids = EXCLUDED.unassign_role_ids,
 			emoji = ''`,
 		gate.GuildID, gate.Active, gate.Enabled, gate.RequiredRoleID, gate.DeadlineSeconds, gate.WarnBeforeSeconds, gate.MinAge,
 		gate.KickReason, gate.DMMessage, gate.LogChannelID, gate.ReviewChannelID, encodeIDs(gate.ExemptRoleIDs),
+		encodeIDs(gate.AssignRoleIDs), encodeIDs(gate.UnassignRoleIDs),
 	); err != nil {
 		return err
 	}
@@ -145,6 +157,9 @@ type GateMember struct {
 	DeadlineAt time.Time  `json:"deadlineAt"`
 	WarnedAt   *time.Time `json:"warnedAt,omitempty"`
 	Status     string     `json:"status"`
+	// The review post. Only GetGateMember loads it.
+	ReviewChannelID string `json:"-"`
+	ReviewMessageID string `json:"-"`
 }
 
 func (s *Store) UpsertGateMember(ctx context.Context, member GateMember) error {
@@ -157,6 +172,8 @@ func (s *Store) UpsertGateMember(ctx context.Context, member GateMember) error {
 			deadline_at = EXCLUDED.deadline_at,
 			warned_at = EXCLUDED.warned_at,
 			status = EXCLUDED.status,
+			review_channel_id = '',
+			review_message_id = '',
 			updated_at = now()`,
 		member.GuildID, member.UserID, member.UserName, member.JoinedAt, member.DeadlineAt, member.WarnedAt, member.Status,
 	)
@@ -189,28 +206,38 @@ func (s *Store) SetGateStatus(ctx context.Context, guildID, userID, status strin
 func (s *Store) GetGateMember(ctx context.Context, guildID, userID string) (GateMember, error) {
 	var member GateMember
 	err := s.pool.QueryRow(ctx, `
-		SELECT guild_id, user_id, user_name, joined_at, deadline_at, warned_at, status
+		SELECT guild_id, user_id, user_name, joined_at, deadline_at, warned_at, status,
+		       review_channel_id, review_message_id
 		FROM gate_members WHERE guild_id = $1 AND user_id = $2`, guildID, userID).Scan(
 		&member.GuildID, &member.UserID, &member.UserName, &member.JoinedAt, &member.DeadlineAt, &member.WarnedAt, &member.Status,
+		&member.ReviewChannelID, &member.ReviewMessageID,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return GateMember{}, ErrNotFound
 	}
-	return member, err
+	if err != nil {
+		return GateMember{}, err
+	}
+	return member, nil
 }
 
 // MarkGateReview records that this member's application is waiting for a moderator.
 // A pending, failed, or left row becomes review. A finished or exempt row stays as it is.
+// The review post is kept so the dashboard can review it too. The answers are not.
 func (s *Store) MarkGateReview(ctx context.Context, member GateMember) error {
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO gate_members (guild_id, user_id, user_name, joined_at, deadline_at, status)
-		VALUES ($1, $2, $3, $4, $5, 'review')
+		INSERT INTO gate_members (guild_id, user_id, user_name, joined_at, deadline_at, status,
+		                          review_channel_id, review_message_id)
+		VALUES ($1, $2, $3, $4, $5, 'review', $6, $7)
 		ON CONFLICT (guild_id, user_id) DO UPDATE SET
 			user_name = EXCLUDED.user_name,
 			status = 'review',
+			review_channel_id = EXCLUDED.review_channel_id,
+			review_message_id = EXCLUDED.review_message_id,
 			updated_at = now()
 		WHERE gate_members.status IN ('pending', 'kick_failed', 'left')`,
 		member.GuildID, member.UserID, member.UserName, member.JoinedAt, member.DeadlineAt,
+		member.ReviewChannelID, member.ReviewMessageID,
 	)
 	return err
 }

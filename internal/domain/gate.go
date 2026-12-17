@@ -67,7 +67,11 @@ func GateAgeRule(minAge int) string {
 }
 
 // GatePanelText is the application message posted for new members.
-func GatePanelText(minAge int) string {
+// The deadline warning is only there when missing the deadline removes people.
+func GatePanelText(minAge int, kicks bool) string {
+	if !kicks {
+		return "Answer the questions to finish joining the server. " + GateAgeRule(minAge)
+	}
 	return "Answer the questions to stay in the server. " + GateAgeRule(minAge) + " If the time runs out first, you will be removed."
 }
 
@@ -112,8 +116,8 @@ func GateReviewChannel(reviewID, logID, modLogID string) string {
 
 // GateAnswer is one question and the member's answer, for the review post only.
 type GateAnswer struct {
-	Question string
-	Answer   string
+	Question string `json:"question"`
+	Answer   string `json:"answer"`
 }
 
 // GateReviewCustomID is the approve or reject button id for one member.
@@ -154,6 +158,43 @@ func CleanGateQuestions(prompts []string) ([]string, error) {
 			}
 		}
 		out = append(out, prompt)
+	}
+	return out, nil
+}
+
+const MaxGateRoles = 25
+
+// CleanGateRoles checks the roles added and removed when a moderator approves an application.
+func CleanGateRoles(assign, unassign []string) (add, remove []string, err error) {
+	add, err = cleanGateRoleList(assign)
+	if err != nil {
+		return nil, nil, err
+	}
+	remove, err = cleanGateRoleList(unassign)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, id := range add {
+		if ContainsID(remove, id) {
+			return nil, nil, fmt.Errorf("a role cannot be both added and removed")
+		}
+	}
+	return add, remove, nil
+}
+
+func cleanGateRoleList(ids []string) ([]string, error) {
+	if len(ids) > MaxGateRoles {
+		return nil, fmt.Errorf("keep each role list to %d roles", MaxGateRoles)
+	}
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if !ValidSnowflake(id) {
+			return nil, fmt.Errorf("a role id is not valid")
+		}
+		if ContainsID(out, id) {
+			continue
+		}
+		out = append(out, id)
 	}
 	return out, nil
 }

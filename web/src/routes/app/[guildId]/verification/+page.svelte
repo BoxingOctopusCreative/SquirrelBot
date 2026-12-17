@@ -9,15 +9,18 @@
 	import Notice from '#lib/Notice.svelte';
 	import NumberInput from '#lib/NumberInput.svelte';
 	import PageIntro from '#lib/PageIntro.svelte';
+	import RoleSelect from '#lib/RoleSelect.svelte';
 	import TextArea from '#lib/TextArea.svelte';
 	import TextInput from '#lib/TextInput.svelte';
-	import type { Bundle, GateMember } from '#lib/types';
+	import type { Bundle, GateApplication, GateMember } from '#lib/types';
 
 	let { data }: { data: { bundle: Bundle; pending: GateMember[]; recent: GateMember[] } } = $props();
 	let gate = $state(
 		untrack(() => ({
 			...data.bundle.gate,
-			exemptRoleIds: [...data.bundle.gate.exemptRoleIds]
+			exemptRoleIds: [...(data.bundle.gate.exemptRoleIds ?? [])],
+			assignRoleIds: [...(data.bundle.gate.assignRoleIds ?? [])],
+			unassignRoleIds: [...(data.bundle.gate.unassignRoleIds ?? [])]
 		}))
 	);
 	let questions = $state(untrack(() => [...(data.bundle.gate.questions ?? [])]));
@@ -26,6 +29,53 @@
 	let panelChannel = $state(untrack(() => data.bundle.channels[0]?.id ?? ''));
 	let notice = $state('');
 	let busy = $state(false);
+	let openId = $state('');
+	let application = $state<GateApplication | null>(null);
+	let reviewNotice = $state('');
+	let reviewing = $state(false);
+	let confirmReject = $state(false);
+	let decided = $state('');
+
+	async function toggleApplication(member: GateMember) {
+		if (openId === member.userId) {
+			openId = '';
+			return;
+		}
+		openId = member.userId;
+		application = null;
+		decided = '';
+		reviewNotice = '';
+		confirmReject = false;
+		try {
+			const loaded = await sendJSON<GateApplication>(
+				`/api/guilds/${data.bundle.guild.id}/gate/members/${member.userId}`,
+				'GET'
+			);
+			if (openId === member.userId) application = loaded;
+		} catch (err) {
+			reviewNotice = err instanceof Error ? err.message : 'Could not load the application.';
+		}
+	}
+
+	async function review(userId: string, action: 'approve' | 'reject') {
+		reviewing = true;
+		reviewNotice = '';
+		try {
+			const result = await sendJSON<{ message: string }>(
+				`/api/guilds/${data.bundle.guild.id}/gate/members/${userId}/review`,
+				'POST',
+				{ action }
+			);
+			openId = '';
+			decided = `${application?.userName || userId}: ${result.message}`;
+			await refreshAll();
+		} catch (err) {
+			reviewNotice = err instanceof Error ? err.message : 'Could not review the application.';
+			confirmReject = false;
+		} finally {
+			reviewing = false;
+		}
+	}
 
 	function addQuestion() {
 		if (questions.length >= 4) return;
@@ -43,10 +93,12 @@
 		return status;
 	}
 
+	function toggleListed(ids: string[], id: string) {
+		return ids.includes(id) ? ids.filter((role) => role !== id) : [...ids, id];
+	}
+
 	function toggleExempt(id: string) {
-		gate.exemptRoleIds = gate.exemptRoleIds.includes(id)
-			? gate.exemptRoleIds.filter((role) => role !== id)
-			: [...gate.exemptRoleIds, id];
+		gate.exemptRoleIds = toggleListed(gate.exemptRoleIds, id);
 	}
 
 	async function save() {
@@ -82,7 +134,7 @@
 
 <svelte:head><title>Server Application · SquirrelBot</title></svelte:head>
 <PageIntro kicker="Application" title="Server Application">
-	<P>New members get a deadline to answer the questions. The first question is always "What is your age?". An answer below the minimum age removes them immediately, unless they already have an exempt role. Finishing the form sends the answers to the review channel. A moderator approves or rejects them there. Approval clears the deadline. Rejection removes them.</P>
+	<P>New members get a deadline to answer the questions. The first question is always "What is your age?". An answer below the minimum age removes them immediately, unless they already have an exempt role. Finishing the form sends the answers to the review channel. A moderator approves or rejects them there, or here by opening the application under Waiting. Approval clears the deadline and can add one role and remove another. Rejection removes them.</P>
 </PageIntro>
 
 <Card size="xl" class="mb-6 flex-col p-5">
@@ -108,7 +160,7 @@
 				<Button color="alternative" type="button" onclick={addQuestion}>Add Question</Button>
 			{/if}
 		</fieldset>
-		<Field label="Minimum age" hint="13 to 120. An answer below this removes them. Post the message again after you change it.">
+		<Field label="Minimum age" hint="13 to 120. An answer below this removes them. Saving updates the posted message.">
 			<NumberInput min={13} max={120} required bind:value={gate.minAge} />
 		</Field>
 		<div class="grid gap-4 md:grid-cols-2">
@@ -129,6 +181,14 @@
 			oncreated={(channel) => { gate.reviewChannelId = channel.id; }}
 		/>
 		<Field label="Log channel" hint="Kicks are recorded here."><ChannelSelect channels={data.bundle.channels} bind:value={gate.logChannelId} /></Field>
+		<div class="grid gap-4 md:grid-cols-2">
+			<Field label="Role to add" hint="Approval gives the member this role.">
+				<RoleSelect roles={data.bundle.roles} bind:value={() => gate.assignRoleIds[0] ?? '', (id) => (gate.assignRoleIds = id ? [id] : [])} />
+			</Field>
+			<Field label="Role to remove" hint="Approval takes this role away. Pick a different role than the one you add.">
+				<RoleSelect roles={data.bundle.roles} bind:value={() => gate.unassignRoleIds[0] ?? '', (id) => (gate.unassignRoleIds = id ? [id] : [])} />
+			</Field>
+		</div>
 		<fieldset class="grid gap-2">
 			<legend class="text-sm font-medium">Exempt roles</legend>
 			<Helper>Members who already have one of these roles are not removed. That includes people who were in the server before you turned this on.</Helper>
@@ -153,14 +213,62 @@
 <section class="grid gap-6">
 	<div>
 		<Heading tag="h2" class="mb-3 font-display text-xl font-semibold">Waiting</Heading>
+		<P class="mb-3 text-sm">Open an application waiting for review to read the answers and approve or reject it.</P>
+		{#if decided}<div class="mb-3"><Notice text={decided} ok /></div>{/if}
 		<div class="list grid gap-3">
 			{#each data.pending as member (member.userId)}
 				<Card size="xl" class="flex-col gap-1 p-4">
-					<header class="flex items-baseline justify-between gap-3">
-						<strong>{member.userName || member.userId}</strong>
-						<span class="font-mono text-sm text-gray-500">{statusLabel(member.status)}</span>
-					</header>
+					{#if member.status === 'review'}
+						<button
+							type="button"
+							class="flex w-full items-baseline justify-between gap-3 text-left"
+							aria-expanded={openId === member.userId}
+							aria-controls="application-{member.userId}"
+							onclick={() => toggleApplication(member)}
+						>
+							<strong>{member.userName || member.userId}</strong>
+							<span class="font-mono text-sm text-primary-700 dark:text-primary-400">{statusLabel(member.status)} · {openId === member.userId ? 'Hide' : 'Review'}</span>
+						</button>
+					{:else}
+						<header class="flex items-baseline justify-between gap-3">
+							<strong>{member.userName || member.userId}</strong>
+							<span class="font-mono text-sm text-gray-500">{statusLabel(member.status)}</span>
+						</header>
+					{/if}
 					<P class="font-mono text-sm">Joined {when(member.joinedAt)} · deadline {when(member.deadlineAt)}</P>
+					{#if openId === member.userId}
+						<div id="application-{member.userId}" class="mt-3 grid gap-3 border-t border-gray-200 pt-3 dark:border-gray-700">
+							{#if application && application.userId === member.userId}
+								{#if application.postFound && application.answers?.length}
+									<dl class="grid gap-2">
+										{#each application.answers as item, index (index)}
+											<div>
+												<dt class="text-sm font-medium">{item.question}</dt>
+												<dd class="text-sm whitespace-pre-wrap">{item.answer}</dd>
+											</div>
+										{/each}
+									</dl>
+								{:else}
+									<P class="text-sm">The review post is gone, or it came in before the dashboard could find it, so the answers cannot be shown here. Approve and Reject still work.</P>
+								{/if}
+								<div class="flex flex-wrap items-center gap-3">
+									<Button color="green" type="button" disabled={reviewing} onclick={() => review(member.userId, 'approve')}>Approve</Button>
+									{#if confirmReject}
+										<Button color="red" type="button" disabled={reviewing} onclick={() => review(member.userId, 'reject')}>Reject and Remove</Button>
+										<Button color="alternative" type="button" disabled={reviewing} onclick={() => (confirmReject = false)}>Cancel</Button>
+									{:else}
+										<Button color="red" type="button" disabled={reviewing} onclick={() => (confirmReject = true)}>Reject</Button>
+									{/if}
+									<Notice text={reviewNotice} />
+								</div>
+								{#if confirmReject}<Helper>Rejecting removes them from the server.</Helper>{/if}
+							{:else if reviewNotice}
+								<Notice text={reviewNotice} />
+							{:else}
+								<P class="text-sm">Loading the application…</P>
+							{/if}
+						</div>
+					{/if}
 				</Card>
 			{:else}
 				<P class="text-sm">Nobody is waiting.</P>

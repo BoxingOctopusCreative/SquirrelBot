@@ -89,6 +89,8 @@ export type Gate = {
 	logChannelId: string;
 	reviewChannelId: string;
 	exemptRoleIds: string[];
+	assignRoleIds: string[];
+	unassignRoleIds: string[];
 	emoji: string;
 	channelId: string;
 	messageId: string;
@@ -316,6 +318,11 @@ export type GateMember = {
 	joinedAt: string;
 	deadlineAt: string;
 	status: string;
+};
+
+export type GateApplication = GateMember & {
+	answers: { question: string; answer: string }[] | null;
+	postFound: boolean;
 };
 
 export type ReactionRole = {
