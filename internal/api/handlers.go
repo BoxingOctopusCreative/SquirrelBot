@@ -552,6 +552,63 @@ func (s *Server) gateMembers(c *fiber.Ctx) error {
 	return c.JSON(fiber.Map{"pending": pending, "recent": recent})
 }
 
+func (s *Server) gateApplication(c *fiber.Ctx) error {
+	userID := c.Params("userID")
+	if !domain.ValidSnowflake(userID) {
+		return fail(c, fiber.StatusNotFound, "Unknown member.")
+	}
+	member, err := s.store.GetGateMember(c.UserContext(), c.Params("guildID"), userID)
+	if errors.Is(err, store.ErrNotFound) {
+		return fail(c, fiber.StatusNotFound, "Unknown member.")
+	}
+	if err != nil {
+		return fail(c, fiber.StatusInternalServerError, "Could not load that application.")
+	}
+	if err := s.requireBot(); err != nil {
+		return fail(c, fiber.StatusServiceUnavailable, err.Error())
+	}
+	// Answers are read from the review post. They are not stored.
+	answers, err := s.bot.ApplicationAnswers(member)
+	switch {
+	case errors.Is(err, discord.ErrNoReviewPost):
+		answers = nil
+	case err != nil:
+		return fail(c, fiber.StatusBadGateway, "Discord did not return the review post.")
+	}
+	return c.JSON(fiber.Map{
+		"userId": member.UserID, "userName": member.UserName, "joinedAt": member.JoinedAt,
+		"deadlineAt": member.DeadlineAt, "status": member.Status,
+		"answers": answers, "postFound": answers != nil,
+	})
+}
+
+func (s *Server) reviewGateApplication(c *fiber.Ctx) error {
+	userID := c.Params("userID")
+	if !domain.ValidSnowflake(userID) {
+		return fail(c, fiber.StatusNotFound, "Unknown member.")
+	}
+	var body struct {
+		Action string `json:"action"`
+	}
+	if err := c.BodyParser(&body); err != nil || (body.Action != "approve" && body.Action != "reject") {
+		return fail(c, fiber.StatusBadRequest, "Choose approve or reject.")
+	}
+	if err := s.requireBot(); err != nil {
+		return fail(c, fiber.StatusServiceUnavailable, err.Error())
+	}
+	session := c.Locals("session").(store.Session)
+	reply, err := s.bot.DecideApplication(c.UserContext(), c.Params("guildID"), userID, body.Action, session.Username, nil)
+	switch {
+	case errors.Is(err, discord.ErrApplicationReviewed):
+		return fail(c, fiber.StatusConflict, err.Error())
+	case errors.Is(err, discord.ErrNotAnApplication):
+		return fail(c, fiber.StatusNotFound, err.Error())
+	case err != nil:
+		return fail(c, fiber.StatusBadGateway, err.Error())
+	}
+	return c.JSON(fiber.Map{"message": reply})
+}
+
 func (s *Server) gatePanel(c *fiber.Ctx) error {
 	var body struct {
 		ChannelID string `json:"channelId"`

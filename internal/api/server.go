@@ -141,6 +141,8 @@ func (s *Server) routes() {
 	guild.Post("/escalations/:escalationID/revoke", s.revokeEscalation)
 	guild.Put("/gate", s.putGate)
 	guild.Get("/gate/members", s.gateMembers)
+	guild.Get("/gate/members/:userID", s.gateApplication)
+	guild.Post("/gate/members/:userID/review", s.reviewGateApplication)
 	guild.Post("/gate/panel", s.gatePanel)
 	guild.Put("/automod", s.putAutomod)
 	guild.Put("/logging", s.putLogging)
