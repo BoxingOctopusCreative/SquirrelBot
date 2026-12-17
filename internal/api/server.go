@@ -4,11 +4,13 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -18,6 +20,7 @@ import (
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/store"
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/filesystem"
+	recoverer "github.com/gofiber/fiber/v2/middleware/recover"
 )
 
 const (
@@ -98,6 +101,14 @@ func (s *Server) handleError(c *fiber.Ctx, err error) error {
 }
 
 func (s *Server) routes() {
+	// Fiber does not recover a panicking handler, and one would end the process, bot
+	// included. This turns a panic into a logged 500 through handleError.
+	s.app.Use(recoverer.New(recoverer.Config{
+		EnableStackTrace: true,
+		StackTraceHandler: func(c *fiber.Ctx, recovered any) {
+			s.log.Error("request panic", "path", c.Path(), "recover", fmt.Sprint(recovered), "stack", string(debug.Stack()))
+		},
+	}))
 	s.app.Use(func(c *fiber.Ctx) error {
 		c.Set("X-Content-Type-Options", "nosniff")
 		c.Set("X-Frame-Options", "DENY")

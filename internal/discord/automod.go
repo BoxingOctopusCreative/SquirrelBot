@@ -177,9 +177,10 @@ func (b *Bot) automod(s *discordgo.Session, m *discordgo.MessageCreate) bool {
 		ok = true
 	}
 	if !ok && cfg.AIEnabled && b.automodAI != nil {
-		// discordgo reads the gateway on this goroutine. A slow model
-		// must not stall that read, or heartbeats time out.
-		go b.finishAutomodAI(s, m, cfg, b.automodAI)
+		// The model can take up to 45 seconds, longer than this handler's timeout,
+		// so classify in the background and let the handler return.
+		classifier := b.automodAI
+		b.goSafe("automod ai", func() { b.finishAutomodAI(s, m, cfg, classifier) })
 		return true
 	}
 	if !ok {
