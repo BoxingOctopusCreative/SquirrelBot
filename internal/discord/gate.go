@@ -63,7 +63,7 @@ func (b *Bot) PostGatePanel(guildID, channelID string) error {
 	if !gate.Active {
 		return errors.New("Turn the server application on in the dashboard.")
 	}
-	content := domain.GatePanelText(gate.MinAge)
+	content := domain.GatePanelText(gate.MinAge, gate.Enabled)
 	components := gatePanelComponents()
 	messageID := ""
 	if gate.ChannelID == channelID && gate.MessageID != "" {
@@ -105,6 +105,30 @@ func (b *Bot) PostGatePanel(guildID, channelID string) error {
 		return errors.New("I could not save the application message.")
 	}
 	b.dropOtherReactions(channelID, messageID, "")
+	return nil
+}
+
+// RefreshGatePanel rewrites the posted application message from the saved settings.
+// It only edits. A deleted message stays deleted until someone posts it again.
+func (b *Bot) RefreshGatePanel(guildID string) error {
+	ctx, cancel := contextTimeout()
+	defer cancel()
+	gate, err := b.store.GetGate(ctx, guildID)
+	if err != nil {
+		return err
+	}
+	if !gate.Active || gate.ChannelID == "" || gate.MessageID == "" {
+		return nil
+	}
+	content := domain.GatePanelText(gate.MinAge, gate.Enabled)
+	components := gatePanelComponents()
+	edit := discordgo.NewMessageEdit(gate.ChannelID, gate.MessageID)
+	edit.Content = &content
+	edit.Components = &components
+	edit.AllowedMentions = noMentions
+	if _, err := b.session.ChannelMessageEditComplex(edit); err != nil && statusOf(err) != 404 {
+		return err
+	}
 	return nil
 }
 

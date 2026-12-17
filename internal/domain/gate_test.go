@@ -34,11 +34,17 @@ func TestGateTiming(t *testing.T) {
 }
 
 func TestGatePanelText(t *testing.T) {
-	text := GatePanelText(DefaultMinAge)
+	text := GatePanelText(DefaultMinAge, true)
 	if !strings.Contains(text, "18 or older") {
 		t.Fatalf("age rule missing: %s", text)
 	}
-	if !strings.Contains(GatePanelText(21), "21 or older") {
+	if !strings.Contains(text, "you will be removed") {
+		t.Fatalf("deadline warning missing with kicks on: %s", text)
+	}
+	if quiet := GatePanelText(DefaultMinAge, false); strings.Contains(quiet, "removed") || strings.Contains(quiet, "time runs out") || !strings.Contains(quiet, "18 or older") {
+		t.Fatalf("kicks off should not threaten removal: %s", quiet)
+	}
+	if !strings.Contains(GatePanelText(21, true), "21 or older") {
 		t.Fatal("panel should use the saved minimum")
 	}
 	if !strings.Contains(DefaultGateDM(16), "16 or older") {
