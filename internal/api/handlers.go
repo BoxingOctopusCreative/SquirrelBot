@@ -62,15 +62,15 @@ func (s *Server) bundle(c *fiber.Ctx) error {
 	ctx := c.UserContext()
 	guild, err := s.store.GetGuild(ctx, guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load this server.")
+		return s.serverError(c, err, "Could not load this server.")
 	}
 	counts, err := s.store.Counts(ctx, guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load this server.")
+		return s.serverError(c, err, "Could not load this server.")
 	}
 	nextKick, err := s.store.NextPendingKick(ctx, guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load this server.")
+		return s.serverError(c, err, "Could not load this server.")
 	}
 	channels, categories, roles, emojis, err := s.guildMeta(guildID)
 	if err != nil {
@@ -78,47 +78,47 @@ func (s *Server) bundle(c *fiber.Ctx) error {
 	}
 	gate, err := s.store.GetGate(ctx, guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load the application.")
+		return s.serverError(c, err, "Could not load the application.")
 	}
 	automod, err := s.store.GetAutomod(ctx, guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load automod.")
+		return s.serverError(c, err, "Could not load automod.")
 	}
 	logs, err := s.store.GetLogConfig(ctx, guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load logging.")
+		return s.serverError(c, err, "Could not load logging.")
 	}
 	escalationRoles, err := s.store.ListEscalationRoles(ctx, guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load escalation roles.")
+		return s.serverError(c, err, "Could not load escalation roles.")
 	}
 	starboard, err := s.store.GetStarboard(ctx, guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load the starboard.")
+		return s.serverError(c, err, "Could not load the starboard.")
 	}
 	levels, err := s.store.GetLevels(ctx, guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load levels.")
+		return s.serverError(c, err, "Could not load levels.")
 	}
 	confessions, err := s.store.GetConfessionConfig(ctx, guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load confessions.")
+		return s.serverError(c, err, "Could not load confessions.")
 	}
 	confessionRooms, err := s.store.ListConfessionRooms(ctx, guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load confession rooms.")
+		return s.serverError(c, err, "Could not load confession rooms.")
 	}
 	tickets, err := s.store.GetTicketConfig(ctx, guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load tickets.")
+		return s.serverError(c, err, "Could not load tickets.")
 	}
 	birthdays, err := s.store.GetBirthdayConfig(ctx, guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load birthdays.")
+		return s.serverError(c, err, "Could not load birthdays.")
 	}
 	managerRoles, err := s.store.ManagerRoleIDs(ctx, guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load dashboard access.")
+		return s.serverError(c, err, "Could not load dashboard access.")
 	}
 	manageServer, _ := c.Locals("manageServer").(bool)
 	return c.JSON(fiber.Map{
@@ -219,7 +219,7 @@ func (s *Server) patchSettings(c *fiber.Ctx) error {
 	}
 	existing, err := s.store.GetGuild(c.UserContext(), body.ID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save settings.")
+		return s.serverError(c, err, "Could not save settings.")
 	}
 	// The bot's mod and admin roles unlock its moderation commands and firecall,
 	// so only Manage Server may move them, like the dashboard manager roles.
@@ -232,11 +232,11 @@ func (s *Server) patchSettings(c *fiber.Ctx) error {
 	}
 	body.WelcomeEnabled = flagOr(c.Body(), "welcomeEnabled", existing.WelcomeEnabled)
 	if err := s.store.UpdateGuildSettings(c.UserContext(), body); err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save settings.")
+		return s.serverError(c, err, "Could not save settings.")
 	}
 	updated, err := s.store.GetGuild(c.UserContext(), body.ID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save settings.")
+		return s.serverError(c, err, "Could not save settings.")
 	}
 	return c.JSON(updated)
 }
@@ -244,7 +244,7 @@ func (s *Server) patchSettings(c *fiber.Ctx) error {
 func (s *Server) cases(c *fiber.Ctx) error {
 	items, err := s.store.ListCases(c.UserContext(), c.Params("guildID"), 50)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load cases.")
+		return s.serverError(c, err, "Could not load cases.")
 	}
 	return c.JSON(fiber.Map{"cases": items})
 }
@@ -252,7 +252,7 @@ func (s *Server) cases(c *fiber.Ctx) error {
 func (s *Server) announcements(c *fiber.Ctx) error {
 	items, err := s.store.ListAnnouncements(c.UserContext(), c.Params("guildID"))
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load announcements.")
+		return s.serverError(c, err, "Could not load announcements.")
 	}
 	return c.JSON(fiber.Map{"announcements": items})
 }
@@ -305,8 +305,7 @@ func (s *Server) createAnnouncement(c *fiber.Ctx) error {
 	}
 	created, err := s.store.CreateAnnouncement(c.UserContext(), item)
 	if err != nil {
-		s.log.Error("save announcement", "err", err)
-		return fail(c, fiber.StatusInternalServerError, "Could not save the announcement.")
+		return s.serverError(c, err, "Could not save the announcement.")
 	}
 	return c.Status(fiber.StatusCreated).JSON(created)
 }
@@ -320,7 +319,7 @@ func (s *Server) deleteAnnouncement(c *fiber.Ctx) error {
 		if errors.Is(err, store.ErrNotFound) {
 			return fail(c, fiber.StatusNotFound, "That announcement was already sent, or it does not exist.")
 		}
-		return fail(c, fiber.StatusInternalServerError, "Could not delete the announcement.")
+		return s.serverError(c, err, "Could not delete the announcement.")
 	}
 	return c.SendStatus(fiber.StatusNoContent)
 }
@@ -349,7 +348,7 @@ func (s *Server) sendAnnouncement(c *fiber.Ctx) error {
 		return fail(c, fiber.StatusBadGateway, "Discord refused the announcement.")
 	}
 	if err := s.store.MarkAnnouncementSent(c.UserContext(), item.ID, messageID); err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Discord accepted it, but the record did not update.")
+		return s.serverError(c, err, "Discord accepted it, but the record did not update.")
 	}
 	updated, _ := s.store.GetAnnouncement(c.UserContext(), c.Params("guildID"), id)
 	return c.JSON(updated)
@@ -385,25 +384,25 @@ func (s *Server) putEscalationRoles(c *fiber.Ctx) error {
 	}
 	current, err := s.store.ListEscalationRoles(c.UserContext(), c.Params("guildID"))
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save the allowlist.")
+		return s.serverError(c, err, "Could not save the allowlist.")
 	}
 	if err := s.requireRolesBelow(c, addedIDs(escalationRoleIDs(body.Roles), escalationRoleIDs(current))...); err != nil {
 		return failWith(c, err)
 	}
 	if err := s.store.ReplaceEscalationRoles(c.UserContext(), c.Params("guildID"), body.Roles); err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save the allowlist.")
+		return s.serverError(c, err, "Could not save the allowlist.")
 	}
 	guild, err := s.store.GetGuild(c.UserContext(), c.Params("guildID"))
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save the allowlist.")
+		return s.serverError(c, err, "Could not save the allowlist.")
 	}
 	enabled := flagOr(c.Body(), "enabled", guild.FirecallEnabled)
 	if err := s.store.SetFirecallEnabled(c.UserContext(), c.Params("guildID"), enabled); err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save the allowlist.")
+		return s.serverError(c, err, "Could not save the allowlist.")
 	}
 	roles, err := s.store.ListEscalationRoles(c.UserContext(), c.Params("guildID"))
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save the allowlist.")
+		return s.serverError(c, err, "Could not save the allowlist.")
 	}
 	return c.JSON(fiber.Map{"roles": roles, "enabled": enabled})
 }
@@ -411,7 +410,7 @@ func (s *Server) putEscalationRoles(c *fiber.Ctx) error {
 func (s *Server) escalations(c *fiber.Ctx) error {
 	items, err := s.store.ListEscalations(c.UserContext(), c.Params("guildID"))
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load admin firecall access.")
+		return s.serverError(c, err, "Could not load admin firecall access.")
 	}
 	return c.JSON(fiber.Map{"escalations": items})
 }
@@ -446,7 +445,7 @@ func (s *Server) createEscalation(c *fiber.Ctx) error {
 		return fail(c, fiber.StatusForbidden, "Discord could not confirm your roles in that server.")
 	}
 	if allowed, err := s.canLend(c, session, body.RoleID, actor.Roles); err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load the escalation allowlist.")
+		return s.serverError(c, err, "Could not load the escalation allowlist.")
 	} else if !allowed {
 		return fail(c, fiber.StatusForbidden, "You don't have permission to lend that role.")
 	}
@@ -542,7 +541,7 @@ func (s *Server) putGate(c *fiber.Ctx) error {
 	}
 	existing, err := s.store.GetGate(c.UserContext(), gate.GuildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save the application.")
+		return s.serverError(c, err, "Could not save the application.")
 	}
 	// Approval adds and removes these roles, so the editor must outrank both lists.
 	if err := s.requireRolesBelow(c, append(
@@ -555,7 +554,7 @@ func (s *Server) putGate(c *fiber.Ctx) error {
 	gate.Emoji = ""
 	gate.Active = flagOr(c.Body(), "active", existing.Active)
 	if err := s.store.SaveGate(c.UserContext(), gate); err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save the application.")
+		return s.serverError(c, err, "Could not save the application.")
 	}
 	if s.bot != nil {
 		s.bot.ReleaseExemptMembers(c.UserContext(), gate.GuildID)
@@ -569,7 +568,7 @@ func (s *Server) putGate(c *fiber.Ctx) error {
 	}
 	saved, err := s.store.GetGate(c.UserContext(), gate.GuildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save the application.")
+		return s.serverError(c, err, "Could not save the application.")
 	}
 	return c.JSON(saved)
 }
@@ -577,7 +576,7 @@ func (s *Server) putGate(c *fiber.Ctx) error {
 func (s *Server) gateMembers(c *fiber.Ctx) error {
 	pending, recent, err := s.store.ListGateMembers(c.UserContext(), c.Params("guildID"))
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load the application queue.")
+		return s.serverError(c, err, "Could not load the application queue.")
 	}
 	return c.JSON(fiber.Map{"pending": pending, "recent": recent})
 }
@@ -592,7 +591,7 @@ func (s *Server) gateApplication(c *fiber.Ctx) error {
 		return fail(c, fiber.StatusNotFound, "Unknown member.")
 	}
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load that application.")
+		return s.serverError(c, err, "Could not load that application.")
 	}
 	if err := s.requireBot(); err != nil {
 		return fail(c, fiber.StatusServiceUnavailable, err.Error())
@@ -651,7 +650,7 @@ func (s *Server) gatePanel(c *fiber.Ctx) error {
 	}
 	gate, err := s.store.GetGate(c.UserContext(), c.Params("guildID"))
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load the application.")
+		return s.serverError(c, err, "Could not load the application.")
 	}
 	if !gate.Active {
 		return fail(c, fiber.StatusBadRequest, "Turn the server application on in the dashboard.")
@@ -706,11 +705,11 @@ func (s *Server) putAutomod(c *fiber.Ctx) error {
 		return fail(c, fiber.StatusBadRequest, "Ignored channels or roles contain an invalid id.")
 	}
 	if err := s.store.SaveAutomod(c.UserContext(), cfg); err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save automod.")
+		return s.serverError(c, err, "Could not save automod.")
 	}
 	saved, err := s.store.GetAutomod(c.UserContext(), cfg.GuildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save automod.")
+		return s.serverError(c, err, "Could not save automod.")
 	}
 	return c.JSON(saved)
 }
@@ -726,15 +725,15 @@ func (s *Server) putLogging(c *fiber.Ctx) error {
 	}
 	existing, err := s.store.GetLogConfig(c.UserContext(), cfg.GuildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save logging.")
+		return s.serverError(c, err, "Could not save logging.")
 	}
 	cfg.Enabled = flagOr(c.Body(), "enabled", existing.Enabled)
 	if err := s.store.SaveLogConfig(c.UserContext(), cfg); err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save logging.")
+		return s.serverError(c, err, "Could not save logging.")
 	}
 	saved, err := s.store.GetLogConfig(c.UserContext(), cfg.GuildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save logging.")
+		return s.serverError(c, err, "Could not save logging.")
 	}
 	return c.JSON(saved)
 }
@@ -757,11 +756,11 @@ func (s *Server) putStarboard(c *fiber.Ctx) error {
 		return fail(c, fiber.StatusBadRequest, err.Error())
 	}
 	if err := s.store.SaveStarboard(c.UserContext(), board); err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save the starboard.")
+		return s.serverError(c, err, "Could not save the starboard.")
 	}
 	saved, err := s.store.GetStarboard(c.UserContext(), board.GuildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save the starboard.")
+		return s.serverError(c, err, "Could not save the starboard.")
 	}
 	return c.JSON(saved)
 }
@@ -771,11 +770,11 @@ func (s *Server) levels(c *fiber.Ctx) error {
 	page := c.QueryInt("page", 1)
 	rows, total, err := s.store.Leaderboard(c.UserContext(), guildID, page)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load the leaderboard.")
+		return s.serverError(c, err, "Could not load the leaderboard.")
 	}
 	events, err := s.store.ListLevelEvents(c.UserContext(), guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load level ups.")
+		return s.serverError(c, err, "Could not load level ups.")
 	}
 	if page < 1 {
 		page = 1
@@ -817,17 +816,17 @@ func (s *Server) putLevels(c *fiber.Ctx) error {
 	body.Rewards = storeRewards(cleaned.Rewards)
 	existing, err := s.store.GetLevels(c.UserContext(), body.GuildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save levels.")
+		return s.serverError(c, err, "Could not save levels.")
 	}
 	if err := s.requireRolesBelow(c, addedIDs(rewardRoleIDs(body.Rewards), rewardRoleIDs(existing.Rewards))...); err != nil {
 		return failWith(c, err)
 	}
 	if err := s.store.SaveLevels(c.UserContext(), body); err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save levels.")
+		return s.serverError(c, err, "Could not save levels.")
 	}
 	saved, err := s.store.GetLevels(c.UserContext(), body.GuildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save levels.")
+		return s.serverError(c, err, "Could not save levels.")
 	}
 	return c.JSON(saved)
 }
@@ -836,7 +835,7 @@ func (s *Server) resetLevels(c *fiber.Ctx) error {
 	guildID := c.Params("guildID")
 	members, err := s.store.BackupAndClearLevels(c.UserContext(), guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not reset levels.")
+		return s.serverError(c, err, "Could not reset levels.")
 	}
 	s.syncLevelMembers(c, guildID, members, false)
 	return c.JSON(fiber.Map{"members": len(members)})
@@ -849,7 +848,7 @@ func (s *Server) restoreLevels(c *fiber.Ctx) error {
 		return fail(c, fiber.StatusBadRequest, err.Error())
 	}
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not restore levels.")
+		return s.serverError(c, err, "Could not restore levels.")
 	}
 	s.syncLevelMembers(c, guildID, members, true)
 	return c.JSON(fiber.Map{"members": len(members)})
@@ -908,15 +907,15 @@ func (s *Server) putConfessions(c *fiber.Ctx) error {
 	cfg.GuildID = c.Params("guildID")
 	existing, err := s.store.GetConfessionConfig(c.UserContext(), cfg.GuildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save confessions.")
+		return s.serverError(c, err, "Could not save confessions.")
 	}
 	cfg.Enabled = flagOr(c.Body(), "enabled", existing.Enabled)
 	if err := s.store.SaveConfessionConfig(c.UserContext(), cfg); err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save confessions.")
+		return s.serverError(c, err, "Could not save confessions.")
 	}
 	saved, err := s.store.GetConfessionConfig(c.UserContext(), cfg.GuildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save confessions.")
+		return s.serverError(c, err, "Could not save confessions.")
 	}
 	if s.bot != nil && s.bot.Ready() {
 		if err := s.bot.SyncConfessionButtons(c.UserContext(), cfg.GuildID, saved.Enabled); err != nil {
@@ -941,7 +940,7 @@ func (s *Server) createConfessionRoom(c *fiber.Ctx) error {
 	}
 	rooms, err := s.store.ListConfessionRooms(c.UserContext(), guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save confession room.")
+		return s.serverError(c, err, "Could not save confession room.")
 	}
 	if len(rooms) >= domain.MaxConfessionRooms {
 		return fail(c, fiber.StatusBadRequest, "A server can have up to "+strconv.Itoa(domain.MaxConfessionRooms)+" confession rooms.")
@@ -954,12 +953,12 @@ func (s *Server) createConfessionRoom(c *fiber.Ctx) error {
 		if errors.Is(err, store.ErrConfessionRoomTaken) {
 			return fail(c, fiber.StatusBadRequest, "Another confession room already uses that name or confessions channel.")
 		}
-		return fail(c, fiber.StatusInternalServerError, "Could not save confession room.")
+		return s.serverError(c, err, "Could not save confession room.")
 	}
 	if s.bot != nil && s.bot.Ready() {
 		cfg, err := s.store.GetConfessionConfig(c.UserContext(), guildID)
 		if err != nil {
-			return fail(c, fiber.StatusInternalServerError, "Could not load confessions.")
+			return s.serverError(c, err, "Could not load confessions.")
 		}
 		placed, err := s.bot.PlaceConfessionButtons(c.UserContext(), cfg.Enabled, store.ConfessionRoom{GuildID: guildID}, created)
 		if err != nil {
@@ -992,7 +991,7 @@ func (s *Server) updateConfessionRoom(c *fiber.Ctx) error {
 		return fail(c, fiber.StatusNotFound, "Confession room not found.")
 	}
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save confession room.")
+		return s.serverError(c, err, "Could not save confession room.")
 	}
 	next := existing
 	next.Name = name
@@ -1004,12 +1003,12 @@ func (s *Server) updateConfessionRoom(c *fiber.Ctx) error {
 		if errors.Is(err, store.ErrConfessionRoomTaken) {
 			return fail(c, fiber.StatusBadRequest, "Another confession room already uses that name or confessions channel.")
 		}
-		return fail(c, fiber.StatusInternalServerError, "Could not save confession room.")
+		return s.serverError(c, err, "Could not save confession room.")
 	}
 	if s.bot != nil && s.bot.Ready() {
 		cfg, err := s.store.GetConfessionConfig(c.UserContext(), guildID)
 		if err != nil {
-			return fail(c, fiber.StatusInternalServerError, "Could not load confessions.")
+			return s.serverError(c, err, "Could not load confessions.")
 		}
 		placed, err := s.bot.PlaceConfessionButtons(c.UserContext(), cfg.Enabled, existing, saved)
 		if err != nil {
@@ -1031,7 +1030,7 @@ func (s *Server) deleteConfessionRoom(c *fiber.Ctx) error {
 		return fail(c, fiber.StatusNotFound, "Confession room not found.")
 	}
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not delete confession room.")
+		return s.serverError(c, err, "Could not delete confession room.")
 	}
 	if s.bot != nil && s.bot.Ready() {
 		s.bot.RetireConfessionRoom(c.UserContext(), existing)
@@ -1040,13 +1039,13 @@ func (s *Server) deleteConfessionRoom(c *fiber.Ctx) error {
 		if errors.Is(err, store.ErrNotFound) {
 			return fail(c, fiber.StatusNotFound, "Confession room not found.")
 		}
-		return fail(c, fiber.StatusInternalServerError, "Could not delete confession room.")
+		return s.serverError(c, err, "Could not delete confession room.")
 	}
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
 func confessionButtonStatus(err error) int {
-	if err != nil && (err.Error() == "Could not save confessions." || err.Error() == "Could not load confession rooms.") {
+	if domain.KindOf(err) == domain.KindInternal {
 		return fiber.StatusInternalServerError
 	}
 	return fiber.StatusBadGateway
@@ -1055,7 +1054,7 @@ func confessionButtonStatus(err error) int {
 func (s *Server) listTickets(c *fiber.Ctx) error {
 	open, closed, err := s.store.ListTickets(c.UserContext(), c.Params("guildID"))
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load tickets.")
+		return s.serverError(c, err, "Could not load tickets.")
 	}
 	return c.JSON(fiber.Map{"open": open, "closed": closed})
 }
@@ -1079,7 +1078,7 @@ func (s *Server) putTickets(c *fiber.Ctx) error {
 	cfg.Channels = ticketChannels(lanes)
 	existing, err := s.store.GetTicketConfig(c.UserContext(), cfg.GuildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save tickets.")
+		return s.serverError(c, err, "Could not save tickets.")
 	}
 	cfg.PanelMessageID = existing.PanelMessageID
 	cfg.Enabled = flagOr(c.Body(), "enabled", existing.Enabled)
@@ -1090,14 +1089,14 @@ func (s *Server) putTickets(c *fiber.Ctx) error {
 		cfg.PanelMessageID = ""
 	}
 	if err := s.store.SaveTicketConfig(c.UserContext(), cfg); err != nil {
-		if errors.Is(err, store.ErrTicketChannelUnknown) || errors.Is(err, store.ErrTicketChannelBusy) || err.Error() == "Ticket channel names have to be different." {
+		if errors.Is(err, store.ErrTicketChannelUnknown) || errors.Is(err, store.ErrTicketChannelBusy) || errors.Is(err, store.ErrTicketChannelNames) {
 			return fail(c, fiber.StatusBadRequest, err.Error())
 		}
-		return fail(c, fiber.StatusInternalServerError, "Could not save tickets.")
+		return s.serverError(c, err, "Could not save tickets.")
 	}
 	saved, err := s.store.GetTicketConfig(c.UserContext(), cfg.GuildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save tickets.")
+		return s.serverError(c, err, "Could not save tickets.")
 	}
 	return c.JSON(saved)
 }
@@ -1108,15 +1107,14 @@ func (s *Server) postTicketPanel(c *fiber.Ctx) error {
 	}
 	cfg, err := s.store.GetTicketConfig(c.UserContext(), c.Params("guildID"))
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load tickets.")
+		return s.serverError(c, err, "Could not load tickets.")
 	}
 	if err := domain.TicketPanelReady(cfg.PanelChannelID, ticketLanes(cfg.Channels)); err != nil {
 		return fail(c, fiber.StatusBadRequest, err.Error())
 	}
 	if err := s.bot.PostTicketPanel(c.Params("guildID")); err != nil {
 		code := fiber.StatusBadGateway
-		switch err.Error() {
-		case "Choose a panel channel.", "Turn on a ticket channel with a category and a support role.", "Choose a category for ticket channels.", "The support role is missing. Pick it again in the dashboard.", "This category is full. Discord allows 50 channels in a category. Close or delete a ticket, then try again.":
+		if domain.KindOf(err) == domain.KindInvalid {
 			code = fiber.StatusBadRequest
 		}
 		return fail(c, code, err.Error())
@@ -1223,7 +1221,7 @@ func (s *Server) createRole(c *fiber.Ctx) error {
 func (s *Server) commands(c *fiber.Ctx) error {
 	items, err := s.store.ListCommands(c.UserContext(), c.Params("guildID"))
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load commands.")
+		return s.serverError(c, err, "Could not load commands.")
 	}
 	return c.JSON(fiber.Map{"commands": items})
 }
@@ -1252,14 +1250,14 @@ func (s *Server) saveCommand(c *fiber.Ctx) error {
 	}
 	existing, err := s.store.GetCommand(c.UserContext(), body.GuildID, body.Name)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return fail(c, fiber.StatusInternalServerError, "Could not save that command.")
+		return s.serverError(c, err, "Could not save that command.")
 	}
 	if err := s.requireRolesBelow(c, addedIDs(roleIDs, existing.RoleIDs)...); err != nil {
 		return failWith(c, err)
 	}
 	body.RoleIDs = roleIDs
 	if err := s.store.SaveCommand(c.UserContext(), body); err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save that command.")
+		return s.serverError(c, err, "Could not save that command.")
 	}
 	return c.Status(fiber.StatusCreated).JSON(body)
 }
@@ -1279,7 +1277,7 @@ func (s *Server) putManagerRoles(c *fiber.Ctx) error {
 		return fail(c, commandRoleStatus(err), err.Error())
 	}
 	if err := s.store.SetManagerRoleIDs(c.UserContext(), c.Params("guildID"), ids); err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save dashboard access.")
+		return s.serverError(c, err, "Could not save dashboard access.")
 	}
 	return c.JSON(fiber.Map{"roleIds": ids})
 }
@@ -1300,7 +1298,7 @@ func (s *Server) checkedRoles(guildID string, ids []string, max int, tooMany str
 	}
 	raw, err := s.bot.Session().GuildRoles(guildID)
 	if err != nil {
-		return nil, errors.New("Discord did not return roles.")
+		return nil, errNoRoles
 	}
 	byID := make(map[string]*discordgo.Role, len(raw))
 	for _, role := range raw {
@@ -1332,10 +1330,10 @@ func (s *Server) checkedRoles(guildID string, ids []string, max int, tooMany str
 }
 
 func commandRoleStatus(err error) int {
-	switch err.Error() {
-	case "The bot is still connecting to Discord.":
+	switch {
+	case errors.Is(err, errBotNotReady):
 		return fiber.StatusServiceUnavailable
-	case "Discord did not return roles.":
+	case errors.Is(err, errNoRoles):
 		return fiber.StatusBadGateway
 	default:
 		return fiber.StatusBadRequest
@@ -1350,7 +1348,7 @@ func (s *Server) deleteCommand(c *fiber.Ctx) error {
 	if err := s.store.DeleteCommand(c.UserContext(), c.Params("guildID"), name); errors.Is(err, store.ErrNotFound) {
 		return fail(c, fiber.StatusNotFound, "Unknown command.")
 	} else if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not delete that command.")
+		return s.serverError(c, err, "Could not delete that command.")
 	}
 	return c.SendStatus(fiber.StatusNoContent)
 }
@@ -1443,9 +1441,14 @@ func memberMatches(display, username, query string) bool {
 	return strings.Contains(strings.ToLower(display), needle) || strings.Contains(strings.ToLower(username), needle)
 }
 
+var (
+	errBotNotReady = errors.New("The bot is still connecting to Discord.")
+	errNoRoles     = errors.New("Discord did not return roles.")
+)
+
 func (s *Server) requireBot() error {
 	if s.bot == nil || !s.bot.Ready() {
-		return errors.New("The bot is still connecting to Discord.")
+		return errBotNotReady
 	}
 	return nil
 }
@@ -1453,7 +1456,7 @@ func (s *Server) requireBot() error {
 func (s *Server) rejectIfAnnouncementsOff(c *fiber.Ctx) (bool, error) {
 	guild, err := s.store.GetGuild(c.UserContext(), c.Params("guildID"))
 	if err != nil {
-		return true, fail(c, fiber.StatusInternalServerError, "Could not load announcements.")
+		return true, s.serverError(c, err, "Could not load announcements.")
 	}
 	if !guild.AnnouncementsEnabled {
 		return true, fail(c, fiber.StatusBadRequest, "Turn announcements on in the dashboard.")
@@ -1480,7 +1483,7 @@ func (s *Server) putGuildFlag(c *fiber.Ctx, save func(context.Context, string, b
 		return fail(c, fiber.StatusBadRequest, "Could not read that request.")
 	}
 	if err := save(c.UserContext(), c.Params("guildID"), body.Enabled); err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save that setting.")
+		return s.serverError(c, err, "Could not save that setting.")
 	}
 	return c.JSON(fiber.Map{"enabled": body.Enabled})
 }

@@ -109,7 +109,7 @@ func (s *Server) startInvite(c *fiber.Ctx) error {
 func (s *Server) beginOAuth(c *fiber.Ctx, invite bool) error {
 	state, err := randomID()
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not start sign-in.")
+		return s.serverError(c, err, "Could not start sign-in.")
 	}
 	s.setCookie(c, stateCookie, state, time.Now().Add(10*time.Minute))
 	return c.Redirect(discordAuthorizeURL(s.cfg.DiscordClientID, s.cfg.PublicURL+"/auth/discord/callback", state, invite), fiber.StatusFound)
@@ -355,8 +355,7 @@ func (s *Server) requireGuild(c *fiber.Ctx) error {
 		if errors.Is(err, store.ErrNotFound) {
 			return fail(c, fiber.StatusNotFound, "SquirrelBot is not in that server.")
 		}
-		s.log.Error("load guild", "err", err)
-		return fail(c, fiber.StatusInternalServerError, "Could not load that server.")
+		return s.serverError(c, err, "Could not load that server.")
 	}
 	c.Locals("guildID", guildID)
 	c.Locals("manageServer", manageServer)
@@ -400,7 +399,7 @@ func (s *Server) memberRoleIDs(guildID, userID string) ([]string, error) {
 }
 
 func managerRoleError(c *fiber.Ctx, err error) error {
-	if err != nil && err.Error() == "The bot is still connecting to Discord." {
+	if errors.Is(err, errBotNotReady) {
 		return fail(c, fiber.StatusServiceUnavailable, err.Error())
 	}
 	return fail(c, fiber.StatusBadGateway, "Discord could not confirm your roles in that server.")

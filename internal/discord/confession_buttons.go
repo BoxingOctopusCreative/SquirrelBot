@@ -65,7 +65,7 @@ func (b *Bot) PlaceConfessionButtons(ctx context.Context, enabled bool, previous
 		if previous.ButtonMessageID != "" {
 			next.ButtonMessageID = ""
 			if err := b.store.SetConfessionRoomButtonMessage(ctx, next.GuildID, next.ID, ""); err != nil {
-				return next, errors.New("Could not save confessions.")
+				return next, domain.Internal("Could not save confessions.")
 			}
 		}
 		return next, nil
@@ -85,7 +85,7 @@ func (b *Bot) PlaceConfessionButtons(ctx context.Context, enabled bool, previous
 	next.ButtonMessageID = messageID
 	if err := b.store.SetConfessionRoomButtonMessage(ctx, next.GuildID, next.ID, messageID); err != nil {
 		_ = b.session.ChannelMessageDelete(next.ChannelID, messageID)
-		return next, errors.New("Could not save confessions.")
+		return next, domain.Internal("Could not save confessions.")
 	}
 	return next, nil
 }
@@ -97,7 +97,7 @@ func (b *Bot) SyncConfessionButtons(ctx context.Context, guildID string, enabled
 	}
 	rooms, err := b.store.ListConfessionRooms(ctx, guildID)
 	if err != nil {
-		return errors.New("Could not load confession rooms.")
+		return domain.Internal("Could not load confession rooms.")
 	}
 	var firstErr error
 	for _, room := range rooms {

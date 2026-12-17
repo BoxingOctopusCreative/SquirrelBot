@@ -243,7 +243,7 @@ func (b *Bot) SaveIntroductions(ctx context.Context, next store.IntroductionConf
 	defer guard.Unlock()
 	current, err := b.store.GetIntroductionConfig(ctx, next.GuildID)
 	if err != nil {
-		return store.IntroductionConfig{}, errors.New("Could not save introductions.")
+		return store.IntroductionConfig{}, domain.Internal("Could not save introductions.")
 	}
 	current.ChannelName = name
 	current.Template = next.Template
@@ -264,7 +264,7 @@ func (b *Bot) SaveIntroductions(ctx context.Context, next store.IntroductionConf
 		current.Enabled = false
 		current.ButtonMessageID = ""
 		if err := b.store.SaveIntroductionConfig(ctx, current); err != nil {
-			return store.IntroductionConfig{}, errors.New("Could not save introductions.")
+			return store.IntroductionConfig{}, domain.Internal("Could not save introductions.")
 		}
 		b.deleteOwn(b.session, staleChannelID, staleButtonID)
 		return current, nil
@@ -299,13 +299,13 @@ func (b *Bot) SaveIntroductions(ctx context.Context, next store.IntroductionConf
 				_, _ = b.session.ChannelDelete(current.ChannelID)
 				current.ChannelID = ""
 			}
-			return store.IntroductionConfig{}, errors.New("Could not post the introduction button.")
+			return store.IntroductionConfig{}, domain.Upstream("Could not post the introduction button.")
 		}
 		current.ButtonMessageID = button.ID
 	}
 	current.Enabled = true
 	if err := b.store.SaveIntroductionConfig(ctx, current); err != nil {
-		return store.IntroductionConfig{}, errors.New("Could not save introductions.")
+		return store.IntroductionConfig{}, domain.Internal("Could not save introductions.")
 	}
 	b.deleteOwn(b.session, staleChannelID, staleButtonID)
 	return current, nil
@@ -419,9 +419,9 @@ func (b *Bot) createIntroChannel(guildID, name string) (*discordgo.Channel, erro
 	})
 	if err != nil {
 		if statusOf(err) == 403 {
-			return nil, errors.New("I need Manage Channels to create that channel.")
+			return nil, domain.Upstream("I need Manage Channels to create that channel.")
 		}
-		return nil, errors.New("Discord refused that channel.")
+		return nil, domain.Upstream("Discord refused that channel.")
 	}
 	return channel, nil
 }
@@ -435,7 +435,7 @@ func (b *Bot) syncIntroChannel(channelID, guildID, name string) error {
 		Name: name, PermissionOverwrites: overwrites,
 	})
 	if err != nil {
-		return errors.New("Discord refused that channel.")
+		return domain.Upstream("Discord refused that channel.")
 	}
 	return nil
 }

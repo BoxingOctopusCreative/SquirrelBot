@@ -17,6 +17,8 @@ const ticketColumns = `id, guild_id, number, opener_id, opener_name, subject, bo
 var (
 	// ErrTicketChannelUnknown means a saved lane id is not on this server.
 	ErrTicketChannelUnknown = errors.New("That ticket channel is not on this server.")
+	// ErrTicketChannelNames means two lanes share a name.
+	ErrTicketChannelNames = errors.New("Ticket channel names have to be different.")
 	// ErrTicketChannelBusy means a lane still has an open ticket.
 	ErrTicketChannelBusy = errors.New("Close the open tickets on this channel before removing it.")
 	// ErrTicketAlreadyOpen means this member already has an open ticket on the lane.
@@ -196,7 +198,7 @@ func (s *Store) SaveTicketConfig(ctx context.Context, cfg TicketConfig) error {
 				cfg.GuildID, position, lane.Name, lane.Purpose, lane.Enabled, lane.CategoryID, lane.SupportRoleID, lane.LogChannelID,
 			); err != nil {
 				if ticketConstraint(err) == "ticket_channels_guild_name" {
-					return errors.New("Ticket channel names have to be different.")
+					return ErrTicketChannelNames
 				}
 				return err
 			}
@@ -210,7 +212,7 @@ func (s *Store) SaveTicketConfig(ctx context.Context, cfg TicketConfig) error {
 		)
 		if err != nil {
 			if ticketConstraint(err) == "ticket_channels_guild_name" {
-				return errors.New("Ticket channel names have to be different.")
+				return ErrTicketChannelNames
 			}
 			return err
 		}
@@ -220,7 +222,7 @@ func (s *Store) SaveTicketConfig(ctx context.Context, cfg TicketConfig) error {
 	}
 	if err := tx.Commit(ctx); err != nil {
 		if ticketConstraint(err) == "ticket_channels_guild_name" {
-			return errors.New("Ticket channel names have to be different.")
+			return ErrTicketChannelNames
 		}
 		return err
 	}
