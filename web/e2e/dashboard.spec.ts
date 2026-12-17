@@ -600,6 +600,53 @@ test.describe('dashboard', () => {
 		await expect(page.getByText('Message posted.')).toBeVisible();
 	});
 
+	test('reviews a waiting application from the queue', async ({ page }) => {
+		const member = {
+			userId: '444444444444444491',
+			userName: 'Maple',
+			joinedAt: '2026-12-01T00:00:00Z',
+			deadlineAt: '2026-12-02T00:00:00Z',
+			status: 'review'
+		};
+		let decided = '';
+		await page.route('**/api/guilds/*/gate/members', (route) =>
+			route.fulfill({ json: { pending: decided ? [] : [member], recent: [] } })
+		);
+		await page.route(`**/api/guilds/*/gate/members/${member.userId}`, (route) =>
+			route.fulfill({
+				json: {
+					...member,
+					postFound: true,
+					answers: [
+						{ question: 'What is your age?', answer: '30' },
+						{ question: 'Where did you find us?', answer: 'A friend' }
+					]
+				}
+			})
+		);
+		await page.route(`**/api/guilds/*/gate/members/${member.userId}/review`, (route) => {
+			decided = route.request().postDataJSON().action;
+			return route.fulfill({ json: { message: decided === 'reject' ? 'Rejected. They were removed.' : 'Approved.' } });
+		});
+		await openGuild(page);
+		await page.getByRole('link', { name: 'Server Application' }).click();
+		const open = page.getByRole('button', { name: /Maple/ });
+		await expect(open).toHaveAttribute('aria-expanded', 'false');
+		await open.click();
+		await expect(open).toHaveAttribute('aria-expanded', 'true');
+		await expect(page.getByText('Where did you find us?')).toBeVisible();
+		await expect(page.getByText('A friend')).toBeVisible();
+		await page.getByRole('button', { name: 'Reject', exact: true }).click();
+		await expect(page.getByText('Rejecting removes them from the server.')).toBeVisible();
+		await page.getByRole('button', { name: 'Cancel' }).click();
+		await page.getByRole('button', { name: 'Reject and Remove' }).waitFor({ state: 'detached' });
+		await page.getByRole('button', { name: 'Reject', exact: true }).click();
+		await page.getByRole('button', { name: 'Reject and Remove' }).click();
+		await expect(page.getByText('Maple: Rejected. They were removed.')).toBeVisible();
+		expect(decided).toBe('reject');
+		await expect(page.getByText('Nobody is waiting.')).toBeVisible();
+	});
+
 	test('adds a reaction role', async ({ page }) => {
 		await openGuild(page);
 		await page.getByRole('link', { name: 'Reaction Roles' }).click();

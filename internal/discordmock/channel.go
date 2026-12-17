@@ -135,10 +135,7 @@ func (s *Server) createMessage(w http.ResponseWriter, r *http.Request, channelID
 			Parse []string `json:"parse"`
 			Users []string `json:"users"`
 		} `json:"allowed_mentions"`
-		Embeds []struct {
-			Title       string `json:"title"`
-			Description string `json:"description"`
-		} `json:"embeds"`
+		Embeds     []mockEmbed     `json:"embeds"`
 		Components json.RawMessage `json:"components"`
 	}
 	if !readJSON(r, &body) {
@@ -173,6 +170,7 @@ func (s *Server) createMessage(w http.ResponseWriter, r *http.Request, channelID
 	s.messages[id] = &messageState{
 		id: id, channelID: channelID, content: text, timestamp: now,
 		mentionUsers: mentionUsers, mentionParse: mentionParse, customIDs: customIDs, labels: labels,
+		embeds: body.Embeds,
 	}
 	item := s.messages[id].json()
 	s.mu.Unlock()
@@ -245,14 +243,14 @@ func (s *Server) oneMessage(w http.ResponseWriter, r *http.Request, channelID, m
 		writeJSON(w, http.StatusOK, item.json())
 	case http.MethodPatch:
 		var body struct {
-			Content *string `json:"content"`
-			Embeds  []struct {
-				Title       string `json:"title"`
-				Description string `json:"description"`
-			} `json:"embeds"`
+			Content    *string         `json:"content"`
+			Embeds     []mockEmbed     `json:"embeds"`
 			Components json.RawMessage `json:"components"`
 		}
-		if readJSON(r, &body) && body.Content != nil {
+		if readJSON(r, &body) && body.Embeds != nil {
+			item.embeds = body.Embeds
+		}
+		if body.Content != nil {
 			item.content = *body.Content
 			if item.content == "" {
 				for _, embed := range body.Embeds {
@@ -431,8 +429,22 @@ func snowflakeLess(a, b string) bool {
 	return a < b
 }
 
+// mockEmbed keeps the embed parts the bot reads back.
+type mockEmbed struct {
+	Title       string           `json:"title,omitempty"`
+	Description string           `json:"description,omitempty"`
+	Color       int              `json:"color,omitempty"`
+	Fields      []mockEmbedField `json:"fields,omitempty"`
+}
+
+type mockEmbedField struct {
+	Name   string `json:"name"`
+	Value  string `json:"value"`
+	Inline bool   `json:"inline,omitempty"`
+}
+
 func (m *messageState) json() map[string]any {
-	return map[string]any{
+	out := map[string]any{
 		"id": m.id, "channel_id": m.channelID, "content": m.content,
 		"timestamp": m.timestamp.Format(time.RFC3339Nano),
 		"pinned":    m.pinned,
@@ -440,4 +452,8 @@ func (m *messageState) json() map[string]any {
 			"id": m.authorID, "username": "member", "bot": m.bot,
 		},
 	}
+	if len(m.embeds) > 0 {
+		out["embeds"] = m.embeds
+	}
+	return out
 }

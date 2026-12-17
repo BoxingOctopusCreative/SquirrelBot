@@ -157,6 +157,9 @@ type GateMember struct {
 	DeadlineAt time.Time  `json:"deadlineAt"`
 	WarnedAt   *time.Time `json:"warnedAt,omitempty"`
 	Status     string     `json:"status"`
+	// The review post. Only GetGateMember loads it.
+	ReviewChannelID string `json:"-"`
+	ReviewMessageID string `json:"-"`
 }
 
 func (s *Store) UpsertGateMember(ctx context.Context, member GateMember) error {
@@ -169,6 +172,8 @@ func (s *Store) UpsertGateMember(ctx context.Context, member GateMember) error {
 			deadline_at = EXCLUDED.deadline_at,
 			warned_at = EXCLUDED.warned_at,
 			status = EXCLUDED.status,
+			review_channel_id = '',
+			review_message_id = '',
 			updated_at = now()`,
 		member.GuildID, member.UserID, member.UserName, member.JoinedAt, member.DeadlineAt, member.WarnedAt, member.Status,
 	)
@@ -201,28 +206,38 @@ func (s *Store) SetGateStatus(ctx context.Context, guildID, userID, status strin
 func (s *Store) GetGateMember(ctx context.Context, guildID, userID string) (GateMember, error) {
 	var member GateMember
 	err := s.pool.QueryRow(ctx, `
-		SELECT guild_id, user_id, user_name, joined_at, deadline_at, warned_at, status
+		SELECT guild_id, user_id, user_name, joined_at, deadline_at, warned_at, status,
+		       review_channel_id, review_message_id
 		FROM gate_members WHERE guild_id = $1 AND user_id = $2`, guildID, userID).Scan(
 		&member.GuildID, &member.UserID, &member.UserName, &member.JoinedAt, &member.DeadlineAt, &member.WarnedAt, &member.Status,
+		&member.ReviewChannelID, &member.ReviewMessageID,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return GateMember{}, ErrNotFound
 	}
-	return member, err
+	if err != nil {
+		return GateMember{}, err
+	}
+	return member, nil
 }
 
 // MarkGateReview records that this member's application is waiting for a moderator.
 // A pending, failed, or left row becomes review. A finished or exempt row stays as it is.
+// The review post is kept so the dashboard can review it too. The answers are not.
 func (s *Store) MarkGateReview(ctx context.Context, member GateMember) error {
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO gate_members (guild_id, user_id, user_name, joined_at, deadline_at, status)
-		VALUES ($1, $2, $3, $4, $5, 'review')
+		INSERT INTO gate_members (guild_id, user_id, user_name, joined_at, deadline_at, status,
+		                          review_channel_id, review_message_id)
+		VALUES ($1, $2, $3, $4, $5, 'review', $6, $7)
 		ON CONFLICT (guild_id, user_id) DO UPDATE SET
 			user_name = EXCLUDED.user_name,
 			status = 'review',
+			review_channel_id = EXCLUDED.review_channel_id,
+			review_message_id = EXCLUDED.review_message_id,
 			updated_at = now()
 		WHERE gate_members.status IN ('pending', 'kick_failed', 'left')`,
 		member.GuildID, member.UserID, member.UserName, member.JoinedAt, member.DeadlineAt,
+		member.ReviewChannelID, member.ReviewMessageID,
 	)
 	return err
 }
