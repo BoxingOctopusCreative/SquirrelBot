@@ -644,14 +644,14 @@ func (b *Bot) requireLanePlaces(guildID string, lane store.TicketChannel) error 
 		return errors.New("I could not read this server's channels.")
 	}
 	if !found || channel.Type != discordgo.ChannelTypeGuildCategory {
-		return errors.New("Choose a category for ticket channels.")
+		return domain.Invalid("Choose a category for ticket channels.")
 	}
 	ok, err := b.roleExists(guildID, lane.SupportRoleID)
 	if err != nil {
 		return errors.New("I could not read this server's roles.")
 	}
 	if !ok {
-		return errors.New("The support role is missing. Pick it again in the dashboard.")
+		return domain.Invalid("The support role is missing. Pick it again in the dashboard.")
 	}
 	return nil
 }

@@ -36,9 +36,9 @@ func (b *Bot) EnsureTextChannel(guildID string, spec domain.SetupChannel, staffR
 	channel, err := b.session.GuildChannelCreateComplex(guildID, data)
 	if err != nil {
 		if statusOf(err) == 403 {
-			return "", "", false, errors.New("I need Manage Channels to create that channel.")
+			return "", "", false, domain.Upstream("I need Manage Channels to create that channel.")
 		}
-		return "", "", false, errors.New("Discord refused that channel.")
+		return "", "", false, domain.Upstream("Discord refused that channel.")
 	}
 	return channel.ID, channel.Name, true, nil
 }

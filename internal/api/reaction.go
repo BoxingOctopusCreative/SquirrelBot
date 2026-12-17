@@ -23,7 +23,7 @@ type reactionSetBody struct {
 func (s *Server) reactionSets(c *fiber.Ctx) error {
 	sets, err := s.store.ListReactionSets(c.UserContext(), c.Params("guildID"))
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load reaction roles.")
+		return s.serverError(c, err, "Could not load reaction roles.")
 	}
 	return c.JSON(fiber.Map{"sets": sets})
 }
@@ -82,7 +82,7 @@ func (s *Server) createReactionSet(c *fiber.Ctx) error {
 	}
 	count, err := s.store.CountReactionSets(c.UserContext(), set.GuildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save that role set.")
+		return s.serverError(c, err, "Could not save that role set.")
 	}
 	if count >= domain.MaxReactionSets {
 		return fail(c, fiber.StatusBadRequest, "A server can have 50 role sets. Delete one before adding another.")
@@ -95,7 +95,7 @@ func (s *Server) createReactionSet(c *fiber.Ctx) error {
 	created, err := s.store.CreateReactionSet(c.UserContext(), set)
 	if err != nil {
 		s.bot.RemoveReactionPanel(set.ChannelID, messageID)
-		return fail(c, fiber.StatusInternalServerError, "Could not save that role set.")
+		return s.serverError(c, err, "Could not save that role set.")
 	}
 	return c.Status(fiber.StatusCreated).JSON(created)
 }
@@ -116,7 +116,7 @@ func (s *Server) updateReactionSet(c *fiber.Ctx) error {
 	if errors.Is(err, store.ErrNotFound) {
 		return fail(c, fiber.StatusNotFound, "Unknown role set.")
 	} else if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save that role set.")
+		return s.serverError(c, err, "Could not save that role set.")
 	}
 	next.ID = current.ID
 	next.Roles = current.Roles
@@ -133,7 +133,7 @@ func (s *Server) updateReactionSet(c *fiber.Ctx) error {
 		if fresh {
 			s.bot.RemoveReactionPanel(next.ChannelID, messageID)
 		}
-		return fail(c, fiber.StatusInternalServerError, "Could not save that role set.")
+		return s.serverError(c, err, "Could not save that role set.")
 	}
 	if fresh && current.MessageID != "" {
 		s.bot.RemoveReactionPanel(current.ChannelID, current.MessageID)
@@ -150,7 +150,7 @@ func (s *Server) deleteReactionSet(c *fiber.Ctx) error {
 	if errors.Is(err, store.ErrNotFound) {
 		return fail(c, fiber.StatusNotFound, "Unknown role set.")
 	} else if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not delete that role set.")
+		return s.serverError(c, err, "Could not delete that role set.")
 	}
 	if s.bot != nil && s.bot.Ready() {
 		s.bot.RemoveReactionPanel(set.ChannelID, set.MessageID)
@@ -185,7 +185,7 @@ func (s *Server) createReactionRole(c *fiber.Ctx) error {
 	if errors.Is(err, store.ErrNotFound) {
 		return fail(c, fiber.StatusNotFound, "Unknown role set.")
 	} else if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save that reaction role.")
+		return s.serverError(c, err, "Could not save that reaction role.")
 	}
 	if set.MessageID == "" {
 		return fail(c, fiber.StatusBadRequest, "Save this role set to post its message first.")
@@ -214,7 +214,7 @@ func (s *Server) createReactionRole(c *fiber.Ctx) error {
 		if !existed {
 			s.bot.LiftReaction(set.ChannelID, set.MessageID, body.Emoji)
 		}
-		return fail(c, fiber.StatusInternalServerError, "Could not save that reaction role.")
+		return s.serverError(c, err, "Could not save that reaction role.")
 	}
 	s.refreshReactionSet(c.UserContext(), set.GuildID, set.ID)
 	return c.Status(fiber.StatusCreated).JSON(saved)
@@ -234,13 +234,13 @@ func (s *Server) deleteReactionRole(c *fiber.Ctx) error {
 	if errors.Is(err, store.ErrNotFound) {
 		return fail(c, fiber.StatusNotFound, "Unknown role set.")
 	} else if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not delete that reaction role.")
+		return s.serverError(c, err, "Could not delete that reaction role.")
 	}
 	item, err := s.store.DeleteReactionRole(c.UserContext(), guildID, setID, id)
 	if errors.Is(err, store.ErrNotFound) {
 		return fail(c, fiber.StatusNotFound, "Unknown reaction role.")
 	} else if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not delete that reaction role.")
+		return s.serverError(c, err, "Could not delete that reaction role.")
 	}
 	if s.bot != nil && s.bot.Ready() {
 		s.bot.LiftReaction(set.ChannelID, set.MessageID, item.Emoji)

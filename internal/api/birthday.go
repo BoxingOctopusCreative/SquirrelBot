@@ -14,11 +14,11 @@ func (s *Server) birthdays(c *fiber.Ctx) error {
 	ctx := c.UserContext()
 	cfg, err := s.store.GetBirthdayConfig(ctx, guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load birthdays.")
+		return s.serverError(c, err, "Could not load birthdays.")
 	}
 	entries, err := s.store.ListBirthdays(ctx, guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load registered birthdays.")
+		return s.serverError(c, err, "Could not load registered birthdays.")
 	}
 	return c.JSON(fiber.Map{
 		"config":  cfg,
@@ -47,11 +47,11 @@ func (s *Server) putBirthdays(c *fiber.Ctx) error {
 	}
 	body.Timezone = tz
 	if err := s.store.SaveBirthdayConfig(c.UserContext(), body); err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not save birthday settings.")
+		return s.serverError(c, err, "Could not save birthday settings.")
 	}
 	saved, err := s.store.GetBirthdayConfig(c.UserContext(), guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load birthday settings.")
+		return s.serverError(c, err, "Could not load birthday settings.")
 	}
 	return c.JSON(saved)
 }
@@ -64,7 +64,7 @@ func (s *Server) deleteBirthday(c *fiber.Ctx) error {
 	}
 	deleted, err := s.store.DeleteBirthday(c.UserContext(), guildID, userID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not delete that birthday.")
+		return s.serverError(c, err, "Could not delete that birthday.")
 	}
 	if !deleted {
 		return fail(c, fiber.StatusNotFound, "Birthday entry not found.")
@@ -76,7 +76,7 @@ func (s *Server) resetBirthdays(c *fiber.Ctx) error {
 	guildID := c.Params("guildID")
 	deleted, err := s.store.ResetBirthdays(c.UserContext(), guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not clear birthday entries.")
+		return s.serverError(c, err, "Could not clear birthday entries.")
 	}
 	return c.JSON(fiber.Map{"deleted": deleted})
 }

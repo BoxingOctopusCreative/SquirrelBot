@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -22,6 +23,9 @@ const (
 var confessionBroadcast = regexp.MustCompile(`(?i)@(everyone|here)`)
 
 // CleanConfession trims a confession and blocks pings that would highlight the whole server.
+// ErrEmptyConfession is CleanConfession's answer to a blank confession.
+var ErrEmptyConfession = errors.New("write a confession")
+
 func CleanConfession(text string) (string, error) {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	text = strings.ReplaceAll(text, "\r", "\n")
@@ -42,7 +46,7 @@ func CleanConfession(text string) (string, error) {
 	out := strings.TrimSpace(b.String())
 	out = confessionBroadcast.ReplaceAllString(out, "@ $1")
 	if out == "" {
-		return "", fmt.Errorf("write a confession")
+		return "", ErrEmptyConfession
 	}
 	if utf8.RuneCountInString(out) > MaxConfession {
 		return "", fmt.Errorf("a confession can be %d characters", MaxConfession)

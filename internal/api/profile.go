@@ -23,7 +23,7 @@ type botProfileDTO struct {
 func (s *Server) guildProfile(c *fiber.Ctx) error {
 	profile, err := s.store.GetBotProfile(c.UserContext(), c.Params("guildID"))
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load this profile.")
+		return s.serverError(c, err, "Could not load this profile.")
 	}
 	return c.JSON(s.profileView(profile))
 }
@@ -39,7 +39,7 @@ func (s *Server) putGuildProfile(c *fiber.Ctx) error {
 	guildID := c.Params("guildID")
 	current, err := s.store.GetBotProfile(c.UserContext(), guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load this profile.")
+		return s.serverError(c, err, "Could not load this profile.")
 	}
 	avatar, avatarType, avatarChanged, err := s.readProfileAvatar(c, current)
 	if err != nil {
@@ -63,11 +63,11 @@ func (s *Server) putGuildProfile(c *fiber.Ctx) error {
 		next.AvatarType = avatarType
 	}
 	if err := s.store.SaveBotProfile(c.UserContext(), next); err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Discord updated, but the profile could not be saved.")
+		return s.serverError(c, err, "Discord updated, but the profile could not be saved.")
 	}
 	saved, err := s.store.GetBotProfile(c.UserContext(), guildID)
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load this profile.")
+		return s.serverError(c, err, "Could not load this profile.")
 	}
 	return c.JSON(s.profileView(saved))
 }

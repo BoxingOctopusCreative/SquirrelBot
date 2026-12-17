@@ -12,7 +12,7 @@ import (
 func (s *Server) announcementTemplates(c *fiber.Ctx) error {
 	items, err := s.store.ListAnnouncementTemplates(c.UserContext(), c.Params("guildID"))
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load templates.")
+		return s.serverError(c, err, "Could not load templates.")
 	}
 	return c.JSON(fiber.Map{"templates": items})
 }
@@ -26,7 +26,7 @@ func (s *Server) createAnnouncementTemplate(c *fiber.Ctx) error {
 		GuildID: c.Params("guildID"), Name: name, Title: title, Body: body,
 	})
 	if err != nil {
-		return templateStoreError(c, err, "Could not save the template.")
+		return s.templateStoreError(c, err, "Could not save the template.")
 	}
 	return c.Status(fiber.StatusCreated).JSON(created)
 }
@@ -44,7 +44,7 @@ func (s *Server) updateAnnouncementTemplate(c *fiber.Ctx) error {
 		ID: id, GuildID: c.Params("guildID"), Name: name, Title: title, Body: body,
 	})
 	if err != nil {
-		return templateStoreError(c, err, "Could not save the template.")
+		return s.templateStoreError(c, err, "Could not save the template.")
 	}
 	return c.JSON(updated)
 }
@@ -58,7 +58,7 @@ func (s *Server) deleteAnnouncementTemplate(c *fiber.Ctx) error {
 		if errors.Is(err, store.ErrNotFound) {
 			return fail(c, fiber.StatusNotFound, "Unknown template.")
 		}
-		return fail(c, fiber.StatusInternalServerError, "Could not delete the template.")
+		return s.serverError(c, err, "Could not delete the template.")
 	}
 	return c.SendStatus(fiber.StatusNoContent)
 }
@@ -83,11 +83,11 @@ func (s *Server) renderAnnouncementTemplate(c *fiber.Ctx) error {
 		if errors.Is(err, store.ErrNotFound) {
 			return fail(c, fiber.StatusNotFound, "Unknown template.")
 		}
-		return fail(c, fiber.StatusInternalServerError, "Could not load that template.")
+		return s.serverError(c, err, "Could not load that template.")
 	}
 	guild, err := s.store.GetGuild(c.UserContext(), c.Params("guildID"))
 	if err != nil {
-		return fail(c, fiber.StatusInternalServerError, "Could not load that server.")
+		return s.serverError(c, err, "Could not load that server.")
 	}
 	serverName := guild.Name
 	if serverName == "" {
@@ -121,14 +121,14 @@ func readAnnouncementTemplate(c *fiber.Ctx) (string, string, string, error) {
 	return name, title, text, nil
 }
 
-func templateStoreError(c *fiber.Ctx, err error, fallback string) error {
+func (s *Server) templateStoreError(c *fiber.Ctx, err error, fallback string) error {
 	if errors.Is(err, store.ErrDuplicateName) {
 		return fail(c, fiber.StatusConflict, "A template with that name already exists.")
 	}
 	if errors.Is(err, store.ErrNotFound) {
 		return fail(c, fiber.StatusNotFound, "Unknown template.")
 	}
-	return fail(c, fiber.StatusInternalServerError, fallback)
+	return s.serverError(c, err, fallback)
 }
 
 func bytesTrim(body []byte) []byte {
