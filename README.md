@@ -121,8 +121,8 @@ Flux deploys each published chart to production. The HelmRelease lives in `Boxin
 
 Each release includes:
 
-- Archives for Linux and macOS, on amd64 and arm64. An archive contains `squirrelbot`, `web/build`, and `LICENSE`. Extract it and run `./squirrelbot` from that directory.
-- The image `ghcr.io/boxingoctopuscreative/squirrelbot`, tagged with the version and with `latest`.
+- A Linux amd64 archive containing `squirrelbot`, `web/build`, and `LICENSE`. Extract it and run `./squirrelbot` from that directory. For any other platform, build from source.
+- The `linux/amd64` image `ghcr.io/boxingoctopuscreative/squirrelbot`, tagged with the version and with `latest`.
 - The Helm chart, attached to the GitHub release and published to `oci://ghcr.io/boxingoctopuscreative/charts/squirrelbot`. Each release also carries an `index.yaml`, so Helm can add the release archive as a chart repository.
 
 The chart pulls `ghcr.io/boxingoctopuscreative/squirrelbot` tagged with the chart app version. `make image` builds the local name `squirrelbot`. Set `image.repository=squirrelbot` and `image.tag` to use that image. Install the published chart with the same `--set` values as the local chart, and set `--version` to the release you want.
