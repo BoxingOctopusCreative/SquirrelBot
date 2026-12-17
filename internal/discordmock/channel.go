@@ -374,9 +374,13 @@ func (s *Server) messageCopies(channelID string) []Message {
 
 func (s *Server) userRoute(w http.ResponseWriter, r *http.Request, parts []string) {
 	if len(parts) == 2 && parts[0] == "@me" && parts[1] == "channels" && r.Method == http.MethodPost {
+		var body struct {
+			RecipientID string `json:"recipient_id"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
 		id := s.allocID()
 		s.mu.Lock()
-		s.channels[id] = &channelState{id: id, name: "dm", kind: 1}
+		s.channels[id] = &channelState{id: id, name: "dm", kind: 1, recipient: body.RecipientID}
 		item := s.channels[id].json()
 		s.mu.Unlock()
 		writeJSON(w, http.StatusOK, item)

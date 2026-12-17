@@ -3,6 +3,7 @@ package script
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -22,11 +23,20 @@ const (
 	OpDelete     = "delete"
 	OpAddRole    = "addRole"
 	OpRemoveRole = "removeRole"
+	// OpTimer starts a timer that DMs the author later: once, or on repeat.
+	OpTimer = "timer"
+	// OpStopTimers stops the author's timers for this command.
+	OpStopTimers = "stopTimers"
 
 	luaBudget      = 200 * time.Millisecond
 	maxRoleChanges = 5
 	maxDMs         = 5
 	maxLiquid      = 4000
+	maxNewTimers   = 1
+
+	// MinRemind and MinEvery are the shortest waits remind and every accept.
+	MinRemind = time.Minute
+	MinEvery  = 5 * time.Minute
 )
 
 var commandLiquid = func() *liquid.Engine {
@@ -78,6 +88,8 @@ type Input struct {
 	Allowed       []Role
 	// Mentions are the members the message mentioned, without bots. A script may DM them.
 	Mentions []Member
+	// Timers counts the author's running timers for this command when it starts.
+	Timers int
 }
 
 // Effect is one action to apply after a script returns.
@@ -88,6 +100,10 @@ type Effect struct {
 	Target string `json:",omitempty"`
 	// Embeds go with a reply or a DM. Value may be empty when there are embeds.
 	Embeds []Embed `json:",omitempty"`
+	// Seconds is how long a timer waits before each DM.
+	Seconds int `json:",omitempty"`
+	// Repeat keeps a timer going after its first DM.
+	Repeat bool `json:",omitempty"`
 }
 
 type runtime struct {
@@ -98,6 +114,7 @@ type runtime struct {
 	reacted     bool
 	deleted     bool
 	roleChanges int
+	newTimers   int
 }
 
 // Compile checks Lua syntax without running the script.
@@ -139,6 +156,11 @@ func runLua(ctx context.Context, in Input) ([]Effect, error) {
 	api.RawSetString("delete", state.NewFunction(rt.deleteMessage))
 	api.RawSetString("addRole", state.NewFunction(rt.addRole))
 	api.RawSetString("removeRole", state.NewFunction(rt.removeRole))
+	api.RawSetString("remind", state.NewFunction(rt.remind))
+	api.RawSetString("every", state.NewFunction(rt.every))
+	api.RawSetString("stopTimers", state.NewFunction(rt.stopTimers))
+	api.RawSetString("timers", lua.LNumber(in.Timers))
+	api.RawSetString("argsText", lua.LString(in.ArgsText))
 	api.RawSetString("args", stringTable(state, in.Args))
 	api.RawSetString("author", authorTable(state, in))
 	api.RawSetString("guild", guildTable(state, in))
@@ -354,6 +376,75 @@ func (rt *runtime) changeRole(state *lua.LState, op string) int {
 	return 0
 }
 
+func (rt *runtime) remind(state *lua.LState) int {
+	return rt.startTimer(state, "remind", MinRemind, false)
+}
+
+func (rt *runtime) every(state *lua.LState) int {
+	return rt.startTimer(state, "every", MinEvery, true)
+}
+
+// startTimer asks for a DM to the author after a wait. Timers only ever DM the member
+// who ran the command, so nobody gets reminders they did not ask for.
+func (rt *runtime) startTimer(state *lua.LState, name string, min time.Duration, repeat bool) int {
+	if rt.newTimers >= maxNewTimers {
+		state.RaiseError("a command can start one timer per run")
+		return 0
+	}
+	wait, err := readWait(state.CheckAny(1), name, min)
+	if err != nil {
+		state.RaiseError("%s", err.Error())
+		return 0
+	}
+	msg, err := readMessage(state.CheckAny(2), name)
+	if err != nil {
+		state.RaiseError("%s", err.Error())
+		return 0
+	}
+	rt.newTimers++
+	rt.effects = append(rt.effects, Effect{
+		Op: OpTimer, Value: msg.content, Embeds: msg.embeds,
+		Seconds: int(wait / time.Second), Repeat: repeat,
+	})
+	return 0
+}
+
+func (rt *runtime) stopTimers(state *lua.LState) int {
+	rt.effects = append(rt.effects, Effect{Op: OpStopTimers})
+	return 0
+}
+
+// readWait takes a duration like "1h" or "1d12h", or a number of seconds.
+func readWait(value lua.LValue, name string, min time.Duration) (time.Duration, error) {
+	var wait time.Duration
+	switch v := value.(type) {
+	case lua.LNumber:
+		seconds := float64(v)
+		if seconds != seconds || seconds > MaxTimerWait.Seconds() {
+			return 0, fmt.Errorf("%s cannot wait longer than 366 days", name)
+		}
+		wait = time.Duration(seconds * float64(time.Second))
+	case lua.LString:
+		parsed, err := domain.ParseDuration(string(v))
+		if err != nil {
+			return 0, fmt.Errorf("%s: %s", name, err.Error())
+		}
+		wait = parsed
+	default:
+		return 0, fmt.Errorf("%s takes a wait like \"1h\" or a number of seconds", name)
+	}
+	if wait < min {
+		return 0, fmt.Errorf("%s must wait at least %s", name, domain.FormatDuration(min))
+	}
+	if wait > MaxTimerWait {
+		return 0, fmt.Errorf("%s cannot wait longer than 366 days", name)
+	}
+	return wait, nil
+}
+
+// MaxTimerWait is the longest wait remind and every accept.
+const MaxTimerWait = 366 * 24 * time.Hour
+
 func commandBindings(in Input) map[string]any {
 	return map[string]any{
 		"author": map[string]any{
@@ -462,7 +553,8 @@ func CheckLiquid(template string) error {
 // apiGlobals are the names runLua adds for a command. Keep in step with runLua.
 var apiGlobals = []string{
 	"reply", "dm", "liquid", "react", "delete", "addRole", "removeRole",
-	"args", "author", "guild", "mentions", "channelId", "prefix",
+	"remind", "every", "stopTimers",
+	"args", "argsText", "author", "guild", "mentions", "channelId", "prefix", "timers",
 }
 
 // Globals lists every global name a command script can read.

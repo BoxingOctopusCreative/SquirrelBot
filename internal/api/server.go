@@ -200,6 +200,7 @@ func (s *Server) routes() {
 	guild.Get("/commands", s.commands)
 	guild.Post("/commands", s.saveCommand)
 	guild.Delete("/commands/:name", s.deleteCommand)
+	guild.Delete("/commands/:name/timers", s.stopCommandTimers)
 	guild.Get("/commands/assistant", s.assistantInfo)
 	guild.Post("/commands/assistant/chat", s.assistantChat)
 	guild.Post("/commands/assistant/compact", s.assistantCompact)

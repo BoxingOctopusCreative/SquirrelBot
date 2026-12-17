@@ -146,6 +146,8 @@ type CustomCommand struct {
 	Response string   `json:"response"`
 	Kind     string   `json:"kind"`
 	RoleIDs  []string `json:"roleIds"`
+	// Timers counts the running timers this command started. Only ListCommands fills it.
+	Timers int `json:"timers"`
 }
 
 func scanCommand(guildID, name, response, kind string, roles []string) CustomCommand {
@@ -160,7 +162,9 @@ func scanCommand(guildID, name, response, kind string, roles []string) CustomCom
 
 func (s *Store) ListCommands(ctx context.Context, guildID string) ([]CustomCommand, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT guild_id, name, response, kind, role_ids FROM custom_commands
+		SELECT guild_id, name, response, kind, role_ids,
+			(SELECT count(*) FROM command_timers t WHERE t.guild_id = c.guild_id AND t.command_name = c.name)::int
+		FROM custom_commands c
 		WHERE guild_id = $1 ORDER BY name`, guildID)
 	if err != nil {
 		return nil, err
@@ -170,10 +174,13 @@ func (s *Store) ListCommands(ctx context.Context, guildID string) ([]CustomComma
 	for rows.Next() {
 		var guild, name, response, kind string
 		var roles []string
-		if err := rows.Scan(&guild, &name, &response, &kind, &roles); err != nil {
+		var timers int
+		if err := rows.Scan(&guild, &name, &response, &kind, &roles, &timers); err != nil {
 			return nil, err
 		}
-		out = append(out, scanCommand(guild, name, response, kind, roles))
+		cmd := scanCommand(guild, name, response, kind, roles)
+		cmd.Timers = timers
+		out = append(out, cmd)
 	}
 	return out, rows.Err()
 }

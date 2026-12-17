@@ -30,6 +30,7 @@ func (b *Bot) scheduledJobs() []scheduledJob {
 		{"self-destruct", b.RunSelfDestructs},
 		{"voice xp", b.awardVoiceXP},
 		{"escalations", b.expireEscalations},
+		{"command timers", b.sendDueCommandTimers},
 		{"gate warnings", b.warnGate},
 		{"gate kicks", b.kickGate},
 		{"sessions", func(ctx context.Context) {

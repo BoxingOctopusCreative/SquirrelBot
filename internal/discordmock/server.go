@@ -120,6 +120,8 @@ type channelState struct {
 	rateLimit  int
 	forbidden  bool
 	overwrites map[string]permBits
+	// recipient is the user a DM channel was opened with.
+	recipient string
 }
 
 type permBits struct {
@@ -356,6 +358,20 @@ func (s *Server) Messages(channelID string) []Message {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.messageCopies(channelID)
+}
+
+// DMs returns every message sent in DM channels opened with a user, newest first
+// within each channel.
+func (s *Server) DMs(userID string) []Message {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []Message{}
+	for id, channel := range s.channels {
+		if channel.kind == 1 && channel.recipient == userID {
+			out = append(out, s.messageCopies(id)...)
+		}
+	}
+	return out
 }
 
 // InteractionCustomIDs returns button and modal ids from the callback.

@@ -114,6 +114,18 @@ end`;
 		await persist();
 	}
 
+	async function stopTimers(command: CustomCommand) {
+		if (!confirm(`Stop ${plural(command.timers ?? 0, 'timer')} from ${prefix}${command.name}? Members stop getting those DMs.`)) return;
+		notice = '';
+		try {
+			await sendJSON(`/api/guilds/${data.bundle.guild.id}/commands/${command.name}/timers`, 'DELETE');
+			notice = 'Timers stopped.';
+			await refreshAll();
+		} catch (err) {
+			notice = err instanceof Error ? err.message : 'Could not stop those timers.';
+		}
+	}
+
 	async function remove(command: string) {
 		if (!confirm(`Delete ${prefix}${command}? This can't be undone.`)) return;
 		notice = '';
@@ -188,6 +200,10 @@ end`;
 						</P>
 						<P><code class="font-mono">mentions</code> lists the members the message mentioned, each with <code class="font-mono">id</code>, <code class="font-mono">name</code>, and <code class="font-mono">displayName</code>.</P>
 						<P><code class="font-mono">react(emoji)</code> and <code class="font-mono">delete()</code> act on the message that ran the command.</P>
+						<P>
+							<code class="font-mono">{'remind("30m", text)'}</code> DMs the member who ran the command once, later. <code class="font-mono">{'every("1h", text)'}</code> DMs them on repeat.
+							<code class="font-mono">stopTimers()</code> ends their timers for this command, and <code class="font-mono">timers</code> counts them. Waits are at least 1 minute for remind and 5 for every.
+						</P>
 						<P><code class="font-mono">addRole(name)</code> and <code class="font-mono">removeRole(name)</code> change a role selected below. A name or an id both work.</P>
 						<h3 class="mt-2 font-display text-base font-semibold">Example</h3>
 						<pre class="lua-sample" data-lua="example"><LuaCode source={example} /></pre>
@@ -219,7 +235,9 @@ end`;
 				<strong class="font-mono">{prefix}{command.name}</strong>
 				<span class="text-sm text-gray-500">{command.kind === 'lua' ? 'Script' : 'Text'}</span>
 				{#if editing && name === command.name}<span class="pill">Editing</span>{/if}
+				{#if command.timers}<span class="pill" title="Running reminders this command started">{plural(command.timers, 'timer')}</span>{/if}
 				<span class="ms-auto flex gap-2">
+					{#if command.timers}<Button color="alternative" size="xs" type="button" onclick={() => stopTimers(command)}>Stop Timers</Button>{/if}
 					<Button color="alternative" size="xs" type="button" onclick={() => edit(command)}>Edit</Button>
 					<Button color="red" outline size="xs" type="button" onclick={() => remove(command.name)}>Delete</Button>
 				</span>

@@ -350,6 +350,8 @@ export type CustomCommand = {
 	response: string;
 	kind: string;
 	roleIds: string[];
+	/** Running timers this command started with remind or every. */
+	timers?: number;
 };
 
 export type BotProfile = {

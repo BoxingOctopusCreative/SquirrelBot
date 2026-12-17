@@ -126,6 +126,10 @@ func (b *Bot) customCommand(s *discordgo.Session, m *discordgo.MessageCreate) bo
 		return true
 	}
 	authorName, display, roles := commandAuthor(m)
+	timers, err := b.store.CountCommandTimers(ctx, m.GuildID, name, m.Author.ID)
+	if err != nil {
+		b.log.Warn("custom command timers", "guild", m.GuildID, "name", name, "err", err)
+	}
 	effects, err := script.Run(ctx, script.Input{
 		Source:        cmd.Response,
 		Kind:          cmd.Kind,
@@ -141,6 +145,7 @@ func (b *Bot) customCommand(s *discordgo.Session, m *discordgo.MessageCreate) bo
 		GuildName:     guild.Name,
 		Allowed:       allowed,
 		Mentions:      commandMentions(m),
+		Timers:        timers,
 	})
 	if err != nil {
 		b.log.Warn("custom command", "guild", m.GuildID, "name", name, "err", err)
@@ -148,7 +153,7 @@ func (b *Bot) customCommand(s *discordgo.Session, m *discordgo.MessageCreate) bo
 		return true
 	}
 	for _, effect := range effects {
-		if err := b.applyCommandEffect(s, m, effect); err != nil {
+		if err := b.applyCommandEffect(s, m, name, effect); err != nil {
 			b.log.Warn("custom command", "guild", m.GuildID, "name", name, "op", effect.Op, "err", err)
 			_ = sendPlain(s, m.ChannelID, "That command failed. "+publicEffectError(err))
 			return true

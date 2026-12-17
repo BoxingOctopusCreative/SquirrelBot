@@ -146,3 +146,16 @@ func (s *Server) deleteCommand(c *fiber.Ctx) error {
 	}
 	return c.SendStatus(fiber.StatusNoContent)
 }
+
+// stopCommandTimers stops every member's timers for one command.
+func (s *Server) stopCommandTimers(c *fiber.Ctx) error {
+	name := strings.ToLower(c.Params("name"))
+	if !domain.ValidCommandName(name) {
+		return fail(c, fiber.StatusNotFound, "Unknown command.")
+	}
+	stopped, err := s.store.StopCommandTimers(c.UserContext(), c.Params("guildID"), name, "")
+	if err != nil {
+		return s.serverError(c, err, "Could not stop those timers.")
+	}
+	return c.JSON(fiber.Map{"stopped": stopped})
+}
