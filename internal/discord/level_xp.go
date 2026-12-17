@@ -433,7 +433,7 @@ func (b *Bot) SyncLevelMembers(guildID string, members []store.LevelMember, rewa
 	}
 	copied := append([]store.LevelMember(nil), members...)
 	rewards = append([]store.LevelReward(nil), rewards...)
-	go func() {
+	b.goSafe("sync level roles", func() {
 		for _, member := range copied {
 			oldLevel := domain.LevelForXP(member.XP)
 			newLevel := oldLevel
@@ -443,5 +443,5 @@ func (b *Bot) SyncLevelMembers(guildID string, members []store.LevelMember, rewa
 			b.applyLevelRoles(guildID, member.UserID, oldLevel, newLevel, rewards, replace, nil)
 			time.Sleep(200 * time.Millisecond)
 		}
-	}()
+	})
 }
