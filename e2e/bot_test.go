@@ -331,39 +331,6 @@ func TestAutomodAI(t *testing.T) {
 	}
 }
 
-func waitUntil(t *testing.T, done func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		if done() {
-			return
-		}
-		time.Sleep(15 * time.Millisecond)
-	}
-	t.Fatal("timed out waiting for automod")
-}
-
-func postMember(t *testing.T, content string) string {
-	t.Helper()
-	messageID := stack.Discord.AddMessage(harness.GeneralChannelID, "444444444444444453", content)
-	stack.Bot.HandleMessage(&discordgo.MessageCreate{Message: &discordgo.Message{
-		ID: messageID, GuildID: harness.GuildID, ChannelID: harness.GeneralChannelID,
-		Content: content,
-		Author:  &discordgo.User{ID: "444444444444444453", Username: "pebble"},
-		Member:  &discordgo.Member{Roles: []string{harness.MemberRoleID}},
-	}})
-	return messageID
-}
-
-func messagePresent(id string) bool {
-	for _, message := range stack.Discord.Messages(harness.GeneralChannelID) {
-		if message.ID == id {
-			return true
-		}
-	}
-	return false
-}
-
 func TestLeaveMessage(t *testing.T) {
 	status, body := call(t, http.MethodGet, "/api/guilds/"+harness.GuildID, nil, stack.Cookie)
 	must(t, status, body, http.StatusOK)
@@ -386,16 +353,6 @@ func TestLeaveMessage(t *testing.T) {
 		}
 	}
 	t.Fatal("leave message was not posted")
-}
-
-func setPrefix(t *testing.T, prefix string) {
-	t.Helper()
-	status, body := call(t, http.MethodGet, "/api/guilds/"+harness.GuildID, nil, stack.Cookie)
-	must(t, status, body, http.StatusOK)
-	guild := asMap(t, body)["guild"].(map[string]any)
-	guild["prefix"] = prefix
-	status, body = call(t, http.MethodPatch, "/api/guilds/"+harness.GuildID, guild, stack.Cookie)
-	must(t, status, body, http.StatusOK)
 }
 
 func TestOpenTicketSurvivesMissingPanelChannel(t *testing.T) {
@@ -611,103 +568,6 @@ func levelAdd(t *testing.T, userID string, amount int) *discordgo.InteractionCre
 	return interaction
 }
 
-func containsRole(roles []string, id string) bool {
-	for _, role := range roles {
-		if role == id {
-			return true
-		}
-	}
-	return false
-}
-
-func moderatorCommand(t *testing.T, name, channelID string, options ...*discordgo.ApplicationCommandInteractionDataOption) *discordgo.InteractionCreate {
-	t.Helper()
-	return commandInteraction(t, name, channelID, &discordgo.Member{
-		User:        &discordgo.User{ID: harness.UserID, Username: "acorn", GlobalName: harness.UserName},
-		Roles:       []string{harness.AdminRoleID},
-		Permissions: domain.PermAdministrator,
-	}, options...)
-}
-
-func commandInteraction(t *testing.T, name, channelID string, member *discordgo.Member, options ...*discordgo.ApplicationCommandInteractionDataOption) *discordgo.InteractionCreate {
-	t.Helper()
-	n := interactionSeq.Add(1)
-	return &discordgo.InteractionCreate{Interaction: &discordgo.Interaction{
-		ID:        fmt.Sprintf("9100000000000%05d", n),
-		AppID:     harness.BotUserID,
-		Token:     fmt.Sprintf("token-%d", n),
-		Type:      discordgo.InteractionApplicationCommand,
-		GuildID:   harness.GuildID,
-		ChannelID: channelID,
-		Member:    member,
-		Data: discordgo.ApplicationCommandInteractionData{
-			Name:    name,
-			Options: options,
-		},
-	}}
-}
-
-func userOption(id string) *discordgo.ApplicationCommandInteractionDataOption {
-	return &discordgo.ApplicationCommandInteractionDataOption{
-		Name: "user", Type: discordgo.ApplicationCommandOptionUser, Value: id,
-	}
-}
-
-func stringOption(name, value string) *discordgo.ApplicationCommandInteractionDataOption {
-	return &discordgo.ApplicationCommandInteractionDataOption{
-		Name: name, Type: discordgo.ApplicationCommandOptionString, Value: value,
-	}
-}
-
-func intOption(name string, value int) *discordgo.ApplicationCommandInteractionDataOption {
-	return &discordgo.ApplicationCommandInteractionDataOption{
-		Name: name, Type: discordgo.ApplicationCommandOptionInteger, Value: float64(value),
-	}
-}
-
-func componentInteraction(t *testing.T, customID, channelID string, member *discordgo.Member) *discordgo.InteractionCreate {
-	t.Helper()
-	n := interactionSeq.Add(1)
-	return &discordgo.InteractionCreate{Interaction: &discordgo.Interaction{
-		ID:        fmt.Sprintf("9100000000000%05d", n),
-		AppID:     harness.BotUserID,
-		Token:     fmt.Sprintf("token-%d", n),
-		Type:      discordgo.InteractionMessageComponent,
-		GuildID:   harness.GuildID,
-		ChannelID: channelID,
-		Member:    member,
-		Data: discordgo.MessageComponentInteractionData{
-			CustomID:      customID,
-			ComponentType: discordgo.ButtonComponent,
-		},
-	}}
-}
-
-func labelModalEvent(t *testing.T, customID, channelID string, member *discordgo.Member, fields map[string]string) (string, *discordgo.Event) {
-	t.Helper()
-	n := interactionSeq.Add(1)
-	id := fmt.Sprintf("9100000000000%05d", n)
-	components := make([]map[string]any, 0, len(fields))
-	for key, value := range fields {
-		components = append(components, map[string]any{
-			"type": 18,
-			"component": map[string]any{
-				"type": 4, "custom_id": key, "value": value,
-			},
-		})
-	}
-	raw, err := json.Marshal(map[string]any{
-		"id": id, "application_id": harness.BotUserID, "type": 5,
-		"guild_id": harness.GuildID, "channel_id": channelID,
-		"token": fmt.Sprintf("token-%d", n), "member": member,
-		"data": map[string]any{"custom_id": customID, "components": components},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return id, &discordgo.Event{Type: "INTERACTION_CREATE", RawData: raw}
-}
-
 func TestTimedPurgeRuns(t *testing.T) {
 	ctx := t.Context()
 	guild := "/api/guilds/" + harness.GuildID
@@ -740,7 +600,7 @@ func TestTimedPurgeRuns(t *testing.T) {
 	}
 	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
 	must(t, status, body, http.StatusOK)
-	row := scheduleRow(t, body, channelID)
+	row := findRow(t, body, "schedules", channelID)
 	if row["removed"] != float64(3) || row["skipped"] != float64(1) || row["error"] != "" {
 		t.Fatalf("result %s", body)
 	}
@@ -775,7 +635,7 @@ func TestTimedPurgeRuns(t *testing.T) {
 	}
 	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
 	must(t, status, body, http.StatusOK)
-	if scheduleRow(t, body, blockedID)["error"] == "" {
+	if findRow(t, body, "schedules", blockedID)["error"] == "" {
 		t.Fatalf("missing failure %s", body)
 	}
 	stack.Bot.RunDuePurges(ctx)
@@ -794,12 +654,12 @@ func TestTimedPurgeRuns(t *testing.T) {
 	stack.Bot.RunDuePurges(ctx)
 	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
 	must(t, status, body, http.StatusOK)
-	if scheduleRow(t, body, goneID)["state"] != "missing" {
+	if findRow(t, body, "schedules", goneID)["state"] != "missing" {
 		t.Fatalf("missing channel %s", body)
 	}
 	stack.Bot.RunDuePurges(ctx)
 	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
-	if scheduleRow(t, body, goneID)["state"] != "missing" {
+	if findRow(t, body, "schedules", goneID)["state"] != "missing" {
 		t.Fatalf("missing channel was claimed again %s", body)
 	}
 
@@ -875,7 +735,7 @@ func TestTimedPurgeResumesAfterRestart(t *testing.T) {
 	}
 	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
 	must(t, status, body, http.StatusOK)
-	row := scheduleRow(t, body, channelID)
+	row := findRow(t, body, "schedules", channelID)
 	if row["state"] != "scheduled" || row["removed"] != float64(7) {
 		t.Fatalf("resumed wipe %s", body)
 	}
@@ -920,7 +780,7 @@ func TestMessageLifetimeRuns(t *testing.T) {
 	}
 	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
 	must(t, status, body, http.StatusOK)
-	row := lifetimeRow(t, body, channelID)
+	row := findRow(t, body, "lifetimes", channelID)
 	if row["state"] != "active" || row["removed"] != float64(2) || row["error"] != "" || row["lastSweepAt"] == nil {
 		t.Fatalf("lifetime after sweeps %s", body)
 	}
@@ -946,7 +806,7 @@ func TestMessageLifetimeRuns(t *testing.T) {
 	stack.Bot.RunDueExpiries(ctx)
 	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
 	must(t, status, body, http.StatusOK)
-	if lifetimeRow(t, body, goneID)["state"] != "missing" {
+	if findRow(t, body, "lifetimes", goneID)["state"] != "missing" {
 		t.Fatalf("missing channel %s", body)
 	}
 
@@ -999,7 +859,7 @@ func TestSelfDestructRuns(t *testing.T) {
 	}
 	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
 	must(t, status, body, http.StatusOK)
-	if row := selfDestructRow(t, body, channelID); row["waiting"] != float64(2) {
+	if row := findRow(t, body, "selfDestructs", channelID); row["waiting"] != float64(2) {
 		t.Fatalf("waiting posts %s", body)
 	}
 
@@ -1024,7 +884,7 @@ func TestSelfDestructRuns(t *testing.T) {
 	}
 	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
 	must(t, status, body, http.StatusOK)
-	row := selfDestructRow(t, body, channelID)
+	row := findRow(t, body, "selfDestructs", channelID)
 	if row["waiting"] != float64(0) || row["removed"] != float64(3) || row["backlogAt"] != nil || row["error"] != "" {
 		t.Fatalf("after the backlog %s", body)
 	}
@@ -1039,7 +899,7 @@ func TestSelfDestructRuns(t *testing.T) {
 	stack.Bot.RunSelfDestructs(ctx)
 	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
 	must(t, status, body, http.StatusOK)
-	if row := selfDestructRow(t, body, channelID); row["waiting"] != float64(0) || row["error"] != "" {
+	if row := findRow(t, body, "selfDestructs", channelID); row["waiting"] != float64(0) || row["error"] != "" {
 		t.Fatalf("an already-deleted post kept its timer %s", body)
 	}
 
@@ -1060,7 +920,7 @@ func TestSelfDestructRuns(t *testing.T) {
 	stack.Bot.RunSelfDestructs(ctx)
 	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
 	must(t, status, body, http.StatusOK)
-	if selfDestructRow(t, body, goneID)["state"] != "missing" {
+	if findRow(t, body, "selfDestructs", goneID)["state"] != "missing" {
 		t.Fatalf("missing channel %s", body)
 	}
 
@@ -1069,22 +929,10 @@ func TestSelfDestructRuns(t *testing.T) {
 	post(harness.TargetUserID, false, "while paused")
 	status, body = call(t, http.MethodGet, guild+"/purges", nil, stack.Cookie)
 	must(t, status, body, http.StatusOK)
-	row = selfDestructRow(t, body, channelID)
+	row = findRow(t, body, "selfDestructs", channelID)
 	if row["state"] != "paused" || row["waiting"] != float64(0) {
 		t.Fatalf("a paused channel armed a post %s", body)
 	}
-}
-
-func selfDestructRow(t *testing.T, body []byte, channelID string) map[string]any {
-	t.Helper()
-	for _, item := range asMap(t, body)["selfDestructs"].([]any) {
-		row := item.(map[string]any)
-		if row["channelId"] == channelID {
-			return row
-		}
-	}
-	t.Fatalf("self-destruct %s missing from %s", channelID, body)
-	return nil
 }
 
 func TestTicketLanes(t *testing.T) {
@@ -1272,38 +1120,6 @@ func submitLane(t *testing.T, member *discordgo.Member, laneID int64, subject, d
 	return id
 }
 
-func newestPanel(t *testing.T, channelID string) discordmock.Message {
-	t.Helper()
-	for _, message := range stack.Discord.Messages(channelID) {
-		if len(message.CustomIDs) > 0 {
-			return message
-		}
-	}
-	t.Fatal("panel message was not posted")
-	return discordmock.Message{}
-}
-
-func containsString(items []string, want string) bool {
-	for _, item := range items {
-		if item == want {
-			return true
-		}
-	}
-	return false
-}
-
-func scheduleRow(t *testing.T, body []byte, channelID string) map[string]any {
-	t.Helper()
-	for _, item := range asMap(t, body)["schedules"].([]any) {
-		row := item.(map[string]any)
-		if row["channelId"] == channelID {
-			return row
-		}
-	}
-	t.Fatalf("schedule %s missing from %s", channelID, body)
-	return nil
-}
-
 func TestReactionRoleSetGates(t *testing.T) {
 	base := "/api/guilds/" + harness.GuildID
 	status, body := call(t, http.MethodPut, base+"/reaction-roles/enabled", map[string]any{"enabled": true}, stack.Cookie)
@@ -1384,25 +1200,5 @@ func TestReactionRoleSetGates(t *testing.T) {
 	}
 	if err := stack.Bot.Session().GuildMemberRoleRemove(harness.GuildID, harness.GuestUserID, harness.ModRoleID); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func lifetimeRow(t *testing.T, body []byte, channelID string) map[string]any {
-	t.Helper()
-	for _, item := range asMap(t, body)["lifetimes"].([]any) {
-		row := item.(map[string]any)
-		if row["channelId"] == channelID {
-			return row
-		}
-	}
-	t.Fatalf("message lifetime %s missing from %s", channelID, body)
-	return nil
-}
-
-func assertReply(t *testing.T, interactionID, want string) {
-	t.Helper()
-	got, ok := stack.Discord.InteractionContent(interactionID)
-	if !ok || got != want {
-		t.Fatalf("reply %q, want %q", got, want)
 	}
 }
