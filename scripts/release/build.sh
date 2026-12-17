@@ -13,7 +13,7 @@ set -eu
 version=${1:?usage: build.sh VERSION OUTDIR}
 out=${2:?usage: build.sh VERSION OUTDIR}
 version=${version#v}
-platforms=${PLATFORMS:-linux/amd64 linux/arm64 darwin/amd64 darwin/arm64}
+platforms=${PLATFORMS:-linux/amd64}
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 mkdir -p "$out"
