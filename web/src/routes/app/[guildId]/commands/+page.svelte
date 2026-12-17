@@ -3,10 +3,11 @@
 	import { refreshAll } from '$app/navigation';
 	import { sendJSON } from '#lib/api';
 	import Field from '#lib/Field.svelte';
+	import LuaCode from '#lib/LuaCode.svelte';
+	import LuaEditor from '#lib/LuaEditor.svelte';
 	import IdMultiSelect from '#lib/IdMultiSelect.svelte';
 	import Notice from '#lib/Notice.svelte';
 	import PageIntro from '#lib/PageIntro.svelte';
-	import TextArea from '#lib/TextArea.svelte';
 	import TextInput from '#lib/TextInput.svelte';
 	import type { Bundle, CustomCommand } from '#lib/types';
 
@@ -16,6 +17,15 @@
 	let roleIds = $state<string[]>([]);
 	let editing = $state(false);
 	let notice = $state('');
+
+	const example = `-- !join gives the Member role and says hello
+if args[1] == "join" then
+  addRole("Member")
+  reply(liquid("Welcome, {{ author.name }}"))
+  react("✅")
+else
+  reply("Try " .. prefix .. "join")
+end`;
 
 	function scriptSource(command: CustomCommand): string {
 		if (command.kind === 'lua') return command.response;
@@ -74,8 +84,8 @@
 <Card size="xl" class="mb-6 flex-col p-5">
 	<form class="grid gap-4" onsubmit={save}>
 		<Field label="Name"><TextInput bind:value={name} required maxlength={32} pattern={'[a-z0-9_-]+'} /></Field>
-		<Field label="Script" hint="Lua 5.1. Return a string, or call reply.">
-			<TextArea class="min-h-64 font-mono text-sm" bind:value={response} maxlength={8000} required spellcheck={false} rows={14} />
+		<Field label="Script" hint="Lua 5.1. Return a string, or call reply. Ctrl+Space suggests names. Press Esc, then Tab, to leave the editor.">
+			<LuaEditor bind:value={response} maxlength={8000} required label="Script" />
 		</Field>
 		<Field label="Roles this command may change" hint="addRole and removeRole only accept these. Use the role name or its id.">
 			<IdMultiSelect
@@ -99,13 +109,7 @@
 			<P><code class="font-mono">react(emoji)</code> and <code class="font-mono">delete()</code> act on the message that ran the command.</P>
 			<P><code class="font-mono">addRole(name)</code> and <code class="font-mono">removeRole(name)</code> change a role selected above. A name or an id both work.</P>
 			<h2 class="mt-2 font-display text-lg font-semibold">Example</h2>
-			<pre class="overflow-x-auto rounded-lg bg-gray-100 p-3 font-mono text-sm whitespace-pre-wrap dark:bg-gray-900">{`if args[1] == "join" then
-  addRole("Member")
-  reply(liquid("Welcome, {{ author.name }}"))
-  react("✅")
-else
-  reply("Try " .. prefix .. "join")
-end`}</pre>
+			<pre class="lua-sample" data-lua="example"><LuaCode source={example} /></pre>
 		</div>
 		<div class="flex flex-wrap items-center gap-3">
 			<Button type="submit">{editing ? 'Update Command' : 'Save Command'}</Button>
@@ -121,7 +125,7 @@ end`}</pre>
 				<strong>{data.bundle.guild.prefix}{command.name}</strong>
 				<span class="font-mono text-sm text-gray-500">{command.kind === 'lua' ? 'Script' : 'Text'}</span>
 			</header>
-			<pre class="overflow-x-auto font-mono text-sm whitespace-pre-wrap">{scriptSource(command)}</pre>
+			<pre class="lua-sample"><LuaCode source={scriptSource(command)} /></pre>
 			<div class="flex flex-wrap gap-2">
 				<Button color="alternative" size="sm" type="button" onclick={() => edit(command)}>Edit</Button>
 				<Button color="red" size="sm" type="button" onclick={() => remove(command.name)}>Delete</Button>
@@ -131,3 +135,19 @@ end`}</pre>
 		<P class="text-sm">No custom commands yet.</P>
 	{/each}
 </section>
+
+<style>
+	.lua-sample {
+		margin: 0;
+		overflow: auto;
+		border: 1px solid var(--color-line);
+		border-radius: 0.5rem;
+		background: var(--color-night);
+		color: var(--color-lichen);
+		padding: 0.75rem 0.85rem;
+		font-family: var(--font-mono);
+		font-size: 0.875rem;
+		line-height: 1.6;
+		white-space: pre-wrap;
+	}
+</style>
