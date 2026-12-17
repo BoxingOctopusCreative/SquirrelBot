@@ -76,7 +76,7 @@ test.describe('signed out', () => {
 		const commands = page.locator('.help-function', { has: page.locator('#commands') });
 		await expect(commands).toContainText('!');
 		await expect(commands).not.toContainText('/warn');
-		await expect(commands.getByRole('heading', { level: 4, name: 'Script assistant' })).toBeVisible();
+		await expect(commands.getByRole('heading', { level: 4, name: 'Script Assistant' })).toBeVisible();
 		await expect(commands).toContainText('Edit on a saved command opens it in the assistant for troubleshooting.');
 
 		const toc = page.getByRole('navigation', { name: 'Table of contents' });
@@ -414,7 +414,7 @@ test.describe('dashboard', () => {
 		await expect(page.getByRole('combobox', { name: /Ticket category/ })).not.toHaveValue('');
 		await expect(page.getByRole('combobox', { name: /Transcript channel/ })).not.toHaveValue('');
 		await expect(page.getByRole('combobox', { name: /Support role/ })).toHaveValue(/.+/);
-		await expect(page.getByRole('heading', { name: 'Open tickets' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Open Tickets' })).toBeVisible();
 		await expect(page.getByText('No open tickets.')).toBeVisible();
 	});
 
@@ -497,7 +497,7 @@ test.describe('dashboard', () => {
 		await page.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: 'Support Tickets' }).click();
 		await expect(page.getByRole('heading', { name: 'Ticket 4: Map pin' })).toBeVisible();
 		await expect(page.getByText('Billing: Bills and refunds')).toBeVisible();
-		const closed = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Closed tickets' }) });
+		const closed = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Closed Tickets' }) });
 		await expect(closed.getByRole('heading', { name: 'Ticket 3: Old request' })).toBeVisible();
 		await expect(closed).not.toContainText('Billing');
 	});
@@ -523,12 +523,15 @@ test.describe('dashboard', () => {
 	test('saves a command script', async ({ page }) => {
 		await openGuild(page);
 		await page.getByRole('link', { name: 'Commands' }).click();
+		// The assistant leads the page; the hand editor starts collapsed.
+		await expect(page.getByLabel('Name', { exact: true })).toBeHidden();
+		await page.getByRole('heading', { name: 'Script Editor' }).click();
 		await page.getByLabel('Name', { exact: true }).fill('hello');
 		await page.getByLabel('Script').fill('return "hello"');
 		await page.getByLabel('Roles this command may change').selectOption({ label: 'Members' });
 		await page.getByRole('button', { name: 'Save Command' }).click();
 		await expect(page.getByText('Saved.')).toBeVisible();
-		await expect(page.getByText('?hello')).toBeVisible();
+		await expect(page.locator('[data-command="hello"]')).toContainText('?hello');
 	});
 
 	test('the script editor highlights and completes Lua', async ({ page }) => {
@@ -536,6 +539,7 @@ test.describe('dashboard', () => {
 		await page.getByRole('link', { name: 'Commands' }).click();
 		await expect(page.locator('[data-lua="example"] .tok-keyword').first()).toHaveText('if');
 		await expect(page.locator('[data-lua="example"] .tok-builtin').first()).toHaveText('args');
+		await page.getByRole('heading', { name: 'Script Editor' }).click();
 		const editor = page.getByRole('combobox', { name: 'Script' });
 		await editor.click();
 		await page.keyboard.type('rep');
@@ -563,7 +567,7 @@ test.describe('dashboard', () => {
 		await openGuild(page);
 		await page.getByRole('link', { name: 'Commands' }).click();
 		const assistant = page.locator('[data-assistant]');
-		await expect(assistant.getByRole('heading', { name: 'Script assistant' })).toBeVisible();
+		await expect(assistant.getByRole('heading', { name: 'Script Assistant' })).toBeVisible();
 		const model = assistant.getByLabel('Model');
 		await expect(model.locator('option')).toHaveText(['Qwen3.5 397B (best quality)', 'DeepSeek V4.1 Flash (fast)', 'gpt-oss 120B']);
 		await model.selectOption({ label: 'DeepSeek V4.1 Flash (fast)' });
@@ -585,30 +589,57 @@ test.describe('dashboard', () => {
 		await box.fill('Can it ban people?');
 		await box.press('Enter');
 		await expect(assistant.locator('[data-role="assistant"]')).toHaveCount(2);
+		await assistant.getByLabel('Chat options').click();
 		await assistant.getByRole('button', { name: 'Compact chat' }).click();
 		await expect(assistant).toContainText('Compacted notes');
 		await expect(assistant.locator('[data-role]')).toHaveCount(2);
 		await expect(assistant.getByRole('status')).toContainText('Compacted about');
 	});
 
+	test('use & save puts a suggestion in a new command', async ({ page }) => {
+		await openGuild(page);
+		await page.getByRole('link', { name: 'Commands' }).click();
+		const assistant = page.locator('[data-assistant]');
+		const box = assistant.getByLabel('Message the assistant');
+		await box.fill('Make !coinflip that says heads or tails');
+		await box.press('Enter');
+		const answer = assistant.locator('[data-role="assistant"]').last();
+		await expect(answer).toContainText('Checked: no problems found');
+
+		// With no name yet, nothing saves: the editor opens and asks for one.
+		await page.getByLabel('Name', { exact: true }).evaluate((el) => el.closest('details')?.removeAttribute('open'));
+		await answer.getByRole('button', { name: 'Use & save' }).click();
+		await expect(page.getByLabel('Name', { exact: true })).toBeVisible();
+		await expect(page.getByRole('status').filter({ hasText: /then save/ })).toBeVisible();
+		await expect(page.getByRole('combobox', { name: 'Script' })).toHaveValue(/math\.random\(1, 2\)/);
+
+		await page.getByLabel('Name', { exact: true }).fill('flipsave');
+		await answer.getByRole('button', { name: 'Use & save' }).click();
+		await expect(page.getByText('Saved.')).toBeVisible();
+		await expect(page.locator('[data-command="flipsave"]')).toContainText('?flipsave');
+	});
+
 	test('edit opens a broken command in the assistant to troubleshoot', async ({ page }) => {
 		await openGuild(page);
 		await page.getByRole('link', { name: 'Commands' }).click();
 		// A generated script that calls an API commands do not have saves, then fails at run time.
+		await page.getByRole('heading', { name: 'Script Editor' }).click();
 		await page.getByLabel('Name', { exact: true }).fill('broken');
 		await page.getByLabel('Script').fill('sendMessage(channelId, "hi")');
 		await page.getByRole('button', { name: 'Save Command' }).click();
-		await expect(page.getByText('?broken')).toBeVisible();
+		const row = page.locator('[data-command="broken"]');
+		await expect(row).toContainText('?broken');
 
-		const card = page.locator('section.list > div').filter({ hasText: '?broken' });
-		await card.getByRole('button', { name: 'Edit' }).click();
+		await row.getByRole('button', { name: 'Edit' }).click();
+		await expect(page.locator('[data-editor]')).toContainText('Editing ?broken');
+		await expect(row).toContainText('Editing');
 		const panel = page.locator('[data-troubleshoot]');
-		await expect(panel).toContainText('Editing ?broken');
+		await expect(panel).toContainText('Test ?broken with arguments');
 		const diagnosis = panel.locator('[data-diagnosis]');
 		await expect(diagnosis).toContainText('sendMessage does not exist');
 		await expect(diagnosis).toContainText('Test run failed');
 
-		await panel.getByRole('button', { name: 'Find and fix the problem' }).click();
+		await page.locator('[data-assistant]').getByRole('button', { name: 'Find and fix the problem' }).click();
 		const answer = page.locator('[data-assistant] [data-role="assistant"]').last();
 		await expect(answer).toContainText('Found it');
 		await answer.getByRole('button', { name: 'Use this script' }).click();
@@ -617,7 +648,7 @@ test.describe('dashboard', () => {
 		await expect(diagnosis).toContainText('Checker: no problems found');
 		await expect(diagnosis).toContainText('Replied: "hi"');
 
-		await panel.getByLabel('Test with arguments').fill('one two');
+		await panel.getByLabel('Test ?broken with arguments').fill('one two');
 		await panel.getByRole('button', { name: 'Run test' }).click();
 		await expect(diagnosis).toContainText('Test run with "one two"');
 

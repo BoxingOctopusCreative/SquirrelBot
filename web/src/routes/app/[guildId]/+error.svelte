@@ -4,6 +4,6 @@
 	let { error }: { error: App.Error } = $props();
 </script>
 
-<svelte:head><title>Something went wrong · SquirrelBot</title></svelte:head>
+<svelte:head><title>Something Went Wrong · SquirrelBot</title></svelte:head>
 
 <ErrorCopy message={error.message} />

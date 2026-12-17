@@ -331,18 +331,18 @@ export const helpSets: HelpSet[] = [
 						]
 					},
 					shot('commands', 'Custom commands editor, with the reply, reactions, and roles a command can use'),
-					{ heading: 'Script assistant', id: 'commands-assistant' },
+					{ heading: 'Script Assistant', id: 'commands-assistant' },
 					'The Commands page has a chat that writes command scripts for you. Describe what the command should do, and it answers with a script and a short note on how to use it.',
 					{
 						items: [
 							'Pick a model: Qwen3.5 397B gives the best results, DeepSeek V4.1 Flash is faster, and gpt-oss 120B is a middle ground.',
 							'The assistant sees the script in the editor, the server prefix, and the roles selected for the command, so it can change what you already have.',
 							'SquirrelBot checks every script it suggests before you see it. It flags Lua newer than 5.1, functions or variables that do not exist in commands, and Liquid that would not fill in. When the check finds something, the assistant gets one try to fix it.',
-							'Use this script puts a suggestion in the editor. Nothing is saved until you save the command.',
+							'Use this script puts a suggestion in the script editor below the chat. Nothing is saved until you save the command. Use & save does both in one step; when the command has no name yet, it opens the editor so you can name it first.',
 							'Edit on a saved command opens it in the assistant for troubleshooting. You see the checker\'s report and a test run in the sandbox, and you can test with arguments, such as 20 or a mention. Find and fix the problem asks the assistant to repair it. A test run never sends anything to Discord.',
-							'The meter shows how much of the model\'s context the chat uses. Compact chat replaces a long chat with short notes and the latest script, so answers stay fast.',
+							'The meter in the assistant\'s header shows how much of the model\'s context the chat uses. Compact chat, in the ⋯ menu, replaces a long chat with short notes and the latest script, so answers stay fast. New chat is there too.',
 							'The chat stays in this browser tab and is not saved by SquirrelBot. Each server can send 30 requests every 10 minutes.',
-							'The assistant only appears when the bot\'s operator sets COMMAND_AI_API_KEY.'
+							'The assistant only appears when the bot\'s operator sets COMMAND_AI_API_KEY. Without it, the script editor opens by itself so you can write scripts by hand.'
 						]
 					},
 				]
@@ -351,11 +351,11 @@ export const helpSets: HelpSet[] = [
 	},
 	{
 		id: 'set-run',
-		title: 'Run it yourself',
+		title: 'Run It Yourself',
 		functions: [
 			{
 				id: 'self-hosting',
-				title: 'Self-hosting',
+				title: 'Self-Hosting',
 				body: [
 					'The repository is github.com/BoxingOctopusCreative/SquirrelBot. One process holds the Discord gateway, the dashboard, and the scheduler. Postgres stores server settings, cases, and sessions.',
 					{

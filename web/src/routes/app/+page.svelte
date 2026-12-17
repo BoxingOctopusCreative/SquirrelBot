@@ -9,7 +9,7 @@
 
 {#if data.guilds.length === 0}
 	<main id="main" class="mx-auto max-w-xl p-8" tabindex="-1">
-		<Heading tag="h1" class="mb-3 font-display text-3xl font-semibold">No servers yet</Heading>
+		<Heading tag="h1" class="mb-3 font-display text-3xl font-semibold">No Servers Yet</Heading>
 		<P>You will see servers where SquirrelBot is a member and you have Manage Server or a dashboard role.</P>
 		<Button href="/auth/discord/invite" class="mt-4">Add SquirrelBot to a Server</Button>
 	</main>
