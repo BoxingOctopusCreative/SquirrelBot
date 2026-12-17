@@ -216,6 +216,12 @@ func (s *Stack) MakeExpiryDue(ctx context.Context, guildID, channelID string) er
 	return nil
 }
 
+// MakeCommandTimersDue runs out every custom command timer in a guild.
+func (s *Stack) MakeCommandTimersDue(ctx context.Context, guildID string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE command_timers SET next_at = now() - interval '1 minute' WHERE guild_id = $1`, guildID)
+	return err
+}
+
 // MakeSelfDestructsDue runs out every post timer in a channel.
 func (s *Stack) MakeSelfDestructsDue(ctx context.Context, channelID string) error {
 	_, err := s.pool.Exec(ctx, `

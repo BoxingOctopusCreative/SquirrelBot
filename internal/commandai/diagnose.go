@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/domain"
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/script"
 )
 
@@ -96,7 +98,7 @@ func Diagnose(ctx context.Context, source string, in TestInput) Diagnosis {
 		d.Run.Effects = append(d.Run.Effects, describeEffect(e, names))
 	}
 	if len(d.Run.Effects) == 0 {
-		d.Run.Effects = append(d.Run.Effects, "Did nothing: no reply, DM, reaction, or role change.")
+		d.Run.Effects = append(d.Run.Effects, "Did nothing: no reply, DM, timer, reaction, or role change.")
 	}
 	return d
 }
@@ -123,6 +125,26 @@ func describeEffect(e script.Effect, roleNames map[string]string) string {
 			parts = append(parts, "an embed "+quoteShort(title))
 		}
 		return what + ": " + strings.Join(parts, " with ")
+	case script.OpTimer:
+		wait := domain.FormatDuration(time.Duration(e.Seconds) * time.Second)
+		what := "Started a timer that DMs the author once in " + wait
+		if e.Repeat {
+			what = "Started a timer that DMs the author every " + wait
+		}
+		parts := []string{}
+		if strings.TrimSpace(e.Value) != "" {
+			parts = append(parts, quoteShort(e.Value))
+		}
+		for _, embed := range e.Embeds {
+			title := embed.Title
+			if title == "" {
+				title = embed.Description
+			}
+			parts = append(parts, "an embed "+quoteShort(title))
+		}
+		return what + ": " + strings.Join(parts, " with ")
+	case script.OpStopTimers:
+		return "Stopped the author's timers for this command"
 	case script.OpReact:
 		return "Reacted with " + e.Value
 	case script.OpDelete:

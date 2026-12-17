@@ -10,7 +10,8 @@ export const luaKeywords = [
 // Names a command script can reach: the bot's API and the safe parts of the standard library.
 export const luaBuiltins = [
 	'reply', 'dm', 'liquid', 'react', 'delete', 'addRole', 'removeRole',
-	'args', 'author', 'guild', 'mentions', 'channelId', 'prefix',
+	'remind', 'every', 'stopTimers',
+	'args', 'argsText', 'author', 'guild', 'mentions', 'channelId', 'prefix', 'timers',
 	'assert', 'error', 'ipairs', 'next', 'pairs', 'pcall', 'rawequal', 'rawget', 'rawset',
 	'select', 'tonumber', 'tostring', 'type', 'unpack', 'xpcall', 'string', 'table', 'math'
 ];

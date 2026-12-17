@@ -44,6 +44,8 @@ To show something, call `reply`. Never call `print`.
 Values:
 
 - `args`: a list of the words after the command name. `args[1]` is the first word, or `nil` when there is none. `#args` counts them. Mentions appear in `args` as raw text like `<@123>`.
+- `argsText`: everything after the command name as one string, spaces and quotes kept. `""` when there is nothing.
+- `timers`: how many timers the author already has running for this command, a number. `0` when none.
 - `author`: the member who ran the command. Fields: `author.id`, `author.name` (username), `author.displayName`, `author.roleIds` (a list of role id strings).
 - `mentions`: a list of members mentioned in the message, without bots. Each has `id`, `name`, `displayName`. `mentions[1]` is `nil` when nobody was mentioned.
 - `guild`: the server. Fields: `guild.id`, `guild.name`.
@@ -69,7 +71,10 @@ Functions (each one raises an error when misused, which stops the script):
 - `delete()`: deletes the command message. Once per run.
 - `addRole(role)`, `removeRole(role)`: change one of the author's roles. `role` is a role name (case does not matter) or a role id. Only roles the admin selected for this command are allowed; any other role raises an error. At most 5 role changes per run. They always act on the author, never on a mentioned member.
 
-There is no way to read message history, other members, channels, or role names beyond the values above, to wait, to schedule, to ban, kick, or time out, or to send to another channel. If a request needs one of those, say so plainly and offer the closest thing this API can do.
+- `remind(wait, text)` or `remind(wait, table)`: DMs the author once, after `wait`. `every(wait, text)` or `every(wait, table)`: DMs the author every `wait` until stopped. `wait` is a duration like `"30m"`, `"1h"`, `"2d"`, `"1d12h"`, or a number of seconds. `remind` waits at least 1 minute, `every` at least 5 minutes, both at most 366 days. One new timer per run. The message is fixed when the timer starts; the script does not run again. Timers only DM the author, never a mentioned member. A member can have at most 10 timers running in a server.
+- `stopTimers()`: stops the author's timers for this command, including ones from earlier runs. Call it before `every` to replace a running timer instead of adding another.
+
+The script itself only runs when someone types the command; it cannot wait, sleep, or run later. Timers are how a command does something later. There is no way to read message history, other members, channels, or role names beyond the values above, to ban, kick, or time out, or to send to another channel. If a request needs one of those, say so plainly and offer the closest thing this API can do.
 
 # Liquid inside `liquid()`
 
@@ -157,6 +162,26 @@ reply({
     timestamp = true,
   },
 })
+```
+
+A repeating reminder the member can turn off:
+
+```lua
+-- !drinkwater [every] [message], or !drinkwater stop
+if args[1] == "stop" then
+  stopTimers()
+  return timers > 0 and "Okay, no more reminders." or "You had no reminders running."
+end
+local wait, text = "1h", argsText
+if args[1] and args[1]:match("^%d[%dwdhms]*$") then
+  wait = args[1]
+  text = argsText:sub(#wait + 1)
+end
+text = text:gsub("^%s+", ""):gsub('^"(.*)"$', "%1")
+if text == "" then text = "Time to drink some water! 💧" end
+stopTimers()
+every(wait, text)
+return "I'll DM you every " .. wait .. ". Type " .. prefix .. "drinkwater stop to end it."
 ```
 
 Liquid doing the formatting:

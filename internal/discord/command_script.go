@@ -6,6 +6,7 @@ import (
 
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/domain"
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/script"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/store"
 	"github.com/bwmarrin/discordgo"
 )
 
@@ -66,8 +67,25 @@ func (b *Bot) commandRoles(guildID string, ids []string) ([]script.Role, error) 
 	return out, nil
 }
 
-func (b *Bot) applyCommandEffect(s *discordgo.Session, m *discordgo.MessageCreate, effect script.Effect) error {
+func (b *Bot) applyCommandEffect(s *discordgo.Session, m *discordgo.MessageCreate, command string, effect script.Effect) error {
 	switch effect.Op {
+	case script.OpTimer:
+		ctx, cancel := contextTimeout()
+		defer cancel()
+		err := b.store.AddCommandTimer(ctx, store.CommandTimer{
+			GuildID: m.GuildID, CommandName: command, UserID: m.Author.ID,
+			Content: effect.Value, Embeds: effect.Embeds,
+			IntervalSeconds: effect.Seconds, Repeating: effect.Repeat,
+		})
+		if errors.Is(err, store.ErrTooManyTimers) {
+			return errTooManyTimers
+		}
+		return err
+	case script.OpStopTimers:
+		ctx, cancel := contextTimeout()
+		defer cancel()
+		_, err := b.store.StopCommandTimers(ctx, m.GuildID, command, m.Author.ID)
+		return err
 	case script.OpReply:
 		return sendScripted(s, m.ChannelID, effect)
 	case script.OpDM:
@@ -114,6 +132,7 @@ func (b *Bot) applyCommandEffect(s *discordgo.Session, m *discordgo.MessageCreat
 var (
 	errDMClosed       = errors.New("I could not DM you. Your DMs from this server may be turned off.")
 	errDMMemberClosed = errors.New("I could not DM that member. Their DMs from this server may be turned off.")
+	errTooManyTimers  = errors.New("You have too many timers running in this server. Stop one first.")
 )
 
 // commandBody returns the message with its trigger removed: the server prefix, or a
