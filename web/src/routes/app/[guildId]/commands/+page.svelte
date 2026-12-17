@@ -91,6 +91,7 @@
 				<code class="font-mono">{'{{ author.display_name }}'}</code>, <code class="font-mono">{'{{ args }}'}</code>, <code class="font-mono">{'{{ guild.name }}'}</code>, and
 				<code class="font-mono">{'{{ prefix }}'}</code>.
 			</P>
+			<P><code class="font-mono">dm(text)</code> sends one direct message to the member who ran the command.</P>
 			<P><code class="font-mono">react(emoji)</code> and <code class="font-mono">delete()</code> act on the message that ran the command.</P>
 			<P><code class="font-mono">addRole(name)</code> and <code class="font-mono">removeRole(name)</code> change a role selected above. A name or an id both work.</P>
 			<h2 class="mt-2 font-display text-lg font-semibold">Example</h2>

@@ -118,3 +118,21 @@ func TestCompileRejectsSyntaxErrors(t *testing.T) {
 		t.Fatal("compile executed the script")
 	}
 }
+
+func TestDMOnce(t *testing.T) {
+	effects, err := Run(context.Background(), Input{Kind: KindLua, Source: `dm("psst") reply("check your DMs")`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(effects) != 2 || effects[0].Op != OpDM || effects[0].Value != "psst" || effects[1].Op != OpReply {
+		t.Fatalf("%+v", effects)
+	}
+	_, err = Run(context.Background(), Input{Kind: KindLua, Source: `dm("one") dm("two")`})
+	if err == nil || !strings.Contains(err.Error(), "once") {
+		t.Fatalf("second dm: %v", err)
+	}
+	_, err = Run(context.Background(), Input{Kind: KindLua, Source: `dm("  ")`})
+	if err == nil || !strings.Contains(err.Error(), "empty") {
+		t.Fatalf("empty dm: %v", err)
+	}
+}

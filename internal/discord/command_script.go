@@ -70,6 +70,15 @@ func (b *Bot) applyCommandEffect(s *discordgo.Session, m *discordgo.MessageCreat
 	switch effect.Op {
 	case script.OpReply:
 		return sendPlain(s, m.ChannelID, effect.Value)
+	case script.OpDM:
+		channel, err := s.UserChannelCreate(m.Author.ID)
+		if err == nil {
+			err = sendPlain(s, channel.ID, effect.Value)
+		}
+		if err != nil {
+			return errDMClosed
+		}
+		return nil
 	case script.OpReact:
 		if err := s.MessageReactionAdd(m.ChannelID, m.ID, effect.Value); err != nil {
 			return err
@@ -94,6 +103,8 @@ func (b *Bot) applyCommandEffect(s *discordgo.Session, m *discordgo.MessageCreat
 		return errors.New("I could not run that command.")
 	}
 }
+
+var errDMClosed = errors.New("I could not DM you. Your DMs from this server may be turned off.")
 
 func sendPlain(s *discordgo.Session, channelID, content string) error {
 	_, err := s.ChannelMessageSendComplex(channelID, &discordgo.MessageSend{

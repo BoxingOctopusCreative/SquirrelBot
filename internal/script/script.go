@@ -17,6 +17,7 @@ const (
 	KindLua  = "lua"
 
 	OpReply      = "reply"
+	OpDM         = "dm"
 	OpReact      = "react"
 	OpDelete     = "delete"
 	OpAddRole    = "addRole"
@@ -79,6 +80,7 @@ type runtime struct {
 	in          Input
 	effects     []Effect
 	replied     bool
+	dmed        bool
 	reacted     bool
 	deleted     bool
 	roleChanges int
@@ -117,6 +119,7 @@ func runLua(ctx context.Context, in Input) ([]Effect, error) {
 		state.SetGlobal(name, lua.LNil)
 	}
 	api.RawSetString("reply", state.NewFunction(rt.reply))
+	api.RawSetString("dm", state.NewFunction(rt.dm))
 	api.RawSetString("liquid", state.NewFunction(rt.liquid))
 	api.RawSetString("react", state.NewFunction(rt.react))
 	api.RawSetString("delete", state.NewFunction(rt.deleteMessage))
@@ -205,6 +208,27 @@ func (rt *runtime) reply(state *lua.LState) int {
 	}
 	rt.replied = true
 	rt.effects = append(rt.effects, Effect{Op: OpReply, Value: text})
+	return 0
+}
+
+// dm sends a direct message to the member who ran the command. Scripts cannot
+// pick the recipient, so a command cannot be used to message other members.
+func (rt *runtime) dm(state *lua.LState) int {
+	if rt.dmed {
+		state.RaiseError("dm can be called once")
+		return 0
+	}
+	text := state.CheckString(1)
+	if strings.TrimSpace(text) == "" {
+		state.RaiseError("dm text is empty")
+		return 0
+	}
+	if utf8.RuneCountInString(text) > domain.MaxCustomResponse {
+		state.RaiseError("dm must be 1500 characters or fewer")
+		return 0
+	}
+	rt.dmed = true
+	rt.effects = append(rt.effects, Effect{Op: OpDM, Value: text})
 	return 0
 }
 

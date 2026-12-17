@@ -4,7 +4,7 @@ SquirrelBot is a Discord moderation bot with a Go API and a SvelteKit admin dash
 
 ## What it does
 
-Moderation follows the usual staff tools: warn, kick, ban, timeout, case history, purge, and slowmode. Automod can delete invites, repeated messages, mention piles, walls of caps, and blocked words. The bot also logs message and member events, posts welcome and leave messages, assigns an auto role, and answers prefix commands. A prefix command can be a Lua script: it can reply, fill a Liquid string, react, delete the invoking message, and add or remove roles an admin allowed for that command.
+Moderation follows the usual staff tools: warn, kick, ban, timeout, case history, purge, and slowmode. Automod can delete invites, repeated messages, mention piles, walls of caps, and blocked words. The bot also logs message and member events, posts welcome and leave messages, assigns an auto role, and answers prefix commands. A prefix command can be a Lua script: it can reply, DM the member who ran it, fill a Liquid string, react, delete the invoking message, and add or remove roles an admin allowed for that command.
 
 Each server can give the bot its own display name and avatar. Members of that server see them in place of the application name and picture. The username stays the same on every server.
 
@@ -53,7 +53,7 @@ Slash commands:
 | `/leaderboard` | List members with the most XP |
 | `/level` | Add XP, set a level, reset scores, restore a backup, or show recent level ups |
 
-Prefix commands use the prefix from Welcome, default `!`. A saved command is a Lua 5.1 script. `reply` sends one message, and returning a string does the same when `reply` is not called. `liquid` fills `{{ author.name }}`, `{{ author.id }}`, `{{ author.display_name }}`, `{{ args }}`, `{{ guild.name }}`, and `{{ prefix }}`. `react` and `delete` act on the invoking message. `addRole` and `removeRole` only change roles selected for that command. Older commands that are plain text still send that text until you save them again. Each run gets 200 ms and its own short-lived process with no environment and a memory cap, so a runaway script fails on its own without taking the bot down.
+Prefix commands use the prefix from Welcome, default `!`. A saved command is a Lua 5.1 script. `reply` sends one message, and returning a string does the same when `reply` is not called. `liquid` fills `{{ author.name }}`, `{{ author.id }}`, `{{ author.display_name }}`, `{{ args }}`, `{{ guild.name }}`, and `{{ prefix }}`. `dm` sends one direct message to the member who ran the command. `react` and `delete` act on the invoking message. `addRole` and `removeRole` only change roles selected for that command. Older commands that are plain text still send that text until you save them again. Each run gets 200 ms and its own short-lived process with no environment and a memory cap, so a runaway script fails on its own without taking the bot down.
 
 ## Run it locally
 

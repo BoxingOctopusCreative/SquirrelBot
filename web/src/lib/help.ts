@@ -320,6 +320,7 @@ export const helpSets: HelpSet[] = [
 							'Members type the prefix, the command name, then any arguments.',
 							'A script is Lua 5.1. reply(text) sends a message. Returning a string does the same.',
 							'liquid(template) fills in the author\'s name, id, display name, the arguments, the server name, and the prefix.',
+							'dm(text) sends a direct message to the member who ran the command. It can be called once.',
 							'react(emoji) and delete() act on the message that ran the command.',
 							'addRole and removeRole change a role an admin allowed for that command.',
 							'Mentions in a reply are not pinged.',
