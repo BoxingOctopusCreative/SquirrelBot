@@ -470,7 +470,7 @@ func (b *Bot) submitCloseTicket(s *discordgo.Session, i *discordgo.InteractionCr
 		}
 	}
 	editReply(s, i, reply)
-	go b.removeClosedTicket(i.GuildID, id, item.ChannelID)
+	b.goSafe("remove closed ticket", func() { b.removeClosedTicket(i.GuildID, id, item.ChannelID) })
 }
 
 func (b *Bot) removeClosedTicket(guildID string, id int64, channelID string) {
