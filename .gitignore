@@ -6,6 +6,7 @@ web/node_modules/
 web/build/
 web/.svelte-kit/
 web/test-results/
+/test-results/
 web/playwright-report/
 web/blob-report/
 .DS_Store
