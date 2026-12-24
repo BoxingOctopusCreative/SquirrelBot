@@ -46,7 +46,7 @@ test.describe('signed out', () => {
 		await expect(page.getByRole('heading', { level: 1, name: 'Help' })).toBeVisible();
 		await expect(page.getByText('What SquirrelBot can do on a server.')).toBeVisible();
 		await expect(page.locator('.help-layout h2')).toHaveCount(5);
-		await expect(page.locator('.help-layout h3')).toHaveCount(18);
+		await expect(page.locator('.help-layout h3')).toHaveCount(19);
 		const selfHost = page.locator('.help-function', { has: page.locator('#self-hosting') });
 		await expect(selfHost).toContainText('github.com/BoxingOctopusCreative/SquirrelBot');
 		await expect(selfHost.locator('pre')).toHaveCount(4);
@@ -65,7 +65,7 @@ test.describe('signed out', () => {
 		await expect(page.getByText('more than one ticket channel')).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Overview' })).toHaveCount(0);
 		const text = await page.locator('body').innerText();
-		expect(text).not.toContain('1099847429206');
+		expect(text).not.toContain('1391905205334');
 		expect(requests.filter((path) => path.startsWith('/api') || path.startsWith('/auth'))).toEqual([]);
 
 		const moderation = page.locator('.help-function', { has: page.locator('#moderation') });
@@ -81,7 +81,7 @@ test.describe('signed out', () => {
 
 		const toc = page.getByRole('navigation', { name: 'Table of contents' });
 		const hrefs = await toc.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-		expect(hrefs).toHaveLength(28);
+		expect(hrefs).toHaveLength(29);
 		for (const href of hrefs) {
 			await toc.locator(`a[href="${href}"]`).click();
 			await expect(page.locator(href ?? '')).toBeInViewport();
@@ -95,6 +95,7 @@ test.describe('signed out', () => {
 			'moderation',
 			'automod',
 			'timed-channel-purge',
+			'thread-cleanup',
 			'logging',
 			'admin-firecall-access',
 			'welcome',
@@ -222,6 +223,7 @@ test.describe('dashboard', () => {
 			['Moderation Log', 'Moderation Log'],
 			['Automod', 'Automod'],
 			['Timed Channel Purge', 'Timed Channel Purge'],
+			['Thread Cleanup', 'Thread Cleanup'],
 			['Logging', 'Logging'],
 			['Welcome', 'Welcome'],
 			['Introductions', 'Introductions'],
@@ -877,6 +879,46 @@ test.describe('dashboard', () => {
 		await expect(custom.getByText('* * * * *')).toBeVisible();
 		await expect(custom.getByText('After that:')).toBeVisible();
 		await expect(row.getByRole('button', { name: 'Remove' })).toBeVisible();
+	});
+
+	test('sets a thread cleanup rule', async ({ page }) => {
+		await openGuild(page);
+		await page.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: 'Thread Cleanup' }).click();
+		await expect(page.getByRole('heading', { name: 'Thread Cleanup', exact: true })).toBeVisible();
+		await expect(page.getByLabel('Thread cleanup on')).toBeChecked();
+		const save = page.getByRole('button', { name: 'Save Rule' });
+		await page.getByLabel('Channel or forum').selectOption({ label: '#general' });
+		await page.getByLabel('Idle for').selectOption({ label: '14 days' });
+		await page.getByLabel('Then').selectOption({ label: 'Close' });
+		await expect(page.getByText('only moderators can reopen it')).toBeVisible();
+		await save.click();
+		await expect(page.getByText('Saved. Rule updated.')).toBeVisible();
+		const row = page.locator('li').filter({ hasText: '#general' });
+		await expect(row).toContainText('close after 14 days idle');
+
+		await row.getByRole('button', { name: 'Edit' }).click();
+		await expect(page.getByLabel('Idle for')).toHaveValue('14d');
+		await page.getByLabel('Idle for').selectOption({ label: 'Custom' });
+		await page.getByLabel('Custom idle time').fill('5m');
+		await page.getByLabel('Then').selectOption({ label: 'Delete' });
+		await expect(save).toBeDisabled();
+		await page.getByLabel("I understand deleted threads can't be recovered").check();
+		await save.click();
+		await expect(page.getByText('Choose an idle time from 1 hour to 365 days.')).toBeVisible();
+		await page.getByLabel('Custom idle time').fill('36h');
+		await save.click();
+		await expect(row).toContainText('delete after 36 hours idle');
+		await expect(row).toContainText('Remove this rule before then to call it off.');
+
+		await page.getByLabel('Thread cleanup on').uncheck();
+		await page.getByRole('button', { name: 'Save', exact: true }).click();
+		await expect(row).toContainText('Paused');
+		await page.getByLabel('Thread cleanup on').check();
+		await page.getByRole('button', { name: 'Save', exact: true }).click();
+		await expect(row).toContainText('First check:');
+		await row.getByRole('button', { name: 'Remove' }).click();
+		await expect(page.getByText('Saved. Rule removed.')).toBeVisible();
+		await expect(row).toHaveCount(0);
 	});
 
 	test('sets a message lifetime', async ({ page }) => {

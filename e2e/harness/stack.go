@@ -311,3 +311,17 @@ func waitHealthy(ctx context.Context, base string) error {
 	}
 	return last
 }
+
+// MakeThreadCleanupDue moves a thread cleanup rule's next sweep into the past.
+func (s *Stack) MakeThreadCleanupDue(ctx context.Context, guildID, channelID string) error {
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE thread_cleanups SET next_sweep_at = now() - interval '1 minute'
+		WHERE guild_id = $1 AND channel_id = $2`, guildID, channelID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return errors.New("no thread cleanup rule")
+	}
+	return nil
+}

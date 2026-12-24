@@ -109,6 +109,24 @@ export const helpSets: HelpSet[] = [
 				]
 			},
 			{
+				id: 'thread-cleanup',
+				title: 'Thread Cleanup',
+				body: [
+					'Tidies up threads and forum posts nobody has posted in for a while. Set it per channel in the dashboard, or with /thread-cleanup.',
+					{
+						items: [
+							'Choose how long a thread can sit idle, from 1 hour to 365 days.',
+							'Archive hides a thread until someone posts in it.',
+							'Close archives and locks it, so only moderators can reopen it.',
+							'Delete removes it for good. The first check is 10 minutes after you save, so you can call it off.',
+							'Close and delete also cover threads Discord already archived. Pinned forum posts are left alone.',
+							'The bot needs the Manage Threads and Send Messages in Threads permissions. Each cleanup is listed in the mod log channel.'
+						]
+					},
+					shot('threads', 'Thread cleanup settings for a channel, an idle time, and what happens to idle threads'),
+				]
+			},
+			{
 				id: 'logging',
 				title: 'Logging',
 				body: [

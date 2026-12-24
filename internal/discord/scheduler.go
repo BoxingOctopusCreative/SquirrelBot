@@ -28,6 +28,7 @@ func (b *Bot) scheduledJobs() []scheduledJob {
 		{"purges", b.RunDuePurges},
 		{"message lifetimes", b.RunDueExpiries},
 		{"self-destruct", b.RunSelfDestructs},
+		{"thread cleanup", b.RunDueThreadCleanups},
 		{"voice xp", b.awardVoiceXP},
 		{"escalations", b.expireEscalations},
 		{"command timers", b.sendDueCommandTimers},

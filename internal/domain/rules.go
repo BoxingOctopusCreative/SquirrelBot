@@ -17,6 +17,7 @@ const (
 	PermManageGuild     int64 = 1 << 5
 	PermManageMessages  int64 = 1 << 13
 	PermManageRoles     int64 = 1 << 28
+	PermManageThreads   int64 = 1 << 34
 	PermModerateMembers int64 = 1 << 40
 )
 

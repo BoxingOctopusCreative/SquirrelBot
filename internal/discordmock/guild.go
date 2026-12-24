@@ -27,6 +27,8 @@ func (s *Server) guildRoute(w http.ResponseWriter, r *http.Request, parts []stri
 		return
 	}
 	switch parts[1] {
+	case "threads":
+		s.activeThreads(w, guildID)
 	case "channels":
 		s.guildChannels(w, r, guildID)
 	case "roles":
@@ -285,7 +287,7 @@ func (s *Server) channelList(guildID string) []any {
 	defer s.mu.Unlock()
 	out := []any{}
 	for _, channel := range s.channels {
-		if channel.guildID == guildID {
+		if channel.guildID == guildID && channel.thread == nil {
 			out = append(out, channel.json())
 		}
 	}

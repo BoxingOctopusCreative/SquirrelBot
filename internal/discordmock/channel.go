@@ -23,6 +23,13 @@ func (s *Server) channelRoute(w http.ResponseWriter, r *http.Request, parts []st
 		s.oneChannel(w, r, channelID)
 		return
 	}
+	if len(parts) == 4 && parts[1] == "threads" && parts[2] == "archived" && r.Method == http.MethodGet {
+		if s.rejectChannel(w, channelID) {
+			return
+		}
+		s.archivedThreads(w, channelID, parts[3] == "private", r.URL.Query())
+		return
+	}
 	if parts[1] != "messages" {
 		s.miss(w, r)
 		return
@@ -79,10 +86,18 @@ func (s *Server) oneChannel(w http.ResponseWriter, r *http.Request, channelID st
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Unknown Channel", "code": 10003})
 		return
 	}
+	if parent := s.channels[channel.parentID]; channel.thread != nil && r.Method != http.MethodGet && parent != nil && parent.forbidden {
+		writeJSON(w, http.StatusForbidden, map[string]any{"message": "Missing Permissions", "code": 50013})
+		return
+	}
 	switch r.Method {
 	case http.MethodGet:
 		writeJSON(w, http.StatusOK, channel.json())
 	case http.MethodPatch:
+		if channel.thread != nil {
+			patchThread(w, r, channel)
+			return
+		}
 		var body struct {
 			Name             string  `json:"name"`
 			ParentID         *string `json:"parent_id"`
@@ -420,10 +435,21 @@ func collectLabels(value any, labels *[]string) {
 }
 
 func (c *channelState) json() map[string]any {
-	return map[string]any{
+	out := map[string]any{
 		"id": c.id, "guild_id": c.guildID, "name": c.name, "type": c.kind,
 		"parent_id": c.parentID, "rate_limit_per_user": c.rateLimit,
 	}
+	if c.thread != nil {
+		out["last_message_id"] = c.thread.lastMessageID
+		out["thread_metadata"] = map[string]any{
+			"archived": c.thread.archived, "locked": c.thread.locked,
+			"archive_timestamp": c.thread.changed.Format(time.RFC3339Nano), "auto_archive_duration": 1440,
+		}
+		if c.thread.pinned {
+			out["flags"] = 1 << 1
+		}
+	}
+	return out
 }
 
 func snowflakeLess(a, b string) bool {
