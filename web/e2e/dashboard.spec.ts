@@ -77,11 +77,15 @@ test.describe('signed out', () => {
 		await expect(commands).toContainText('!');
 		await expect(commands).not.toContainText('/warn');
 		await expect(commands.getByRole('heading', { level: 4, name: 'Script Assistant' })).toBeVisible();
+		await expect(commands.locator('pre .tok-comment').first()).toHaveText('-- !hello');
+		await expect(commands.locator('pre', { hasText: 'liquid(' }).locator('.tok-key', { hasText: '{% if' })).toHaveCount(1);
+		await expect(commands.locator('li code', { hasText: 'argsText' }).or(commands.locator('p code', { hasText: 'argsText' }))).toHaveCSS('font-family', /IBM Plex Mono/);
+		await expect(page.locator('.help-function :is(p, li)').filter({ hasText: '`' })).toHaveCount(0);
 		await expect(commands).toContainText('Edit on a saved command opens it in the assistant for troubleshooting.');
 
 		const toc = page.getByRole('navigation', { name: 'Table of contents' });
 		const hrefs = await toc.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-		expect(hrefs).toHaveLength(30);
+		expect(hrefs).toHaveLength(38);
 		for (const href of hrefs) {
 			await toc.locator(`a[href="${href}"]`).click();
 			await expect(page.locator(href ?? '')).toBeInViewport();
@@ -169,6 +173,9 @@ test.describe('signed out', () => {
 			'confessions',
 			'support-tickets',
 			'commands',
+			'commands-first',
+			'commands-liquid',
+			'commands-assistant',
 			'self-hosting',
 			'self-host-docker',
 			'self-host-compose',

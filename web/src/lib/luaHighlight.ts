@@ -133,12 +133,12 @@ function endQuoted(source: string, start: number): { index: number; closed: bool
 	return { index: source.length, closed: false };
 }
 
-// pushString marks {{ ... }} inside a string, since liquid() fills those in.
+// pushString marks {{ ... }} and {% ... %} inside a string, since liquid() fills those in.
 function pushString(tokens: LuaToken[], text: string) {
 	let i = 0;
 	while (i < text.length) {
-		const open = text.indexOf('{{', i);
-		const close = open === -1 ? -1 : text.indexOf('}}', open + 2);
+		const open = i + text.slice(i).search(/\{[{%]/);
+		const close = open < i ? -1 : text.indexOf(text[open + 1] === '%' ? '%}' : '}}', open + 2);
 		if (close === -1) {
 			push(tokens, text.slice(i), 'string');
 			return;
