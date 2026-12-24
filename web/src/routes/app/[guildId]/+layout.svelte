@@ -31,6 +31,7 @@
 				['/cases', 'Moderation Log'],
 				['/automod', 'Automod'],
 				['/purges', 'Timed Channel Purge'],
+				['/threads', 'Thread Cleanup'],
 				['/logging', 'Logging'],
 				['/escalations', 'Admin Firecall Access']
 			]

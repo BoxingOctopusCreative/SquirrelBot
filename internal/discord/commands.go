@@ -22,6 +22,14 @@ func commandDefs() []*discordgo.ApplicationCommand {
 			ChannelTypes: []discordgo.ChannelType{discordgo.ChannelTypeGuildText, discordgo.ChannelTypeGuildNews},
 		}
 	}
+	threadChannel := func(desc string) *discordgo.ApplicationCommandOption {
+		return &discordgo.ApplicationCommandOption{
+			Type: discordgo.ApplicationCommandOptionChannel, Name: "channel", Description: desc, Required: true,
+			ChannelTypes: []discordgo.ChannelType{
+				discordgo.ChannelTypeGuildText, discordgo.ChannelTypeGuildNews, discordgo.ChannelTypeGuildForum, discordgo.ChannelTypeGuildMedia,
+			},
+		}
+	}
 	role := func(name, desc string, required bool) *discordgo.ApplicationCommandOption {
 		return &discordgo.ApplicationCommandOption{Type: discordgo.ApplicationCommandOptionRole, Name: name, Description: desc, Required: required}
 	}
@@ -64,6 +72,24 @@ func commandDefs() []*discordgo.ApplicationCommand {
 			integer("count", "How many messages, up to 100", true, 1, 100)),
 		cmd("slowmode", "Set how slowly people can talk in this channel",
 			integer("seconds", "Seconds between messages. 0 turns slowmode off", true, 0, 21600)),
+		cmd("thread-cleanup", "Archive, close, or delete threads and forum posts nobody uses",
+			sub("set", "Clean up idle threads in a channel or forum",
+				threadChannel("Channel or forum to watch"),
+				&discordgo.ApplicationCommandOption{
+					Type: discordgo.ApplicationCommandOptionString, Name: "idle",
+					Description: "How long without a message, such as 36h, 7d, or 2w", Required: true, MaxLength: 20,
+				},
+				&discordgo.ApplicationCommandOption{
+					Type: discordgo.ApplicationCommandOptionString, Name: "action", Description: "What to do with an idle thread", Required: true,
+					Choices: []*discordgo.ApplicationCommandOptionChoice{
+						{Name: "Archive: anyone can reopen it by posting", Value: domain.ThreadArchive},
+						{Name: "Close: only moderators can reopen it", Value: domain.ThreadClose},
+						{Name: "Delete: gone for good", Value: domain.ThreadDelete},
+					},
+				}),
+			sub("remove", "Stop cleaning up a channel or forum",
+				threadChannel("Channel or forum to leave alone")),
+			sub("list", "Show the channels with thread cleanup")),
 		cmd("announce", "Post or schedule a mod team announcement",
 			channel("channel", "Where to post it", true),
 			text("title", "Announcement title", true),

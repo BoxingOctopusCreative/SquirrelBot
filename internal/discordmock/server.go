@@ -120,8 +120,18 @@ type channelState struct {
 	rateLimit  int
 	forbidden  bool
 	overwrites map[string]permBits
+	// thread is set for a thread or forum post.
+	thread *threadState
 	// recipient is the user a DM channel was opened with.
 	recipient string
+}
+
+type threadState struct {
+	lastMessageID string
+	archived      bool
+	locked        bool
+	pinned        bool
+	changed       time.Time
 }
 
 type permBits struct {
@@ -275,6 +285,52 @@ func (s *Server) AddMessageAt(channelID, authorID, content string, at time.Time,
 		timestamp: at.UTC(), bot: bot, pinned: pinned,
 	}
 	return id
+}
+
+// Thread is a thread or forum post stored by the mock.
+type Thread struct {
+	Name     string
+	Private  bool
+	Archived bool
+	Locked   bool
+	Pinned   bool
+	// LastPost is when the newest message was sent.
+	LastPost time.Time
+	// Changed is when the thread was last archived or reopened. Zero means at LastPost.
+	Changed time.Time
+}
+
+// AddThread stores a thread under a channel and returns its id.
+func (s *Server) AddThread(guildID, parentID string, thread Thread) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := s.messageID(thread.LastPost.Add(-time.Hour))
+	kind := 11
+	if thread.Private {
+		kind = 12
+	}
+	if thread.Changed.IsZero() {
+		thread.Changed = thread.LastPost
+	}
+	s.channels[id] = &channelState{
+		id: id, guildID: guildID, name: thread.Name, kind: kind, parentID: parentID,
+		thread: &threadState{
+			lastMessageID: s.messageID(thread.LastPost), archived: thread.Archived, locked: thread.Locked,
+			pinned: thread.Pinned, changed: thread.Changed.UTC(),
+		},
+	}
+	return id
+}
+
+// ThreadStatus reports whether a thread still exists, and its archived and locked flags.
+func (s *Server) ThreadStatus(id string) (exists, archived, locked bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	channel := s.channels[id]
+	if channel == nil || channel.thread == nil {
+		return false, false, false
+	}
+	return true, channel.thread.archived, channel.thread.locked
 }
 
 // ChannelByName finds a guild channel by its stored name.

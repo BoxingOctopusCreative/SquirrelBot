@@ -29,6 +29,7 @@ export type Guild = {
 	announcementsEnabled: boolean;
 	reactionsEnabled: boolean;
 	purgeEnabled: boolean;
+	threadCleanupEnabled: boolean;
 	updatedAt: string;
 };
 
@@ -74,6 +75,20 @@ export type SelfDestruct = {
 	removed: number;
 	error: string;
 };
+export type ThreadAction = 'archive' | 'close' | 'delete';
+export type ThreadCleanup = {
+	channelId: string;
+	action: ThreadAction;
+	idle: string;
+	idleSeconds: number;
+	idleLabel: string;
+	state: 'paused' | 'active' | 'missing';
+	nextSweepAt: string;
+	lastSweepAt?: string | null;
+	handled: number;
+	error: string;
+};
+export type ThreadCleanupPage = { enabled: boolean; channels: Channel[]; rules: ThreadCleanup[] };
 export type Role = { id: string; name: string; position: number; managed: boolean };
 
 export type Gate = {

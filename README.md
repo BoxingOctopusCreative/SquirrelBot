@@ -14,6 +14,8 @@ Starboard reposts a message after enough reactions of the emoji an admin picks. 
 
 Levels track XP from chat. The default is 15 to 25 XP per message, and one grant per 60 seconds. Level 1 is 100 XP, level 2 is 255, and level 10 is 4,675, the same Mee6 curve Carl-bot uses. A server can blacklist channels and roles, turn on voice XP, post a level-up message, and grant a role at a level. Voice XP is once a minute, and only while two people are in the channel. Deafened members and the AFK channel do not earn it. `/rank` and `/leaderboard` are open to everyone. `/level` adds XP, sets a level, resets one member, backs up and clears the server, restores that backup, or shows the last 25 level ups. Manage Server is required for `/level`.
 
+Thread cleanup watches the channels and forums a moderator picks, in the dashboard or with `/thread-cleanup`. Each one has an idle time, from 1 hour to 365 days, and an action for threads with no message in that long. Archive hides a thread until someone posts in it. Close archives and locks it, so only moderators can reopen it. Delete removes it for good. Close and delete also cover threads Discord already archived by itself. Pinned forum posts are left alone. A delete rule waits 10 minutes before its first check, and each cleanup is listed in the mod log channel.
+
 Anonymous confessions start with `/confession`, or with the Submit a Confession button on an approved post. That button opens a form for the text and an optional file. The note goes to a review channel, tags the mod role, and shows Approve and Reject. An approved note is posted in the confessions channel without the author's name, with the same button for the next person. A review channel created from the dashboard is hidden from members. Moderators choose either channel in the dashboard, or with `/confession-review` and `/confession-channel`.
 
 A server can offer more than one ticket channel, each with its own purpose. Support tickets start from a panel posted in a channel the server chooses. Open a ticket asks for a subject and what the member needs, then opens a private channel under that channel's category for that member and that channel's support role. The mod role and admin role can manage tickets too. Staff claim a ticket, then close it with a reason. Closing saves a transcript in the dashboard, including the ticket channel name and purpose captured when it was opened, posts a copy in the transcript channel, and deletes the ticket channel ten seconds later. Reopen before then puts the ticket back. Put the bot's role above the support role.
@@ -29,10 +31,10 @@ Three jobs get extra attention:
 1. Create an application and a bot at the Discord developer portal.
 2. Turn on the **Server Members Intent** and the **Message Content Intent**.
 3. Add this redirect: `{PUBLIC_URL}/auth/discord/callback`. The public Terms of Service are at `{PUBLIC_URL}/terms`. The public Privacy Policy is at `{PUBLIC_URL}/privacy`. Discord application verification asks for both URLs.
-4. Sign in from the dashboard. Discord signs you in and lists servers where SquirrelBot is already installed and you have Manage Server, or a role saved under Access. Someone with Manage Server chooses those roles. Use Add a server when you want Discord to install the bot on another server you manage. The permission integer is `1099847429206` (view channels, send messages, embed links, attach files, read history, mention roles, manage messages, manage channels, add reactions, change nickname, kick, ban, manage roles, and moderate members). Change Nickname lets the bot use a display name on that server. Mention roles lets a confession tag the mod role. Attach files lets an approved confession keep an uploaded file. Add the server again if an older invite is missing either permission. The same install, without signing in, is:
+4. Sign in from the dashboard. Discord signs you in and lists servers where SquirrelBot is already installed and you have Manage Server, or a role saved under Access. Someone with Manage Server chooses those roles. Use Add a server when you want Discord to install the bot on another server you manage. The permission integer is `1391905205334` (view channels, send messages, embed links, attach files, read history, mention roles, manage messages, manage channels, add reactions, change nickname, kick, ban, manage roles, moderate members, manage threads, and send messages in threads). Change Nickname lets the bot use a display name on that server. Mention roles lets a confession tag the mod role. Attach files lets an approved confession keep an uploaded file. Manage threads and send messages in threads let thread cleanup archive, close, and delete threads. Add the server again if an older invite is missing any of these. The same install, without signing in, is:
 
 ```text
-https://discord.com/oauth2/authorize?client_id=CLIENT_ID&permissions=1099847429206&integration_type=0&scope=bot%20applications.commands
+https://discord.com/oauth2/authorize?client_id=CLIENT_ID&permissions=1391905205334&integration_type=0&scope=bot%20applications.commands
 ```
 
 Put the bot's role above every role it assigns. Escalation only grants roles on the allowlist.
@@ -44,6 +46,7 @@ Slash commands:
 | `/warn` `/kick` `/ban` `/timeout` `/untimeout` | Punish a member and record a case |
 | `/cases` | Show the last cases for a member |
 | `/purge` `/slowmode` | Clean a channel or set its slowmode |
+| `/thread-cleanup` | Archive, close, or delete idle threads and forum posts in a channel, or list the channels that have it |
 | `/announce` | Post or schedule a mod team announcement |
 | `/escalate` `/deescalate` `/escalations` | Lend an allowlisted role, end it, or list who has one |
 | `/confession` | Send an anonymous confession for moderators to review |

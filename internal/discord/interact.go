@@ -158,6 +158,8 @@ func (b *Bot) routeCommand(s *discordgo.Session, i *discordgo.InteractionCreate)
 		b.cases(s, i)
 	case "purge":
 		b.purge(s, i)
+	case "thread-cleanup":
+		b.threadCleanupCommand(s, i)
 	case "slowmode":
 		b.slowmode(s, i)
 	case "announce":
