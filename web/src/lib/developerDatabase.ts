@@ -225,7 +225,8 @@ export const databasePage: DeveloperPage = {
 						]
 					}
 				},
-				'When the bot is removed from a server, its data stays, and is there if the bot comes back. To erase a server, delete its row in `guilds`.'
+				{ heading: 'After the Bot Is Removed', id: 'database-removed' },
+				'Removing the bot from a server deletes nothing. Its settings and records stay for good, and are there if the bot comes back. No job cleans them up, and no column says that the bot has left. The queries at the end of this page help you find and erase those servers.'
 			]
 		},
 		{
@@ -237,7 +238,7 @@ export const databasePage: DeveloperPage = {
 					items: [
 						'`sessions` holds Discord tokens, encrypted with AES-GCM. The key comes from `SESSION_SECRET` and is not in the database.',
 						'`sessions.id` is not encrypted.',
-						'`confessions` keeps the author of every confession, including the ones posted without a name.',
+						'`confessions` keeps the author\'s id and name for every confession, approved or rejected, with no end date. The public post has no name on it, but this table does.',
 						'`message_cache` and `tickets.transcript` hold what members wrote, in plain text.',
 						'`mod_cases` and `birthdays` hold personal details.'
 					]
@@ -329,10 +330,25 @@ SELECT 'command_timers', count(*), min(next_at)
 FROM command_timers
 WHERE next_at < now() - interval '5 minutes';`
 				},
+				'Which servers might the bot have left? It sets `updated_at` for each of its servers when it connects, so a time before the last restart is a good hint. Check in Discord before you erase one.',
+				{
+					lang: 'sql',
+					code: `SELECT id, name, updated_at
+FROM guilds
+ORDER BY updated_at
+LIMIT 20;`
+				},
 				'Erase everything about one server. This cannot be undone, so remove the bot from the server and take a backup first.',
 				{
 					lang: 'sql',
 					code: `DELETE FROM guilds WHERE id = '123456789012345678';`
+				},
+				'Clear the authors of confessions decided more than 90 days ago. The text and the decision stay. This cannot be undone. It does not change the review and log posts in Discord, which still show the author.',
+				{
+					lang: 'sql',
+					code: `UPDATE confessions
+SET author_id = '', author_name = ''
+WHERE status <> 'pending' AND decided_at < now() - interval '90 days';`
 				}
 			]
 		}
