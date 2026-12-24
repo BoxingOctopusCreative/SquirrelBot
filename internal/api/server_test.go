@@ -84,3 +84,44 @@ func TestInlineScriptCSP(t *testing.T) {
 		t.Fatalf("policy %s missing %s", policy, want)
 	}
 }
+
+// Every public page has to open signed out, even when an asset folder has the same name.
+func TestPublicPagesOpenDirectly(t *testing.T) {
+	dir := t.TempDir()
+	const page = "<html>dashboard</html>"
+	if err := os.WriteFile(filepath.Join(dir, "200.html"), []byte(page), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pages := []string{"/about", "/help", "/developer-guide", "/developer-guide/how-it-works", "/terms", "/privacy"}
+	for _, path := range pages {
+		if err := os.MkdirAll(filepath.Join(dir, path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "help", "levels.png"), []byte("image"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	server := New(config.Config{
+		PublicURL:     "http://localhost:8080",
+		SessionSecret: "0123456789abcdef0123456789abcdef",
+		WebDir:        dir,
+	}, nil, nil, nil)
+	want := map[string]string{"/": page, "/help/levels.png": "image"}
+	for _, path := range pages {
+		want[path] = page
+		want[path+"/"] = page
+	}
+	for path, content := range want {
+		res, err := server.app.Test(httptest.NewRequest(http.MethodGet, path, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != http.StatusOK || string(body) != content {
+			t.Errorf("%s: status %d, body %q", path, res.StatusCode, body)
+		}
+	}
+}
