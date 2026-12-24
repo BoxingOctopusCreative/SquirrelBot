@@ -1,12 +1,13 @@
 import type { CodeLang } from '#lib/codeHighlight';
 import type { Diagram } from '#lib/diagram';
 
-/** Text in a string or a list item can mark code with backticks. */
+/** Text in a string, a list item, or a table row can mark code with backticks. */
 export type HelpBlock =
 	| string
 	| { heading: string; id: string }
 	| { code: string; lang: CodeLang }
 	| { items: string[] }
+	| { table: { head: string[]; rows: string[][] } }
 	| { diagram: Diagram }
 	| { text: string; link: string; href: string }
 	| { src: string; alt: string };
@@ -308,6 +309,7 @@ export const helpSets: HelpSet[] = [
 							'A confession can include text and an optional file. A poll asks for a question and choices. A reply sends a reply.',
 							'Each one goes to that room\'s review channel and tags the mod role. Moderators approve or reject it.',
 							'An approved note is posted without the author\'s name. The buttons stay on the newest post.',
+							'SquirrelBot saves who sent each confession, approved or not, and does not delete that record on its own.',
 							'The log channel keeps each decision, including who sent it. A review or log channel created from the dashboard is hidden from members.',
 							'With more than one room, pass the room name to `/confession-review`, `/confession-channel`, and `/confession-log`.'
 						]

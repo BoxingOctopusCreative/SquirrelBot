@@ -1,4 +1,5 @@
 import type { Diagram } from '#lib/diagram';
+import { databasePage } from '#lib/developerDatabase';
 import type { HelpBlock, HelpFunction } from '#lib/help';
 
 /** One page of the guide, at /developer-guide/slug. */
@@ -462,20 +463,13 @@ react("👍")`
 				id: 'database',
 				title: 'Database',
 				body: [
-					'Migrations are numbered SQL files in `internal/db/migrations`. They are built into the binary and applied in order at startup, each in its own transaction.',
-					{
-						items: [
-							'Never edit a migration that has been merged. Add a new one with the next number.',
-							'There are no down migrations. Undo a change with another migration.',
-							'Discord ids are `TEXT`. They are larger than JavaScript can hold as a number.',
-							'Tables that belong to a server reference `guilds (id)` with `ON DELETE CASCADE`.',
-							'Simple on and off settings are columns on `guilds`. Lists, such as rules per channel, get a table.'
-						]
-					}
+					'Postgres holds everything that has to survive a restart. Only `internal/store` queries it, and new migrations are applied each time the bot starts.',
+					{ text: 'The tables, how to change them, and how to look after them are in', link: 'Database', href: '/developer-guide/database' }
 				]
 			}
 		]
 	},
+	databasePage,
 	{
 		slug: 'build-a-feature',
 		title: 'Build a Feature',
