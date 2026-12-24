@@ -1,26 +1,16 @@
 import type { Diagram } from '#lib/diagram';
 import { databasePage } from '#lib/developerDatabase';
-import type { HelpBlock, HelpFunction } from '#lib/help';
+import type { Guide, GuidePage } from '#lib/guide';
+import type { HelpBlock } from '#lib/help';
 
 /** One page of the guide, at /developer-guide/slug. */
-export type DeveloperPage = {
-	slug: string;
-	title: string;
-	intro: string;
-	functions: HelpFunction[];
-};
-
-export const developerIntro = 'How SquirrelBot is put together, and how to change it.';
-
-export function developerHref(slug = ''): string {
-	return slug === '' ? '/developer-guide' : `/developer-guide/${slug}`;
-}
+export type DeveloperPage = GuidePage;
 
 function diagram(value: Diagram): HelpBlock {
 	return { diagram: value };
 }
 
-export const developerPages: DeveloperPage[] = [
+const pages: DeveloperPage[] = [
 	{
 		slug: 'getting-started',
 		title: 'Getting Started',
@@ -751,3 +741,10 @@ npm --prefix web run e2e`
 		]
 	}
 ];
+
+export const developerGuide: Guide = {
+	title: 'Developer Guide',
+	root: '/developer-guide',
+	intro: 'How SquirrelBot is put together, and how to change it.',
+	pages
+};

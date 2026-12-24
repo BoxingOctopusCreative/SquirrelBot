@@ -1,5 +1,6 @@
 import type { CodeLang } from '#lib/codeHighlight';
 import type { Diagram } from '#lib/diagram';
+import { guideHref, type Guide, type GuidePage } from '#lib/guide';
 
 /** Text in a string, a list item, or a table row can mark code with backticks. */
 export type HelpBlock =
@@ -18,22 +19,15 @@ export type HelpFunction = {
 	body: HelpBlock[];
 };
 
-export type HelpSet = {
-	id: string;
-	title: string;
-	functions: HelpFunction[];
-};
-
-export const helpIntro = 'What SquirrelBot can do on a server. The same page for every server.';
-
 function shot(name: string, alt: string): HelpBlock {
 	return { src: `/help/${name}.png`, alt };
 }
 
-export const helpSets: HelpSet[] = [
+const pages: GuidePage[] = [
 	{
-		id: 'set-server',
+		slug: 'server',
 		title: 'Server',
+		intro: 'Set how the bot looks on your server, and who can open the dashboard.',
 		functions: [
 			{
 				id: 'server-profile',
@@ -63,12 +57,13 @@ export const helpSets: HelpSet[] = [
 		]
 	},
 	{
-		id: 'set-moderation',
+		slug: 'moderation',
 		title: 'Moderation',
+		intro: 'Warn and ban, filter messages, tidy up channels, and keep a record of it all.',
 		functions: [
 			{
 				id: 'moderation',
-				title: 'Moderation',
+				title: 'Moderation Commands',
 				body: [
 					'Each action records a case. A case names the action, the member, who did it, and the reason.',
 					{
@@ -167,8 +162,9 @@ export const helpSets: HelpSet[] = [
 		]
 	},
 	{
-		id: 'set-members',
+		slug: 'members',
 		title: 'Members',
+		intro: 'Greet people, collect introductions, and screen new members.',
 		functions: [
 			{
 				id: 'welcome',
@@ -227,8 +223,9 @@ export const helpSets: HelpSet[] = [
 		]
 	},
 	{
-		id: 'set-community',
+		slug: 'community',
 		title: 'Community',
+		intro: 'Announcements, reaction roles, levels, confessions, and support tickets.',
 		functions: [
 			{
 				id: 'announcements',
@@ -336,14 +333,26 @@ export const helpSets: HelpSet[] = [
 					},
 					shot('tickets', 'Support tickets page with ticket channels, the panel, and saved transcripts'),
 				]
-			},
+			}
+		]
+	},
+	{
+		slug: 'commands',
+		title: 'Commands',
+		intro: 'Make your own commands, with samples you can copy.',
+		functions: [
 			{
 				id: 'commands',
-				title: 'Commands',
+				title: 'What a Command Can Do',
 				body: [
 					'Write your own commands in the dashboard. A command is a short script in Lua 5.1. It can answer, send an embed, message a member, give a role, or start a reminder.',
-					shot('commands', 'Custom commands editor, with the reply, reactions, and roles a command can use'),
-					{ heading: 'Your First Command', id: 'commands-first' },
+					shot('commands', 'Custom commands editor, with the reply, reactions, and roles a command can use')
+				]
+			},
+			{
+				id: 'commands-first',
+				title: 'Your First Command',
+				body: [
 					'Name the command `hello`, paste this script, and save it. Two dashes start a comment, which the bot skips.',
 					{
 						lang: 'lua',
@@ -360,8 +369,13 @@ reply("Hi " .. author.displayName .. ", welcome to " .. guild.name .. "!")`
 							'`author` is the member who ran the command. It has `author.name`, `author.displayName`, `author.id`, and `author.roleIds`.',
 							'`guild` is the server. It has `guild.name` and `guild.id`. `channelId` and `prefix` are there too.'
 						]
-					},
-					{ heading: 'Arguments', id: 'commands-arguments' },
+					}
+				]
+			},
+			{
+				id: 'commands-arguments',
+				title: 'Arguments',
+				body: [
 					'Arguments are the words after the command name. `args[1]` is the first word and `args[2]` is the second. `argsText` holds all of them as one piece of text.',
 					{
 						lang: 'lua',
@@ -374,8 +388,13 @@ else
   reply(author.displayName .. " rolled " .. math.random(sides) .. "!")
 end`
 					},
-					'An argument is always text. `tonumber` turns it into a number, and `or 6` is used when there is no number.',
-					{ heading: 'Embeds', id: 'commands-embeds' },
+					'An argument is always text. `tonumber` turns it into a number, and `or 6` is used when there is no number.'
+				]
+			},
+			{
+				id: 'commands-embeds',
+				title: 'Embeds',
+				body: [
 					'Give `reply` a table in place of text to send an embed.',
 					{
 						lang: 'lua',
@@ -408,8 +427,13 @@ reply({
     description = "Vote for a film in the movies channel.",
   },
 })`
-					},
-					{ heading: 'Liquid Templates', id: 'commands-liquid' },
+					}
+				]
+			},
+			{
+				id: 'commands-liquid',
+				title: 'Liquid Templates',
+				body: [
 					'Liquid fills blanks in a piece of text, so you do not have to join it with `..`. Put the text between `[[` and `]]`, and pass it to `liquid`.',
 					{
 						lang: 'lua',
@@ -433,8 +457,13 @@ So you play Chess. Nice!`
 							'A template can use `author.name`, `author.display_name`, `author.id`, `args`, `guild.name`, and `prefix`. Any other name makes the command fail.',
 							'Some names differ from Lua. In Liquid it is `author.display_name`, and `args` is the whole text.'
 						]
-					},
-					{ heading: 'Mentions and DMs', id: 'commands-dms' },
+					}
+				]
+			},
+			{
+				id: 'commands-dms',
+				title: 'Mentions and DMs',
+				body: [
 					'`mentions` lists the members the message mentioned. Each has `id`, `name`, and `displayName`. Bots are left out.',
 					{
 						lang: 'lua',
@@ -454,8 +483,13 @@ end`
 							'`dm` takes an embed table too. Each member gets one DM, up to 5 per run.',
 							'Mentions in a reply are not pinged.'
 						]
-					},
-					{ heading: 'Roles and Reactions', id: 'commands-roles' },
+					}
+				]
+			},
+			{
+				id: 'commands-roles',
+				title: 'Roles and Reactions',
+				body: [
 					'Pick the role under Roles this command may change before you save. A script can only change the roles picked there.',
 					{
 						lang: 'lua',
@@ -473,8 +507,13 @@ end`
 							'`addRole` and `removeRole` change the member who ran the command. They take a role name or id.',
 							'`react(emoji)` adds a reaction to the message that ran the command. `delete()` deletes that message.'
 						]
-					},
-					{ heading: 'Reminders and Timers', id: 'commands-timers' },
+					}
+				]
+			},
+			{
+				id: 'commands-timers',
+				title: 'Reminders and Timers',
+				body: [
 					'`remind(wait, text)` sends the member one DM after a wait.',
 					{
 						lang: 'lua',
@@ -510,8 +549,13 @@ end`
 							'Timers only DM the member who started them. A member can run up to 10 timers in a server.',
 							'A timer ends when its member leaves or turns off DMs, when the command is deleted, or when someone presses Stop Timers on the Commands page.'
 						]
-					},
-					{ heading: 'Limits', id: 'commands-limits' },
+					}
+				]
+			},
+			{
+				id: 'commands-limits',
+				title: 'Limits',
+				body: [
 					{
 						items: [
 							'A script stops after 200 ms or when it uses too much memory, and the command reports that it failed.',
@@ -520,8 +564,13 @@ end`
 							'Start your own variables with `local`. Without it, the command fails.',
 							'An older command that is plain text still sends that text until it is saved again.'
 						]
-					},
-					{ heading: 'Script Assistant', id: 'commands-assistant' },
+					}
+				]
+			},
+			{
+				id: 'commands-assistant',
+				title: 'Script Assistant',
+				body: [
 					'The Commands page has a chat that writes command scripts for you. Describe what the command should do, and it answers with a script and a short note on how to use it.',
 					{
 						items: [
@@ -540,8 +589,9 @@ end`
 		]
 	},
 	{
-		id: 'set-run',
+		slug: 'run-it-yourself',
 		title: 'Run It Yourself',
+		intro: 'Host your own copy of the bot, or help build it.',
 		functions: [
 			{
 				id: 'self-hosting',
@@ -704,4 +754,29 @@ spec:
 
 export function helpHeadings(body: HelpBlock[]): { id: string; title: string }[] {
 	return body.flatMap((piece) => (typeof piece === 'object' && 'heading' in piece ? [{ id: piece.id, title: piece.heading }] : []));
+}
+
+export const helpGuide: Guide = {
+	title: 'Help',
+	root: '/help',
+	intro: 'What SquirrelBot can do on a server. It works the same on every server.',
+	pages
+};
+
+/** Links to a whole group from when Help was one page. */
+const oldGroups: Record<string, string> = {
+	'set-server': 'server',
+	'set-moderation': 'moderation',
+	'set-members': 'members',
+	'set-community': 'community',
+	'set-run': 'run-it-yourself'
+};
+
+/** Where a heading on the old single page is now, so links people saved or shared still work. */
+export function movedHelpHref(id: string): string | undefined {
+	if (Object.hasOwn(oldGroups, id)) return guideHref(helpGuide, oldGroups[id]);
+	const page = pages.find((item) =>
+		item.functions.some((section) => section.id === id || helpHeadings(section.body).some((heading) => heading.id === id))
+	);
+	return page && `${guideHref(helpGuide, page.slug)}#${id}`;
 }

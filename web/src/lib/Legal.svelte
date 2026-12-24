@@ -10,6 +10,12 @@
 		children
 	}: { title: string; intro?: string | null; section?: string; children: Snippet } = $props();
 	let path = $derived(page.url.pathname);
+
+	/** A guide's link is the current page on its first page, and marked on the pages inside it. */
+	function inGuide(root: string): 'page' | 'true' | undefined {
+		if (path === root) return 'page';
+		return path.startsWith(`${root}/`) ? 'true' : undefined;
+	}
 </script>
 
 <svelte:head><title>{section ? `${title} - ${section}` : title} - SquirrelBot</title></svelte:head>
@@ -19,8 +25,8 @@
 		<a class="brand" href="/"><img src="/squirrelbot_brandkit_wide.svg" alt="SquirrelBot" width="240" /></a>
 		<nav class="legal-nav" aria-label="Site pages">
 			<a href="/about" aria-current={path === '/about' ? 'page' : undefined}>About</a>
-			<a href="/help" aria-current={path === '/help' ? 'page' : undefined}>Help</a>
-			<a href="/developer-guide" aria-current={path === '/developer-guide' ? 'page' : path.startsWith('/developer-guide/') ? 'true' : undefined}>Developer Guide</a>
+			<a href="/help" aria-current={inGuide('/help')}>Help</a>
+			<a href="/developer-guide" aria-current={inGuide('/developer-guide')}>Developer Guide</a>
 			<a href="/terms" aria-current={path === '/terms' ? 'page' : undefined}>Terms</a>
 			<a href="/privacy" aria-current={path === '/privacy' ? 'page' : undefined}>Privacy</a>
 		</nav>
