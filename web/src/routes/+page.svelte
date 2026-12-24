@@ -49,6 +49,8 @@
 				<span class="legal-sep" aria-hidden="true">|</span>
 				<a href="/help">Help</a>
 				<span class="legal-sep" aria-hidden="true">|</span>
+				<a href="/developer-guide">Developer Guide</a>
+				<span class="legal-sep" aria-hidden="true">|</span>
 				<a href="/terms">Terms of Service</a>
 				<span class="legal-sep" aria-hidden="true">|</span>
 				<a href="/privacy">Privacy Policy</a>
