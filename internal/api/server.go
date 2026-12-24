@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -217,7 +218,7 @@ func (s *Server) routes() {
 
 	if info, err := os.Stat(s.cfg.WebDir); err == nil && info.IsDir() {
 		handler := filesystem.New(filesystem.Config{
-			Root:         http.Dir(s.cfg.WebDir),
+			Root:         webFiles{http.Dir(s.cfg.WebDir)},
 			Browse:       false,
 			Index:        "200.html",
 			NotFoundFile: "200.html",
@@ -234,6 +235,28 @@ func (s *Server) routes() {
 			return handler(c)
 		})
 	}
+}
+
+// webFiles serves the built dashboard. A folder below the root reads as missing, so its
+// path gets the dashboard page. Otherwise a page that shares its name with an asset folder,
+// such as /help, answers 403 when it is opened directly, reloaded, or returned to.
+type webFiles struct{ root http.FileSystem }
+
+func (w webFiles) Open(name string) (http.File, error) {
+	file, err := w.root.Open(name)
+	if err != nil || name == "/" {
+		return file, err
+	}
+	info, err := file.Stat()
+	if err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+	if info.IsDir() {
+		_ = file.Close()
+		return nil, fs.ErrNotExist
+	}
+	return file, nil
 }
 
 func (s *Server) ready(c *fiber.Ctx) error {
