@@ -23,7 +23,9 @@ type linkPreview struct {
 type webPages struct {
 	byPath map[string][]byte
 	// other is for every path without its own preview, such as the dashboard.
-	other []byte
+	other   []byte
+	robots  []byte
+	sitemap []byte
 }
 
 // loadWebPages reads 200.html and link-previews.json from the dashboard build. A build with
@@ -52,7 +54,35 @@ func loadWebPages(webDir, origin string) (webPages, error) {
 			pages.other = page
 		}
 	}
+	pages.robots = []byte("User-agent: *\nDisallow: /api/\nDisallow: /auth/\n\nSitemap: " + origin + "/sitemap.xml\n")
+	pages.sitemap = sitemap(previews, origin)
 	return pages, nil
+}
+
+// sitemap lists every public page for search engines.
+func sitemap(previews []linkPreview, origin string) []byte {
+	var body strings.Builder
+	body.WriteString("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n")
+	for _, preview := range previews {
+		fmt.Fprintf(&body, "\t<url><loc>%s</loc></url>\n", html.EscapeString(origin+preview.Path))
+	}
+	body.WriteString("</urlset>\n")
+	return []byte(body.String())
+}
+
+// missing reports whether path is not a page. The server cannot check paths inside the
+// dashboard, and a build with no previews does not say which pages it has.
+func (p webPages) missing(path string) bool {
+	if len(p.byPath) == 0 || inDashboard(path) {
+		return false
+	}
+	_, ok := p.find(path)
+	return !ok
+}
+
+// inDashboard reports whether path is part of the signed-in dashboard.
+func inDashboard(path string) bool {
+	return path == "/app" || strings.HasPrefix(path, "/app/")
 }
 
 // find returns the page for path, and whether path has a preview of its own.
