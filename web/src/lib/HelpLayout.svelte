@@ -22,7 +22,7 @@
 	let sections: HTMLElement;
 
 	function headings(): HTMLElement[] {
-		return [...document.querySelectorAll<HTMLElement>('.help-sections :is(h2, h3, h4)[id]')];
+		return [...document.querySelectorAll<HTMLElement>('.help-sections :is(h2, h3)[id]')];
 	}
 
 	function mark() {

@@ -311,10 +311,8 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .help-layout { display: flex; flex-direction: column; gap: 1.5rem; }
 .help-sections { min-width: 0; }
 .help-layout h2,
-.help-layout h3,
-.help-layout h4 { scroll-margin-top: 1rem; }
+.help-layout h3 { scroll-margin-top: 1rem; }
 .help-layout h3 { font-size: 1.05rem; margin: 1.1rem 0 0.35rem; }
-.help-layout h4 { font-size: 1rem; margin: 1.35rem 0 0.35rem; }
 .help-code {
 	margin: 0.85rem 0 0;
 	max-width: 100%;
@@ -344,6 +342,8 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .help-pager { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin-top: 2rem; padding-top: 0.8rem; border-top: 1px solid var(--color-line); }
 .help-pager a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .help-pager .next { margin-inline-start: auto; }
+.legal-body .help-topics { list-style: none; display: flex; flex-wrap: wrap; gap: 0 1.25rem; margin: 0.35rem 0 1.25rem; padding: 0; }
+.legal-body .help-topics a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .help-shot { margin: 0.85rem 0; }
 .help-shot img {
 	display: block;
