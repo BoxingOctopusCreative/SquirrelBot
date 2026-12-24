@@ -30,7 +30,7 @@ const keywords: Record<'go' | 'ts' | 'svelte' | 'sql', Set<string>> = {
 const luaKinds: Partial<Record<LuaKind, CodeKind>> = {
 	comment: 'comment',
 	string: 'string',
-	liquid: 'string',
+	liquid: 'key',
 	number: 'flag',
 	keyword: 'keyword',
 	builtin: 'key',

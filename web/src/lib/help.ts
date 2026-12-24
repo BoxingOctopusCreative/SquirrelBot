@@ -72,11 +72,11 @@ export const helpSets: HelpSet[] = [
 					'Each action records a case. A case names the action, the member, who did it, and the reason.',
 					{
 						items: [
-							'/warn, /kick, /ban, and /timeout. A moderator runs these.',
-							'/untimeout ends a timeout.',
-							'/cases shows a member\'s recent cases.',
-							'/purge deletes up to 100 messages from the last 14 days. Someone who can manage messages can run it.',
-							'/slowmode sets how slowly people may talk in a channel. 0 turns it off. Someone who can manage channels, or the admin role, can set it.'
+							'`/warn`, `/kick`, `/ban`, and `/timeout`. A moderator runs these.',
+							'`/untimeout` ends a timeout.',
+							'`/cases` shows a member\'s recent cases.',
+							'`/purge` deletes up to 100 messages from the last 14 days. Someone who can manage messages can run it.',
+							'`/slowmode` sets how slowly people may talk in a channel. 0 turns it off. Someone who can manage channels, or the admin role, can set it.'
 						]
 					}
 				]
@@ -105,7 +105,7 @@ export const helpSets: HelpSet[] = [
 					'Someone who can manage the bot sets these per channel.',
 					{
 						items: [
-							'A schedule clears the channel on a timer. This is separate from /purge, which deletes recent messages once.',
+							'A schedule clears the channel on a timer. This is separate from `/purge`, which deletes recent messages once.',
 							'A message lifetime deletes each message that long after it was posted, including messages already there. Messages older than 14 days stay.',
 							'Self-destructing posts each get a timer when they are posted.',
 							'Posts already in the channel share one timer that starts when you save the setting.'
@@ -118,7 +118,7 @@ export const helpSets: HelpSet[] = [
 				id: 'thread-cleanup',
 				title: 'Thread Cleanup',
 				body: [
-					'Tidies up threads and forum posts nobody has posted in for a while. Set it per channel in the dashboard, or with /thread-cleanup.',
+					'Tidies up threads and forum posts nobody has posted in for a while. Set it per channel in the dashboard, or with `/thread-cleanup`.',
 					{
 						items: [
 							'Choose how long a thread can sit idle, from 1 hour to 365 days.',
@@ -154,9 +154,9 @@ export const helpSets: HelpSet[] = [
 					{
 						items: [
 							'The role has to be on the server\'s allowlist.',
-							'/escalate grants the role.',
-							'/deescalate ends that access early.',
-							'/escalations shows who currently has it.'
+							'`/escalate` grants the role.',
+							'`/deescalate` ends that access early.',
+							'`/escalations` shows who currently has it.'
 						]
 					},
 					shot('escalations', 'Admin firecall access, with the role allowlist and who currently has access'),
@@ -178,7 +178,7 @@ export const helpSets: HelpSet[] = [
 							'Post a welcome message.',
 							'Post a leave message.',
 							'Assign an automatic role.',
-							'Set the prefix for custom commands. The default prefix is !.'
+							'Set the prefix for custom commands. The default prefix is `!`.'
 						]
 					},
 					shot('welcome', 'Welcome settings for join and leave messages, an automatic role, and the command prefix'),
@@ -215,7 +215,7 @@ export const helpSets: HelpSet[] = [
 							'Approval clears the deadline. It can also add one role and remove another. Rejection removes the member. The answers stay on that Discord message and are not saved in the database.',
 							'If no review channel is set, the log channel is used.',
 							'A removed member gets a direct message, an optional warning, and a case. The case does not include the answer.',
-							'A moderator can check the deadline or post the application message with /gate.',
+							'A moderator can check the deadline or post the application message with `/gate`.',
 							'Someone who can manage the bot edits the questionnaire.'
 						]
 					},
@@ -232,7 +232,7 @@ export const helpSets: HelpSet[] = [
 				id: 'announcements',
 				title: 'Announcements',
 				body: [
-					'A moderator, or someone who can manage the bot, posts with /announce.',
+					'A moderator, or someone who can manage the bot, posts with `/announce`.',
 					{
 						items: [
 							'Post now, or schedule it.',
@@ -289,8 +289,8 @@ export const helpSets: HelpSet[] = [
 							'Voice points are awarded once a minute, and only while two people are in the channel.',
 							'Deafened members and the AFK channel do not earn them.',
 							'A server can skip channels and roles, post a level-up message, and grant a role at a level.',
-							'Any member can check a rank or the leaderboard with /rank and /leaderboard while levels are on.',
-							'Changing scores, resetting them, restoring a backup, or listing recent level-ups uses /level. That needs someone who can manage the server, or the admin role.'
+							'Any member can check a rank or the leaderboard with `/rank` and `/leaderboard` while levels are on.',
+							'Changing scores, resetting them, restoring a backup, or listing recent level-ups uses `/level`. That needs someone who can manage the server, or the admin role.'
 						]
 					},
 					shot('levels', 'Levels settings for points, ignored channels, level-up messages, and role rewards'),
@@ -303,13 +303,13 @@ export const helpSets: HelpSet[] = [
 					'A server can have more than one confession room. Each room has its own review channel, confessions channel, and log channel.',
 					{
 						items: [
-							'Any member can submit with /confession, or with the buttons in that room\'s confessions channel.',
+							'Any member can submit with `/confession`, or with the buttons in that room\'s confessions channel.',
 							'Saving the channel posts Submit a confession!, Submit a poll!, and Reply there.',
 							'A confession can include text and an optional file. A poll asks for a question and choices. A reply sends a reply.',
 							'Each one goes to that room\'s review channel and tags the mod role. Moderators approve or reject it.',
 							'An approved note is posted without the author\'s name. The buttons stay on the newest post.',
 							'The log channel keeps each decision, including who sent it. A review or log channel created from the dashboard is hidden from members.',
-							'With more than one room, pass the room name to /confession-review, /confession-channel, and /confession-log.'
+							'With more than one room, pass the room name to `/confession-review`, `/confession-channel`, and `/confession-log`.'
 						]
 					},
 					shot('confessions', 'Confession rooms in the dashboard, with review, confession, and log channels'),
@@ -338,26 +338,186 @@ export const helpSets: HelpSet[] = [
 				id: 'commands',
 				title: 'Commands',
 				body: [
-					'Custom commands use the prefix from Welcome. The default prefix is !.',
+					'Write your own commands in the dashboard. A command is a short script in Lua 5.1. It can answer, send an embed, message a member, give a role, or start a reminder.',
+					shot('commands', 'Custom commands editor, with the reply, reactions, and roles a command can use'),
+					{ heading: 'Your First Command', id: 'commands-first' },
+					'Name the command `hello`, paste this script, and save it. Two dashes start a comment, which the bot skips.',
+					{
+						lang: 'lua',
+						code: `-- !hello
+reply("Hi " .. author.displayName .. ", welcome to " .. guild.name .. "!")`
+					},
+					'Then type this in Discord:',
+					{ lang: 'text', code: '!hello' },
 					{
 						items: [
-							'Members type the prefix, the command name, then any arguments. Mentioning the bot works in place of the prefix, as in @SquirrelBot rules.',
-							'A script is Lua 5.1. reply(text) sends a message. Returning a string does the same.',
-							'reply and dm also take a table for an embed, as in reply({ title = "Rules", description = "Be nice.", color = "#5865F2" }). Use { content = text, embed = {...} } for text and an embed, or embeds = {...} for up to 10. An embed can have title, description, url, color, footer, author, image, thumbnail, timestamp = true, and up to 25 fields of { name, value, inline }.',
-							'liquid(template) fills in the author\'s name, id, display name, the arguments, the server name, and the prefix.',
-							'dm(text) sends a direct message to the member who ran the command. dm(text, user) messages a member mentioned in the command instead. Each member gets one DM, up to 5 per run.',
-							'mentions lists the members the message mentioned, each with id, name, and displayName. Bots are left out.',
-							'remind(wait, text) DMs the member who ran the command once, after a wait such as 30m, 2h, or 1d. every(wait, text) DMs them on repeat until it is stopped. remind waits at least 1 minute and every at least 5. Both take an embed table too.',
-							'stopTimers() stops that member\'s timers for the command, and timers says how many they have running, so one command can start and stop its own reminders. argsText holds everything after the command name as one string.',
-							'Timers only DM the member who started them. A member can run up to 10 timers in a server. A timer ends when its member leaves or turns off DMs, when the command is deleted, or when someone presses Stop Timers on the Commands page.',
-							'react(emoji) and delete() act on the message that ran the command.',
-							'addRole and removeRole change a role an admin allowed for that command.',
-							'Mentions in a reply are not pinged.',
+							'`!` is the default prefix. You can change it under Welcome. Mentioning the bot works too, as in `@SquirrelBot hello`.',
+							'`..` joins two pieces of text.',
+							'`reply(text)` sends one message to the channel. Returning text does the same, as in `return "Hi!"`.',
+							'`author` is the member who ran the command. It has `author.name`, `author.displayName`, `author.id`, and `author.roleIds`.',
+							'`guild` is the server. It has `guild.name` and `guild.id`. `channelId` and `prefix` are there too.'
+						]
+					},
+					{ heading: 'Arguments', id: 'commands-arguments' },
+					'Arguments are the words after the command name. `args[1]` is the first word and `args[2]` is the second. `argsText` holds all of them as one piece of text.',
+					{
+						lang: 'lua',
+						code: `-- !roll 20 picks a number from 1 to 20. !roll on its own uses 6.
+local sides = tonumber(args[1]) or 6
+
+if sides < 2 or sides > 1000 then
+  reply("Pick a number from 2 to 1000.")
+else
+  reply(author.displayName .. " rolled " .. math.random(sides) .. "!")
+end`
+					},
+					'An argument is always text. `tonumber` turns it into a number, and `or 6` is used when there is no number.',
+					{ heading: 'Embeds', id: 'commands-embeds' },
+					'Give `reply` a table in place of text to send an embed.',
+					{
+						lang: 'lua',
+						code: `-- !rules
+reply({
+  title = "Server Rules",
+  description = "Three rules, all short.",
+  color = "#5865F2",
+  fields = {
+    { name = "1. Be kind", value = "No insults or slurs." },
+    { name = "2. Stay on topic", value = "Pick the right channel." },
+    { name = "3. No spam", value = "That includes DMs." },
+  },
+  footer = "Questions? Ask a moderator.",
+})`
+					},
+					{
+						items: [
+							'An embed can have `title`, `description`, `url`, `color`, `footer`, `author`, `image`, `thumbnail`, `timestamp`, and up to 25 `fields`. Add `inline = true` to a field to put it beside the next one.',
+							'`image`, `thumbnail`, and `url` take a link. `timestamp = true` shows the current time.'
+						]
+					},
+					'To send text and an embed together, use `content` and `embed`. For up to 10 embeds, use `embeds` with a list.',
+					{
+						lang: 'lua',
+						code: `reply({
+  content = "Movie night is on!",
+  embed = {
+    title = "Friday at 8 PM",
+    description = "Vote for a film in the movies channel.",
+  },
+})`
+					},
+					{ heading: 'Liquid Templates', id: 'commands-liquid' },
+					'Liquid fills blanks in a piece of text, so you do not have to join it with `..`. Put the text between `[[` and `]]`, and pass it to `liquid`.',
+					{
+						lang: 'lua',
+						code: `-- !intro chess
+reply(liquid([[
+Hi {{ author.display_name }}, welcome to {{ guild.name }}!
+{% if args == "" %}What do you play? Try {{ prefix }}intro chess
+{% else %}So you play {{ args | capitalize }}. Nice!
+{% endif %}]]))`
+					},
+					'When Ada types `!intro chess` in a server called Canopy, the bot answers:',
+					{
+						lang: 'text',
+						code: `Hi Ada, welcome to Canopy!
+So you play Chess. Nice!`
+					},
+					{
+						items: [
+							'`{{ }}` prints a value. `{% %}` holds logic, such as `if` and `else`.',
+							'`|` changes a value before it is printed. `capitalize`, `upcase`, and `downcase` are three of these filters.',
+							'A template can use `author.name`, `author.display_name`, `author.id`, `args`, `guild.name`, and `prefix`. Any other name makes the command fail.',
+							'Some names differ from Lua. In Liquid it is `author.display_name`, and `args` is the whole text.'
+						]
+					},
+					{ heading: 'Mentions and DMs', id: 'commands-dms' },
+					'`mentions` lists the members the message mentioned. Each has `id`, `name`, and `displayName`. Bots are left out.',
+					{
+						lang: 'lua',
+						code: `-- !hug @Birch
+local friend = mentions[1]
+
+if friend then
+  reply(author.displayName .. " hugs " .. friend.displayName .. "!")
+  dm(author.displayName .. " sent you a hug!", friend.id)
+else
+  reply("Mention someone to hug, like " .. prefix .. "hug @Birch")
+end`
+					},
+					{
+						items: [
+							'`dm(text)` messages the member who ran the command. `dm(text, friend.id)` messages a member the command mentioned, and nobody else.',
+							'`dm` takes an embed table too. Each member gets one DM, up to 5 per run.',
+							'Mentions in a reply are not pinged.'
+						]
+					},
+					{ heading: 'Roles and Reactions', id: 'commands-roles' },
+					'Pick the role under Roles this command may change before you save. A script can only change the roles picked there.',
+					{
+						lang: 'lua',
+						code: `-- !gamer gives the role. !gamer off takes it away.
+if args[1] == "off" then
+  removeRole("Gamer")
+  react("👋")
+else
+  addRole("Gamer")
+  react("✅")
+end`
+					},
+					{
+						items: [
+							'`addRole` and `removeRole` change the member who ran the command. They take a role name or id.',
+							'`react(emoji)` adds a reaction to the message that ran the command. `delete()` deletes that message.'
+						]
+					},
+					{ heading: 'Reminders and Timers', id: 'commands-timers' },
+					'`remind(wait, text)` sends the member one DM after a wait.',
+					{
+						lang: 'lua',
+						code: `-- !remindme 2h Take out the trash
+local wait = args[1]
+local note = table.concat(args, " ", 2)
+
+if note == "" then
+  reply("Try " .. prefix .. "remindme 2h Take out the trash")
+else
+  remind(wait, note)
+  reply("Okay, I'll DM you in " .. wait .. ".")
+end`
+					},
+					'`every(wait, text)` repeats until it is stopped. `stopTimers()` stops that member\'s timers for the command, and `timers` says how many they have running.',
+					{
+						lang: 'lua',
+						code: `-- !drinkwater starts reminders. !drinkwater stop ends them.
+if args[1] == "stop" then
+  stopTimers()
+  reply("Okay, no more reminders.")
+elseif timers > 0 then
+  reply("Already on. Use " .. prefix .. "drinkwater stop to end it.")
+else
+  every("1h", "Time to drink some water!")
+  reply("I'll DM you every hour. Use " .. prefix .. "drinkwater stop to end it.")
+end`
+					},
+					{
+						items: [
+							'Write a wait as `30m`, `2h`, `1d`, or `1d12h`. `remind` waits at least 1 minute and `every` at least 5.',
+							'Both take an embed table too. A command can start one timer each time it runs.',
+							'Timers only DM the member who started them. A member can run up to 10 timers in a server.',
+							'A timer ends when its member leaves or turns off DMs, when the command is deleted, or when someone presses Stop Timers on the Commands page.'
+						]
+					},
+					{ heading: 'Limits', id: 'commands-limits' },
+					{
+						items: [
 							'A script stops after 200 ms or when it uses too much memory, and the command reports that it failed.',
+							'A script can call `reply`, `react`, and `delete` once each, and change up to 5 roles.',
+							'Text in a reply or DM can be up to 1,500 characters.',
+							'Start your own variables with `local`. Without it, the command fails.',
 							'An older command that is plain text still sends that text until it is saved again.'
 						]
 					},
-					shot('commands', 'Custom commands editor, with the reply, reactions, and roles a command can use'),
 					{ heading: 'Script Assistant', id: 'commands-assistant' },
 					'The Commands page has a chat that writes command scripts for you. Describe what the command should do, and it answers with a script and a short note on how to use it.',
 					{
@@ -366,10 +526,10 @@ export const helpSets: HelpSet[] = [
 							'The assistant sees the script in the editor, the server prefix, and the roles selected for the command, so it can change what you already have.',
 							'SquirrelBot checks every script it suggests before you see it. It flags Lua newer than 5.1, functions or variables that do not exist in commands, and Liquid that would not fill in. When the check finds something, the assistant gets one try to fix it.',
 							'Use this script puts a suggestion in the script editor below the chat. Nothing is saved until you save the command. Use & save does both in one step; when the command has no name yet, it opens the editor so you can name it first.',
-							'Edit on a saved command opens it in the assistant for troubleshooting. You see the checker\'s report and a test run in the sandbox, and you can test with arguments, such as 20 or a mention. Find and fix the problem asks the assistant to repair it. A test run never sends anything to Discord.',
+							'Edit on a saved command opens it in the assistant for troubleshooting. You see the checker\'s report and a test run in the sandbox, and you can test with arguments, such as `20` or a mention. Find and fix the problem asks the assistant to repair it. A test run never sends anything to Discord.',
 							'The meter in the assistant\'s header shows how much of the model\'s context the chat uses. Compact chat, in the ⋯ menu, replaces a long chat with short notes and the latest script, so answers stay fast. New chat is there too.',
 							'The chat stays in this browser tab and is not saved by SquirrelBot. Each server can send 30 requests every 10 minutes.',
-							'The assistant only appears when the bot\'s operator sets COMMAND_AI_API_KEY. Without it, the script editor opens by itself so you can write scripts by hand.'
+							'The assistant only appears when the bot\'s operator sets `COMMAND_AI_API_KEY`. Without it, the script editor opens by itself so you can write scripts by hand.'
 						]
 					},
 				]
@@ -389,14 +549,14 @@ export const helpSets: HelpSet[] = [
 						items: [
 							'Create an application and a bot in the Discord developer portal.',
 							'Turn on the Server Members Intent and the Message Content Intent.',
-							'The redirect is your dashboard address with /auth/discord/callback on the end. That address is PUBLIC_URL below.',
+							'The redirect is your dashboard address with `/auth/discord/callback` on the end. That address is `PUBLIC_URL` below.',
 							'Put the bot\'s role above every role it assigns.'
 						]
 					},
 					{ heading: 'Docker', id: 'self-host-docker' },
 					'Docker runs the published image. The dashboard listens on port 8080.',
 					{
-						items: ['Point DATABASE_URL at a Postgres you already run.']
+						items: ['Point `DATABASE_URL` at a Postgres you already run.']
 					},
 					{
 						lang: 'shell',
@@ -414,10 +574,10 @@ export const helpSets: HelpSet[] = [
 					{
 						items: [
 							'Copy the example environment file.',
-							'Set PUBLIC_URL to http://localhost:8080.',
+							'Set `PUBLIC_URL` to `http://localhost:8080`.',
 							'Fill in the bot token, the OAuth client id, the OAuth client secret, and a session secret of at least 32 characters.',
-							'Save the file below as docker-compose.yml.',
-							'From the repository root, run docker compose up --build.'
+							'Save the file below as `docker-compose.yml`.',
+							'From the repository root, run `docker compose up --build`.'
 						]
 					},
 					{
@@ -450,7 +610,7 @@ volumes:
 					{
 						items: [
 							'This example starts Postgres in the cluster.',
-							'For a database you already run, leave postgres.bundled off and set secrets.databaseUrl instead.',
+							'For a database you already run, leave `postgres.bundled` off and set `secrets.databaseUrl` instead.',
 							'Leave the AI moderation key empty to keep that check off.'
 						]
 					},
@@ -469,11 +629,11 @@ volumes:
 					'Flux installs the published chart from the Git repository it already watches.',
 					{
 						items: [
-							'Copy deploy/flux into that repository and set publicUrl.',
-							'Point sourceRef at your GitRepository when it is not named flux-system.',
-							'Create a Secret named squirrelbot in the squirrelbot namespace before the first reconcile, with the database URL and the same Discord and session values.',
+							'Copy `deploy/flux` into that repository and set `publicUrl`.',
+							'Point `sourceRef` at your `GitRepository` when it is not named `flux-system`.',
+							'Create a `Secret` named `squirrelbot` in the `squirrelbot` namespace before the first reconcile, with the database URL and the same Discord and session values.',
 							'Leave the AI moderation key empty to keep that check off.',
-							'Pin chart.spec.version to one release to stop automatic upgrades.'
+							'Pin `chart.spec.version` to one release to stop automatic upgrades.'
 						]
 					},
 					{
