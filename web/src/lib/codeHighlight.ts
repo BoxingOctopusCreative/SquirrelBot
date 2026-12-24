@@ -1,13 +1,89 @@
-export type CodeLang = 'shell' | 'yaml';
+import { highlightLua, type LuaKind } from '#lib/luaHighlight';
+
+export type CodeLang = 'shell' | 'yaml' | 'go' | 'ts' | 'svelte' | 'sql' | 'lua' | 'text';
 
 export type CodeKind = 'text' | 'comment' | 'string' | 'keyword' | 'flag' | 'key' | 'punct';
 
 export type CodeToken = { text: string; kind: CodeKind };
 
-const shellCommands = new Set(['docker', 'helm', 'run', 'upgrade']);
+const shellCommands = new Set(['docker', 'helm', 'run', 'upgrade', 'git', 'go', 'make', 'npm', 'cp', 'cd']);
+
+const tsKeywords = [
+	'as', 'async', 'await', 'catch', 'const', 'else', 'export', 'extends', 'for', 'from', 'function', 'if',
+	'import', 'instanceof', 'let', 'new', 'return', 'throw', 'try', 'type', 'typeof'
+];
+
+const keywords: Record<'go' | 'ts' | 'svelte' | 'sql', Set<string>> = {
+	go: new Set([
+		'break', 'case', 'chan', 'const', 'continue', 'default', 'defer', 'else', 'for', 'func', 'go', 'if', 'import',
+		'interface', 'map', 'package', 'range', 'return', 'select', 'struct', 'switch', 'type', 'var'
+	]),
+	ts: new Set(tsKeywords),
+	svelte: new Set(tsKeywords),
+	sql: new Set([
+		'ADD', 'ALTER', 'AND', 'BOOLEAN', 'BY', 'COLUMN', 'CREATE', 'DEFAULT', 'FOR', 'FROM', 'IN', 'INDEX', 'INSERT', 'INTO',
+		'JOIN', 'LIMIT', 'LOCKED', 'NOT', 'NULL', 'OF', 'ON', 'ORDER', 'RETURNING', 'SELECT', 'SET', 'SKIP', 'TABLE', 'UPDATE',
+		'VALUES', 'WHERE'
+	])
+};
+
+const luaKinds: Partial<Record<LuaKind, CodeKind>> = {
+	comment: 'comment',
+	string: 'string',
+	liquid: 'string',
+	number: 'flag',
+	keyword: 'keyword',
+	builtin: 'key',
+	punct: 'punct'
+};
 
 export function highlightCode(source: string, lang: CodeLang): CodeToken[] {
-	return lang === 'yaml' ? highlightYaml(source) : highlightShell(source);
+	switch (lang) {
+		case 'yaml':
+			return highlightYaml(source);
+		case 'shell':
+			return highlightShell(source);
+		case 'lua':
+			return highlightLua(source).map((token) => ({ text: token.text, kind: luaKinds[token.kind] ?? 'text' }));
+		case 'text':
+			return [{ text: source, kind: 'text' }];
+		default:
+			return highlightProgram(source, lang);
+	}
+}
+
+/** Colors Go, TypeScript, and SQL, which differ here only in keywords and comment marks. */
+function highlightProgram(source: string, lang: 'go' | 'ts' | 'svelte' | 'sql'): CodeToken[] {
+	const tokens: CodeToken[] = [];
+	const lineComment = lang === 'sql' ? '--' : '//';
+	let i = 0;
+	while (i < source.length) {
+		const ch = source[i];
+		let end = i + 1;
+		let kind: CodeKind = 'text';
+		if (source.startsWith(lineComment, i)) {
+			end = source.indexOf('\n', i);
+			if (end < 0) end = source.length;
+			kind = 'comment';
+		} else if (ch === '`') {
+			end = source.indexOf('`', i + 1) + 1 || source.length;
+			kind = 'string';
+		} else if (ch === '"' || ch === "'") {
+			end = endString(source, i);
+			kind = 'string';
+		} else if (/[A-Za-z_$]/.test(ch)) {
+			while (/[A-Za-z0-9_$]/.test(source[end] ?? '')) end++;
+			if (keywords[lang].has(source.slice(i, end))) kind = 'keyword';
+		} else if (/[0-9]/.test(ch)) {
+			while (/[0-9.]/.test(source[end] ?? '')) end++;
+			kind = 'flag';
+		} else if (!/\s/.test(ch)) {
+			kind = 'punct';
+		}
+		push(tokens, source.slice(i, end), kind);
+		i = end;
+	}
+	return tokens;
 }
 
 function highlightShell(source: string): CodeToken[] {

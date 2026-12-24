@@ -46,7 +46,7 @@ test.describe('signed out', () => {
 		await expect(page.getByRole('heading', { level: 1, name: 'Help' })).toBeVisible();
 		await expect(page.getByText('What SquirrelBot can do on a server.')).toBeVisible();
 		await expect(page.locator('.help-layout h2')).toHaveCount(5);
-		await expect(page.locator('.help-layout h3')).toHaveCount(19);
+		await expect(page.locator('.help-layout h3')).toHaveCount(20);
 		const selfHost = page.locator('.help-function', { has: page.locator('#self-hosting') });
 		await expect(selfHost).toContainText('github.com/BoxingOctopusCreative/SquirrelBot');
 		await expect(selfHost.locator('pre')).toHaveCount(4);
@@ -81,10 +81,82 @@ test.describe('signed out', () => {
 
 		const toc = page.getByRole('navigation', { name: 'Table of contents' });
 		const hrefs = await toc.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-		expect(hrefs).toHaveLength(29);
+		expect(hrefs).toHaveLength(30);
 		for (const href of hrefs) {
 			await toc.locator(`a[href="${href}"]`).click();
 			await expect(page.locator(href ?? '')).toBeInViewport();
+		}
+	});
+
+	test('the developer guide has its own nav item and a page per chapter', async ({ page }) => {
+		const requests: string[] = [];
+		page.on('request', (request) => requests.push(new URL(request.url()).pathname));
+		await page.goto('/');
+		await page.getByRole('link', { name: 'Developer Guide' }).click();
+		await expect(page).toHaveURL('/developer-guide');
+		await expect(page).toHaveTitle('Developer Guide - SquirrelBot');
+		await expect(page.getByRole('heading', { level: 1, name: 'Developer Guide' })).toBeVisible();
+		const guide = page.getByRole('navigation', { name: 'Site pages' }).getByRole('link', { name: 'Developer Guide' });
+		await expect(guide).toHaveAttribute('aria-current', 'page');
+
+		const chapters = ['Getting Started', 'Architecture', 'How It Works', 'Build a Feature', 'Test and Ship'];
+		await expect(page.locator('.help-sections h2')).toHaveText(chapters);
+		await page.locator('.help-sections').getByRole('link', { name: chapters[0] }).click();
+		let diagrams = 0;
+		for (const [index, chapter] of chapters.entries()) {
+			await expect(page.getByRole('heading', { level: 1, name: chapter })).toBeInViewport();
+			await expect(page).toHaveTitle(`${chapter} - Developer Guide - SquirrelBot`);
+			await expect(guide).toHaveAttribute('aria-current', 'true');
+			await expect(page.locator('.help-function p, .help-function li').filter({ hasText: '`' })).toHaveCount(0);
+			diagrams += await page.locator('.help-diagram svg').count();
+			const toc = page.getByRole('navigation', { name: 'Table of contents' });
+			await expect(toc.getByRole('link', { name: chapter, exact: true })).toHaveAttribute('aria-current', 'page');
+			const hrefs = await toc.locator('a[href^="#"]').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+			expect(hrefs.length).toBeGreaterThan(2);
+			for (const href of hrefs) {
+				await toc.locator(`a[href="${href}"]`).click();
+				await expect(page.locator(href ?? '')).toBeInViewport();
+			}
+			const next = page.getByRole('link', { name: /^Next: / });
+			if (index < chapters.length - 1) await next.click();
+			else await expect(next).toHaveCount(0);
+		}
+		expect(diagrams).toBe(7);
+		expect(requests.filter((path) => path.startsWith('/api') || path.startsWith('/auth'))).toEqual([]);
+	});
+
+	test('a linked heading stays put while fonts and images above it load', async ({ page }) => {
+		for (const [path, id] of [['/developer-guide/how-it-works', 'scheduled-jobs'], ['/help', 'starboard']]) {
+			await page.goto(`${path}#${id}`);
+			await expect(page.locator(`#${id}`)).toBeVisible();
+			await page.waitForLoadState('networkidle');
+			const top = await page.locator(`#${id}`).evaluate((heading) => heading.getBoundingClientRect().top);
+			expect(top).toBeGreaterThanOrEqual(0);
+			expect(top).toBeLessThan(60);
+		}
+	});
+
+	test('developer guide links open on their heading', async ({ page }) => {
+		await page.goto('/help#work-on-the-bot');
+		await page.locator('.help-function').getByRole('link', { name: 'Developer Guide' }).click();
+		await expect(page).toHaveURL('/developer-guide');
+		await page.goto('/developer-guide/how-it-works#scheduled-jobs');
+		await expect(page.locator('#scheduled-jobs')).toBeInViewport();
+		await page.goto('/developer-guide/build-a-feature#example-store');
+		await expect(page.locator('#example-store')).toBeInViewport();
+		const example = page.locator('.help-function', { has: page.locator('#example-setting') });
+		await expect(example.locator('pre').first()).toContainText('ALTER TABLE guilds');
+		await expect(example.locator('pre .tok-keyword').first()).toHaveText('ALTER');
+		await page.goto('/developer-guide/nope');
+		await expect(page.getByText('That page is not in the Developer Guide.')).toBeVisible();
+	});
+
+	test('the developer guide fits a phone', async ({ page }) => {
+		await page.setViewportSize({ width: 375, height: 800 });
+		for (const slug of ['', '/getting-started', '/architecture', '/how-it-works', '/build-a-feature', '/test-and-ship']) {
+			await page.goto(`/developer-guide${slug}`);
+			await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 		}
 	});
 
@@ -112,7 +184,8 @@ test.describe('signed out', () => {
 			'self-host-docker',
 			'self-host-compose',
 			'self-host-kubernetes',
-			'self-host-flux'
+			'self-host-flux',
+			'work-on-the-bot'
 		];
 		for (const id of functionIds) {
 			await page.goto(`/help#${id}`);

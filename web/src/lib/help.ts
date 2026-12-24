@@ -1,8 +1,14 @@
+import type { CodeLang } from '#lib/codeHighlight';
+import type { Diagram } from '#lib/diagram';
+
+/** Text in a string or a list item can mark code with backticks. */
 export type HelpBlock =
 	| string
 	| { heading: string; id: string }
-	| { code: string; lang: 'shell' | 'yaml' }
+	| { code: string; lang: CodeLang }
 	| { items: string[] }
+	| { diagram: Diagram }
+	| { text: string; link: string; href: string }
 	| { src: string; alt: string };
 
 export type HelpFunction = {
@@ -516,6 +522,18 @@ spec:
   prune: true`
 					}
 				]
+			},
+			{
+				id: 'work-on-the-bot',
+				title: 'Work on the Bot',
+				body: [
+					{
+						text: 'SquirrelBot is open source. To change how it works, start with the',
+						link: 'Developer Guide',
+						href: '/developer-guide'
+					},
+					'It covers a local setup, how the parts fit together, and a worked example of adding a feature.'
+				]
 			}
 		]
 	}
@@ -524,9 +542,3 @@ spec:
 export function helpHeadings(body: HelpBlock[]): { id: string; title: string }[] {
 	return body.flatMap((piece) => (typeof piece === 'object' && 'heading' in piece ? [{ id: piece.id, title: piece.heading }] : []));
 }
-
-export const helpIds = new Set(
-	helpSets.flatMap((set) => [set.id, ...set.functions.flatMap((item) => [item.id, ...helpHeadings(item.body).map((heading) => heading.id)])])
-);
-
-export const helpFunctionIds = helpSets.flatMap((set) => set.functions.map((item) => item.id));

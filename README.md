@@ -60,6 +60,8 @@ Prefix commands use the prefix from Welcome, default `!`. Mentioning the bot als
 
 ## Run it locally
 
+The Developer Guide at `{PUBLIC_URL}/developer-guide` explains how the parts fit together, with diagrams and a worked example.
+
 Copy `.env.example` to `.env` and fill in the Discord token, OAuth client id, OAuth secret, and a `SESSION_SECRET` of at least 32 characters. The process reads that file from the project directory. A variable already set in your shell wins over the file. `PUBLIC_URL` must be the origin you open in the browser. For dashboard development that is `http://localhost:5173`.
 
 `make dev` starts Postgres, Air, and the dashboard at `http://localhost:5173`. Air rebuilds the bot when Go files, SQL migrations, or `.env` change. `make bot` and `make web` start those processes on their own, after `make db`.
