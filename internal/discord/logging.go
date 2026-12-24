@@ -32,15 +32,19 @@ func (b *Bot) cacheMessage(m *discordgo.MessageCreate) {
 }
 
 func (b *Bot) onDelete(s *discordgo.Session, event *discordgo.MessageDelete) {
-	if event.GuildID == "" || b.muted.seen(event.ID) {
+	if event.GuildID == "" {
+		return
+	}
+	ctx, cancel := contextTimeout()
+	defer cancel()
+	// Drop the copy first, so it goes even when the bot removed the message and nothing is logged.
+	cached, cachedErr := b.store.PopCachedMessage(ctx, event.ID)
+	if b.muted.seen(event.ID) {
 		return
 	}
 	if b.restoreIntroButton(event.ChannelID, event.ID) {
 		return
 	}
-	ctx, cancel := contextTimeout()
-	defer cancel()
-	cached, cachedErr := b.store.PopCachedMessage(ctx, event.ID)
 	logs, err := b.store.GetLogConfig(ctx, event.GuildID)
 	if err != nil || !logs.Enabled || !logs.MessageDelete {
 		return

@@ -210,12 +210,12 @@ export const databasePage: DeveloperPage = {
 			id: 'database-growth',
 			title: 'Growth and Retention',
 			body: [
-				'`message_cache` takes one write for every message in every server, so it is the table to watch. Give autovacuum room to keep up with it.',
+				'`message_cache` takes one write for every message in each server that has delete or edit logs on and a log channel, so it is the table to watch. Give autovacuum room to keep up with it.',
 				{
 					table: {
 						head: ['Table', 'How Long Rows Stay'],
 						rows: [
-							['`message_cache`', '30 days, or usually until the message is deleted. Copies of messages the bot removes one at a time stay the full 30.'],
+							['`message_cache`', '30 days, or usually until the message is deleted. All of a server\'s rows go when it stops using delete and edit logs.'],
 							['`sessions`', 'Until they expire.'],
 							['`level_events`', 'The last 100 per server.'],
 							['`command_timers`', 'Until sent or stopped. At most 10 per member and 500 per server.'],
