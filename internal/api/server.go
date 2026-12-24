@@ -217,8 +217,13 @@ func (s *Server) routes() {
 	guild.Get("/members", s.searchMembers)
 
 	if info, err := os.Stat(s.cfg.WebDir); err == nil && info.IsDir() {
+		pages, err := loadWebPages(s.cfg.WebDir, s.cfg.Origin())
+		if err != nil && s.log != nil {
+			s.log.Error("load dashboard pages", "err", err)
+		}
+		root := webFiles{http.Dir(s.cfg.WebDir)}
 		handler := filesystem.New(filesystem.Config{
-			Root:         webFiles{http.Dir(s.cfg.WebDir)},
+			Root:         root,
 			Browse:       false,
 			Index:        "200.html",
 			NotFoundFile: "200.html",
@@ -232,7 +237,13 @@ func (s *Server) routes() {
 			if c.Method() != fiber.MethodGet && c.Method() != fiber.MethodHead {
 				return c.SendStatus(fiber.StatusNotFound)
 			}
-			return handler(c)
+			page, own := pages.find(path)
+			if page == nil || (!own && root.has(path)) {
+				return handler(c)
+			}
+			c.Set(fiber.HeaderCacheControl, "public, max-age=3600")
+			c.Type("html", "utf-8")
+			return c.Send(page)
 		})
 	}
 }
@@ -257,6 +268,19 @@ func (w webFiles) Open(name string) (http.File, error) {
 		return nil, fs.ErrNotExist
 	}
 	return file, nil
+}
+
+// has reports whether path is a file in the build, and not a page.
+func (w webFiles) has(path string) bool {
+	if path == "/" {
+		return false
+	}
+	file, err := w.Open(path)
+	if err != nil {
+		return false
+	}
+	_ = file.Close()
+	return true
 }
 
 func (s *Server) ready(c *fiber.Ctx) error {

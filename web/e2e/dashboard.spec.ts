@@ -34,6 +34,18 @@ test.describe('signed out', () => {
 		await expect(page.getByText('Message Content')).toBeVisible();
 	});
 
+	test('link previews use the title of the page they open', async ({ page, request }) => {
+		const previews: { path: string; title: string; description: string }[] = await (await request.get('/link-previews.json')).json();
+		expect(previews.map((preview) => preview.path)).toEqual(
+			expect.arrayContaining(['/', '/about', '/help', '/developer-guide', '/terms', '/privacy'])
+		);
+		for (const { path, title, description } of previews) {
+			await page.goto(path);
+			await expect(page).toHaveTitle(path === '/' ? title : `${title} - SquirrelBot`);
+			expect(description).not.toBe('');
+		}
+	});
+
 	test('a refused sign-in shows the banner', async ({ page }) => {
 		await page.goto('/?error=denied');
 		await expect(page.getByText('Discord did not finish sign-in. Try again.')).toBeVisible();
