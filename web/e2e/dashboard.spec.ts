@@ -129,6 +129,17 @@ test.describe('signed out', () => {
 		expect(requests.filter((path) => path.startsWith('/api') || path.startsWith('/auth'))).toEqual([]);
 	});
 
+	test('a linked heading stays put while fonts and images above it load', async ({ page }) => {
+		for (const [path, id] of [['/developer-guide/how-it-works', 'scheduled-jobs'], ['/help', 'starboard']]) {
+			await page.goto(`${path}#${id}`);
+			await expect(page.locator(`#${id}`)).toBeVisible();
+			await page.waitForLoadState('networkidle');
+			const top = await page.locator(`#${id}`).evaluate((heading) => heading.getBoundingClientRect().top);
+			expect(top).toBeGreaterThanOrEqual(0);
+			expect(top).toBeLessThan(60);
+		}
+	});
+
 	test('developer guide links open on their heading', async ({ page }) => {
 		await page.goto('/help#work-on-the-bot');
 		await page.locator('.help-function').getByRole('link', { name: 'Developer Guide' }).click();
