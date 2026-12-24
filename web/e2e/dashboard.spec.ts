@@ -220,6 +220,9 @@ test.describe('signed out', () => {
 		await page.goto('/privacy');
 		await expect(page.getByText('sb_session')).toBeVisible();
 		await expect(page.getByText('purpose captured when it was opened')).toBeVisible();
+		await expect(page.getByText('Effective December 24, 2026')).toBeVisible();
+		await expect(page.getByText('These copies are deleted after 30 days')).toBeVisible();
+		await expect(page.getByText('Birthdays members choose to register')).toBeVisible();
 	});
 
 	test('help stays usable on a narrow screen and a wide screen', async ({ page }) => {
