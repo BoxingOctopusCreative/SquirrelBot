@@ -325,3 +325,10 @@ func (s *Stack) MakeThreadCleanupDue(ctx context.Context, guildID, channelID str
 	}
 	return nil
 }
+
+// SavedMessages counts the message copies kept for a guild.
+func (s *Stack) SavedMessages(ctx context.Context, guildID string) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM message_cache WHERE guild_id = $1`, guildID).Scan(&n)
+	return n, err
+}

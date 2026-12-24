@@ -103,7 +103,12 @@ func (s *Store) SetManagerRoleIDs(ctx context.Context, guildID string, ids []str
 }
 
 func (s *Store) UpdateGuildSettings(ctx context.Context, g Guild) error {
-	tag, err := s.pool.Exec(ctx, `
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `
 		UPDATE guilds SET
 			mod_log_channel_id = $2,
 			mod_role_id = $3,
@@ -127,7 +132,11 @@ func (s *Store) UpdateGuildSettings(ctx context.Context, g Guild) error {
 	if tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
-	return nil
+	// The mod log is where logs go when logging has no channel of its own.
+	if err := clearUnusedMessages(ctx, tx, g.ID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *Store) setGuildBool(ctx context.Context, query, guildID string, on bool) error {

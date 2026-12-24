@@ -291,7 +291,7 @@ if !ok {
 					},
 					{
 						items: [
-							'The message is cached first, so the log can show it if it is deleted later.',
+							'The message is cached first, so the log can show it if it is deleted later. Nothing is saved when the server has no use for the copy.',
 							'A custom command that runs skips automod and earns no XP.',
 							'A message automod removes earns no XP either.'
 						]

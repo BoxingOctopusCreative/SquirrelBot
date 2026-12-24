@@ -141,7 +141,8 @@ export const helpSets: HelpSet[] = [
 					{
 						items: [
 							'Someone who can manage the bot chooses the channel.',
-							'A logging channel created from the dashboard is hidden from members.'
+							'A logging channel created from the dashboard is hidden from members.',
+							'To show what a deleted or edited message said, the bot keeps a copy of each message for up to 30 days. It keeps none when both of those logs are off, or when there is no channel to post them in.'
 						]
 					},
 					shot('logging', 'Logging settings for where message and member events are posted'),

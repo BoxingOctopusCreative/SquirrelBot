@@ -122,8 +122,14 @@ func (s *Store) GetLogConfig(ctx context.Context, guildID string) (LogConfig, er
 	return cfg, err
 }
 
+// SaveLogConfig also deletes the server's saved messages if the new settings stop using them.
 func (s *Store) SaveLogConfig(ctx context.Context, cfg LogConfig) error {
-	_, err := s.pool.Exec(ctx, `
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `
 		INSERT INTO log_configs (
 			guild_id, enabled, channel_id, message_delete, message_edit, member_join, member_leave, member_ban
 		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
@@ -136,8 +142,13 @@ func (s *Store) SaveLogConfig(ctx context.Context, cfg LogConfig) error {
 			member_leave = EXCLUDED.member_leave,
 			member_ban = EXCLUDED.member_ban`,
 		cfg.GuildID, cfg.Enabled, cfg.ChannelID, cfg.MessageDelete, cfg.MessageEdit, cfg.MemberJoin, cfg.MemberLeave, cfg.MemberBan,
-	)
-	return err
+	); err != nil {
+		return err
+	}
+	if err := clearUnusedMessages(ctx, tx, cfg.GuildID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 type CustomCommand struct {
