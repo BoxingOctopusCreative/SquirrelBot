@@ -17,13 +17,34 @@ type CachedMessage struct {
 	Content   string
 }
 
+// guildLogsMessages finds a server that can post a delete or edit log: one of
+// those logs is on and there is a channel to post it in. A server with no
+// log_configs row has every log on, as in GetLogConfig. $1 is the guild id.
+const guildLogsMessages = `
+	SELECT 1 FROM guilds g
+	LEFT JOIN log_configs l ON l.guild_id = g.id
+	WHERE g.id = $1
+		AND COALESCE(l.enabled AND (l.message_delete OR l.message_edit), true)
+		AND (COALESCE(l.channel_id, '') <> '' OR g.mod_log_channel_id <> '')`
+
+// CacheMessage saves a copy of a message for the delete and edit logs. It saves
+// nothing when the server has no use for the copy.
 func (s *Store) CacheMessage(ctx context.Context, msg CachedMessage) error {
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO message_cache (message_id, guild_id, channel_id, author_id, author_bot, content)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO message_cache (guild_id, message_id, channel_id, author_id, author_bot, content)
+		SELECT $1::text, $2::text, $3::text, $4::text, $5::boolean, $6::text
+		WHERE EXISTS (`+guildLogsMessages+`)
 		ON CONFLICT (message_id) DO UPDATE SET
 			content = EXCLUDED.content`,
-		msg.MessageID, msg.GuildID, msg.ChannelID, msg.AuthorID, msg.AuthorBot, msg.Content)
+		msg.GuildID, msg.MessageID, msg.ChannelID, msg.AuthorID, msg.AuthorBot, msg.Content)
+	return err
+}
+
+// clearUnusedMessages deletes a server's copies once its settings stop using them.
+func clearUnusedMessages(ctx context.Context, tx pgx.Tx, guildID string) error {
+	_, err := tx.Exec(ctx, `
+		DELETE FROM message_cache
+		WHERE guild_id = $1 AND NOT EXISTS (`+guildLogsMessages+`)`, guildID)
 	return err
 }
 
