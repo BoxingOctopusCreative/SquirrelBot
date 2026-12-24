@@ -103,7 +103,7 @@ test.describe('signed out', () => {
 		const guide = page.getByRole('navigation', { name: 'Site pages' }).getByRole('link', { name: 'Developer Guide' });
 		await expect(guide).toHaveAttribute('aria-current', 'page');
 
-		const chapters = ['Getting Started', 'Architecture', 'How It Works', 'Build a Feature', 'Test and Ship'];
+		const chapters = ['Getting Started', 'Architecture', 'How It Works', 'Database', 'Build a Feature', 'Test and Ship'];
 		await expect(page.locator('.help-sections h2')).toHaveText(chapters);
 		await page.locator('.help-sections').getByRole('link', { name: chapters[0] }).click();
 		let diagrams = 0;
@@ -112,6 +112,7 @@ test.describe('signed out', () => {
 			await expect(page).toHaveTitle(`${chapter} - Developer Guide - SquirrelBot`);
 			await expect(guide).toHaveAttribute('aria-current', 'true');
 			await expect(page.locator('.help-function p, .help-function li').filter({ hasText: '`' })).toHaveCount(0);
+			await expect(page.locator('.help-table td').filter({ hasText: '`' })).toHaveCount(0);
 			diagrams += await page.locator('.help-diagram svg').count();
 			const toc = page.getByRole('navigation', { name: 'Table of contents' });
 			await expect(toc.getByRole('link', { name: chapter, exact: true })).toHaveAttribute('aria-current', 'page');
@@ -125,7 +126,7 @@ test.describe('signed out', () => {
 			if (index < chapters.length - 1) await next.click();
 			else await expect(next).toHaveCount(0);
 		}
-		expect(diagrams).toBe(7);
+		expect(diagrams).toBe(9);
 		expect(requests.filter((path) => path.startsWith('/api') || path.startsWith('/auth'))).toEqual([]);
 	});
 
@@ -151,13 +152,17 @@ test.describe('signed out', () => {
 		const example = page.locator('.help-function', { has: page.locator('#example-setting') });
 		await expect(example.locator('pre').first()).toContainText('ALTER TABLE guilds');
 		await expect(example.locator('pre .tok-keyword').first()).toHaveText('ALTER');
+		await page.goto('/developer-guide/how-it-works#database');
+		await page.locator('.help-function').getByRole('link', { name: 'Database' }).click();
+		await expect(page).toHaveURL('/developer-guide/database');
+		await expect(page.getByRole('cell', { name: 'mod_cases', exact: true })).toBeVisible();
 		await page.goto('/developer-guide/nope');
 		await expect(page.getByText('That page is not in the Developer Guide.')).toBeVisible();
 	});
 
 	test('the developer guide fits a phone', async ({ page }) => {
 		await page.setViewportSize({ width: 375, height: 800 });
-		for (const slug of ['', '/getting-started', '/architecture', '/how-it-works', '/build-a-feature', '/test-and-ship']) {
+		for (const slug of ['', '/getting-started', '/architecture', '/how-it-works', '/database', '/build-a-feature', '/test-and-ship']) {
 			await page.goto(`/developer-guide${slug}`);
 			await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);

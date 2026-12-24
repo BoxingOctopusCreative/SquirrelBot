@@ -21,9 +21,10 @@ const keywords: Record<'go' | 'ts' | 'svelte' | 'sql', Set<string>> = {
 	ts: new Set(tsKeywords),
 	svelte: new Set(tsKeywords),
 	sql: new Set([
-		'ADD', 'ALTER', 'AND', 'BOOLEAN', 'BY', 'COLUMN', 'CREATE', 'DEFAULT', 'FOR', 'FROM', 'IN', 'INDEX', 'INSERT', 'INTO',
-		'JOIN', 'LIMIT', 'LOCKED', 'NOT', 'NULL', 'OF', 'ON', 'ORDER', 'RETURNING', 'SELECT', 'SET', 'SKIP', 'TABLE', 'UPDATE',
-		'VALUES', 'WHERE'
+		'ADD', 'ALL', 'ALTER', 'AND', 'AS', 'BOOLEAN', 'BY', 'COLUMN', 'CREATE', 'DEFAULT', 'DELETE', 'DESC', 'FOR',
+		'FROM', 'GRANT', 'IN', 'INDEX', 'INSERT', 'INTO', 'JOIN', 'LIMIT', 'LOCKED', 'LOGIN', 'NOT', 'NULL', 'OF',
+		'ON', 'ORDER', 'PASSWORD', 'RETURNING', 'ROLE', 'SCHEMA', 'SELECT', 'SET', 'SKIP', 'TABLE', 'TO', 'UNION',
+		'UPDATE', 'USAGE', 'VALUES', 'WHERE'
 	])
 };
 

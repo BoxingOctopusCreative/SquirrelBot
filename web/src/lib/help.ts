@@ -1,12 +1,13 @@
 import type { CodeLang } from '#lib/codeHighlight';
 import type { Diagram } from '#lib/diagram';
 
-/** Text in a string or a list item can mark code with backticks. */
+/** Text in a string, a list item, or a table row can mark code with backticks. */
 export type HelpBlock =
 	| string
 	| { heading: string; id: string }
 	| { code: string; lang: CodeLang }
 	| { items: string[] }
+	| { table: { head: string[]; rows: string[][] } }
 	| { diagram: Diagram }
 	| { text: string; link: string; href: string }
 	| { src: string; alt: string };

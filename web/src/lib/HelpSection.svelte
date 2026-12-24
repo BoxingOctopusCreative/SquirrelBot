@@ -23,6 +23,23 @@
 					<li><HelpText text={line} /></li>
 				{/each}
 			</ul>
+		{:else if 'table' in piece}
+			<div class="help-table">
+				<table>
+					<thead>
+						<tr>
+							{#each piece.table.head as cell (cell)}<th scope="col">{cell}</th>{/each}
+						</tr>
+					</thead>
+					<tbody>
+						{#each piece.table.rows as row (row[0])}
+							<tr>
+								{#each row as cell, cellIndex (cellIndex)}<td><HelpText text={cell} /></td>{/each}
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
 		{:else if 'diagram' in piece}
 			<HelpDiagram diagram={piece.diagram} />
 		{:else if 'link' in piece}
