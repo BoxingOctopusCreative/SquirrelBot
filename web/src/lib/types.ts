@@ -5,6 +5,19 @@ export type Me = {
 	version: string;
 };
 
+export type Agent = {
+	id: number;
+	clientName: string;
+	canWrite: boolean;
+	createdAt: string;
+	lastUsedAt: string | null;
+};
+
+export type AgentsPage = {
+	url: string;
+	agents: Agent[];
+};
+
 export type GuildSummary = {
 	id: string;
 	name: string;

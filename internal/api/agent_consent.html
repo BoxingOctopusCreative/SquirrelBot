@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>{{if .Problem}}Could Not Connect{{else}}Connect {{.Name}}{{end}} - SquirrelBot</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:1rem;background:#111827;color:#d1d5db;font:16px/1.5 system-ui,sans-serif}
+main{width:100%;max-width:30rem;padding:1.75rem;background:#1f2937;border:1px solid #374151;border-radius:.75rem}
+img{display:block;height:3rem;margin-bottom:1rem}
+h1{margin:0 0 .75rem;color:#fff;font-size:1.5rem;line-height:1.25;overflow-wrap:anywhere}
+p{margin:0 0 1rem;overflow-wrap:anywhere}
+strong{color:#fff}
+fieldset{margin:0 0 1rem;padding:0;border:0;display:grid;gap:.5rem}
+legend{margin-bottom:.5rem;padding:0;color:#fff;font-weight:600}
+label{display:flex;gap:.75rem;padding:.75rem;border:1px solid #4b5563;border-radius:.5rem;cursor:pointer}
+label:has(:checked){border-color:#e77022}
+label span span{display:block;font-size:.875rem;color:#9ca3af}
+input{margin-top:.3rem;accent-color:#e77022}
+.note{padding:.75rem;border-left:3px solid #e77022;background:#111827;font-size:.875rem}
+.actions{display:flex;gap:.75rem;flex-wrap:wrap}
+button{flex:1;padding:.7rem 1rem;border:1px solid #4b5563;border-radius:.5rem;background:transparent;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+button[value=allow]{border-color:#b45309;background:#b45309}
+button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<img src="/squirrelbot_brandkit_square.svg" alt="" />
+{{if .Problem}}
+<h1>Could Not Connect</h1>
+<p>{{.Problem}}</p>
+{{else}}
+<h1>Connect {{.Name}} to SquirrelBot?</h1>
+<p>It will act as you, on every server you can open in the SquirrelBot dashboard. It sees the same settings you do.</p>
+<form method="post" action="/oauth/authorize">
+<input type="hidden" name="request" value="{{.State}}" />
+{{if .Write}}
+<fieldset>
+<legend>What can it do?</legend>
+<label><input type="radio" name="access" value="write" checked /><span>View and change settings<span>Set up features, create channels and roles, post panels and announcements.</span></span></label>
+<label><input type="radio" name="access" value="read" /><span>View settings only<span>Look things up and suggest changes for you to make.</span></span></label>
+</fieldset>
+{{else}}
+<p>It can view settings. It cannot change them.</p>
+{{end}}
+<p>It cannot read messages, tickets, confessions, or moderation cases, and it cannot choose who can open the dashboard or lend anyone a role with firecall.</p>
+<p class="note">{{if .Host}}This request is from <strong>{{.Host}}</strong>.{{else}}The app chose the name shown above, and SquirrelBot cannot check it.{{end}} {{if .Local}}You go back to an app on this device next.{{else}}You go back to <strong>{{.Return}}</strong> next.{{end}} Only continue if you just started this from an app you trust.</p>
+<div class="actions">
+<button name="answer" value="deny">Cancel</button>
+<button name="answer" value="allow">Continue with Discord</button>
+</div>
+</form>
+{{end}}
+</main>
+</body>
+</html>

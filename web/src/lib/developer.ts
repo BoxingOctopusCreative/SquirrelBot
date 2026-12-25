@@ -64,7 +64,7 @@ make dev`
 						lang: 'text',
 						code: `cmd/squirrelbot/      main: loads config, wires everything, waits to stop
 internal/
-  api/                HTTP routes, sign-in, sessions, dashboard files
+  api/                HTTP routes, sign-in, sessions, MCP server, dashboard files
   automodai/          client for the AI automod check
   commandai/          client and checker for the script assistant
   config/             environment variables and .env

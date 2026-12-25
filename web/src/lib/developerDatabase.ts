@@ -32,11 +32,11 @@ export const databasePage: DeveloperPage = {
 					diagram: {
 						kind: 'boxes',
 						height: 292,
-						alt: 'Eight groups of tables all point to the guilds table: Moderation, Channel Upkeep, Members, Joining, Community, Confessions, Tickets, and Commands. The sessions and schema_migrations tables stand alone.',
+						alt: 'Eight groups of tables all point to the guilds table: Moderation, Channel Upkeep, Members, Joining, Community, Confessions, Tickets, and Commands. The sessions and schema_migrations tables stand apart.',
 						caption: 'A guild is Discord\'s name for a server. Deleting a row in guilds deletes everything in the box below it.',
 						groups: [{ x: 8, y: 112, w: 624, h: 176, title: 'Tables with a guild_id' }],
 						boxes: [
-							{ x: 28, y: 1, w: 176, title: 'sessions', note: 'Dashboard sign-ins', tone: 'store' },
+							{ x: 28, y: 1, w: 176, title: 'sessions', note: 'Discord sign-ins', tone: 'store' },
 							{ x: 232, y: 1, w: 176, title: 'guilds', note: 'One row per server', tone: 'store' },
 							{ x: 436, y: 1, w: 176, title: 'schema_migrations', note: 'Applied versions', tone: 'store' },
 							{ x: 22, y: 146, w: 138, title: 'Moderation', note: 'cases, roles, automod' },
@@ -62,7 +62,8 @@ export const databasePage: DeveloperPage = {
 				schema([
 					['`guilds`', '`id`', 'A server: its name, prefix, staff roles, welcome and leave messages, and the on and off switches for several features.'],
 					['`bot_profiles`', '`guild_id`', 'The bot\'s display name and picture in one server. The picture is stored in the row as `bytea`.'],
-					['`sessions`', '`id`', 'A dashboard sign-in, with the person\'s encrypted Discord tokens.'],
+					['`sessions`', '`id`', 'A sign-in to the dashboard or by an AI agent, with the person\'s encrypted Discord tokens.'],
+					['`agent_connections`', '`id`', 'An AI agent someone connected: the app\'s name, whether it can make changes, and hashes of its tokens. Its Discord sign-in is a row in `sessions`.'],
 					['`schema_migrations`', '`version`', 'A migration that has been applied, and when.']
 				]),
 				{ heading: 'Moderation', id: 'database-moderation' },
@@ -126,7 +127,7 @@ export const databasePage: DeveloperPage = {
 			id: 'database-relationships',
 			title: 'Relationships',
 			body: [
-				'Apart from `sessions` and `schema_migrations`, every table leads back to `guilds` with `ON DELETE CASCADE`. Five more foreign keys connect tables to each other:',
+				'Apart from `sessions`, `agent_connections`, and `schema_migrations`, every table leads back to `guilds` with `ON DELETE CASCADE`. `agent_connections` belongs to a row in `sessions`, also with `ON DELETE CASCADE`. Five more foreign keys connect tables to each other:',
 				{
 					diagram: {
 						kind: 'boxes',
@@ -216,7 +217,8 @@ export const databasePage: DeveloperPage = {
 						head: ['Table', 'How Long Rows Stay'],
 						rows: [
 							['`message_cache`', '30 days, or usually until the message is deleted. All of a server\'s rows go when it stops using delete and edit logs.'],
-							['`sessions`', 'Until they expire.'],
+							['`sessions`', 'Until they expire. That is 14 days after a dashboard sign-in, or 30 days after an AI agent last renewed its access.'],
+							['`agent_connections`', 'As long as the matching row in `sessions`.'],
 							['`level_events`', 'The last 100 per server.'],
 							['`command_timers`', 'Until sent or stopped. At most 10 per member and 500 per server.'],
 							['`self_destruct_posts`', 'Until the post is deleted.'],
@@ -238,6 +240,7 @@ export const databasePage: DeveloperPage = {
 					items: [
 						'`sessions` holds Discord tokens, encrypted with AES-GCM. The key comes from `SESSION_SECRET` and is not in the database.',
 						'`sessions.id` is not encrypted.',
+						'`agent_connections` holds SHA-256 hashes of codes and tokens, never the values themselves.',
 						'`confessions` keeps the author\'s id and name for every confession, approved or rejected, with no end date. The public post has no name on it, but this table does.',
 						'`message_cache` and `tickets.transcript` hold what members wrote, in plain text.',
 						'`mod_cases` and `birthdays` hold personal details.'

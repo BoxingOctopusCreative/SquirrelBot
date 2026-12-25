@@ -53,6 +53,34 @@ const pages: GuidePage[] = [
 					},
 					shot('access', 'Dashboard access form for roles that can open this server'),
 				]
+			},
+			{
+				id: 'ai-agents',
+				title: 'AI Agents',
+				body: [
+					'Connect an AI agent, such as Claude, and set up the bot by asking. For example: "Turn on tickets in Canopy. Our Mods role should answer them."',
+					{
+						items: [
+							'Open AI Agents at the top of the dashboard and add the address there to your agent as a remote MCP server.',
+							'You sign in with Discord, and choose whether the agent can change settings or only view them.',
+							'The agent works as you. It can open only the servers you can open, and the same rules about roles apply.',
+							'Changes happen right away. Ask your agent to tell you its plan first, above all for anything that deletes messages, removes members, or posts in a channel.',
+							'Disconnect an agent on the same page at any time. One that goes unused for 30 days is disconnected by itself.'
+						]
+					},
+					{ heading: 'What an Agent Can Do', id: 'ai-agents-can' },
+					'It can turn features on and off, change their settings, choose the bot\'s mod and admin roles, create channels and roles, write and test commands, post panels, and send announcements.',
+					{ heading: 'What It Cannot Do', id: 'ai-agents-cannot' },
+					{
+						items: [
+							'Read messages, tickets, confessions, server applications, or cases.',
+							'Warn, kick, ban, or time out a member itself.',
+							'Choose who can open the dashboard, or lend anyone a role with firecall.',
+							'Reset levels, read or remove birthdays, or change the bot\'s name and picture.'
+						]
+					},
+					'The company that runs your agent receives what the agent reads, such as channel names, role names, and settings.'
+				]
 			}
 		]
 	},

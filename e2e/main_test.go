@@ -17,7 +17,7 @@ var stack *harness.Stack
 func TestMain(m *testing.M) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	st, err := harness.Start(ctx, harness.Options{})
+	st, err := harness.Start(ctx, harness.Options{AgentClientHTTP: agentDocuments})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

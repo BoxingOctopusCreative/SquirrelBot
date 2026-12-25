@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
@@ -63,7 +64,7 @@ test.describe('signed out', () => {
 
 		const groups = ['Server', 'Moderation', 'Members', 'Community', 'Commands', 'Run It Yourself'];
 		await expect(page.locator('.help-sections h2')).toHaveText(groups);
-		await expect(page.locator('.help-topics a')).toHaveCount(29);
+		await expect(page.locator('.help-topics a')).toHaveCount(30);
 		await page.locator('.help-topics').getByRole('link', { name: 'Levels', exact: true }).click();
 		await expect(page).toHaveURL('/help/community#levels');
 		await expect(page.locator('#levels')).toBeInViewport();
@@ -239,7 +240,7 @@ test.describe('signed out', () => {
 		await page.goto('/privacy');
 		await expect(page.getByText('sb_session')).toBeVisible();
 		await expect(page.getByText('purpose captured when it was opened')).toBeVisible();
-		await expect(page.getByText('Effective December 24, 2026')).toBeVisible();
+		await expect(page.getByText('Effective December 25, 2026')).toBeVisible();
 		await expect(page.getByText('These copies are deleted after 30 days')).toBeVisible();
 		await expect(page.getByText('Birthdays members choose to register')).toBeVisible();
 	});
@@ -351,6 +352,52 @@ test.describe('dashboard', () => {
 		}
 		await page.getByRole('link', { name: 'SquirrelBot' }).click();
 		await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	});
+
+	test('connects an AI agent and disconnects it', async ({ page, request }) => {
+		await page.goto('/app');
+		await page.getByRole('link', { name: 'AI Agents' }).click();
+		await expect(page.getByRole('heading', { name: 'AI Agents' })).toBeVisible();
+		await expect(page.getByText('http://127.0.0.1:4173/mcp', { exact: true })).toBeVisible();
+		await expect(page.getByText('No agents connected.')).toBeVisible();
+
+		const callback = 'http://localhost:9/callback';
+		const verifier = 'a-code-verifier-that-is-long-enough-for-the-spec-0123456789';
+		const registered = await request.post('/oauth/register', { data: { client_name: 'Desk Agent', redirect_uris: [callback] } });
+		const { client_id } = await registered.json();
+		const query = new URLSearchParams({
+			response_type: 'code',
+			client_id,
+			redirect_uri: callback,
+			state: 'desk',
+			code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+			code_challenge_method: 'S256'
+		});
+		// The button leads to Discord, which is outside this test, so stop there and answer for it.
+		let discord = '';
+		await page.route('**/oauth/authorize', async (route) => {
+			const response = await route.fetch({ maxRedirects: 0 });
+			discord = response.headers().location;
+			await route.fulfill({ contentType: 'text/html', body: '<h1>Discord</h1>' });
+		});
+		await page.goto(`/oauth/authorize?${query}`);
+		await expect(page.getByRole('heading', { name: 'Connect Desk Agent to SquirrelBot?' })).toBeVisible();
+		await page.getByLabel('View settings only').check();
+		await page.getByRole('button', { name: 'Continue with Discord' }).click();
+		await expect(page.getByRole('heading', { name: 'Discord' })).toBeVisible();
+		const state = new URL(discord).searchParams.get('state');
+		const back = await page.request.get(`/auth/discord/callback?code=e2e&state=${state}`, { maxRedirects: 0 });
+		const code = new URL(back.headers().location).searchParams.get('code') ?? '';
+		const token = await request.post('/oauth/token', {
+			form: { grant_type: 'authorization_code', code, client_id, redirect_uri: callback, code_verifier: verifier }
+		});
+		expect((await token.json()).scope).toBe('settings:read');
+
+		await page.goto('/app/agents');
+		await expect(page.getByText('Can only view settings')).toBeVisible();
+		await page.getByRole('button', { name: 'Disconnect Desk Agent' }).click();
+		await expect(page.getByText('Desk Agent is disconnected.')).toBeVisible();
+		await expect(page.getByText('No agents connected.')).toBeVisible();
 	});
 
 	test('saves dashboard access roles', async ({ page }) => {

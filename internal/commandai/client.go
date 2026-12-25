@@ -191,6 +191,19 @@ func ValidateHistory(history []Message, endsWithUser bool) error {
 	return nil
 }
 
+// ScriptGuide is the part of the prompt that documents scripts, without the instructions
+// that only make sense in the dashboard's chat.
+func ScriptGuide() string {
+	guide := basePrompt
+	if start := strings.Index(guide, "# How a command runs"); start >= 0 {
+		guide = guide[start:]
+	}
+	if end := strings.Index(guide, "# How to answer"); end >= 0 {
+		guide = guide[:end]
+	}
+	return strings.TrimSpace(guide)
+}
+
 // SystemPrompt is the base prompt plus what is known about this command.
 func SystemPrompt(cx Context) string {
 	var b strings.Builder

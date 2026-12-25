@@ -23,6 +23,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/filesystem"
 	recoverer "github.com/gofiber/fiber/v2/middleware/recover"
+	"github.com/valyala/fasthttp"
 )
 
 const (
@@ -44,7 +45,12 @@ type Server struct {
 	csp    string
 	// assistant writes command scripts; nil when no key is set.
 	assistant *commandai.Client
-	limits    *assistantLimiter
+	limits    *requestLimiter
+	// The MCP server runs an agent's tools through handler, the same routes the dashboard uses.
+	handler      fasthttp.RequestHandler
+	mcp          http.Handler
+	agentClients *clientDocuments
+	agentCalls   *requestLimiter
 }
 
 func New(cfg config.Config, st *store.Store, bot *discord.Bot, log *slog.Logger) *Server {
@@ -60,7 +66,10 @@ func New(cfg config.Config, st *store.Store, bot *discord.Bot, log *slog.Logger)
 		access: newAccessCache(),
 		roles:  newMemberRoleCache(),
 		meta:   newMetaCache(),
-		limits: newAssistantLimiter(),
+		limits: newRequestLimiter(assistantRequests, assistantWindow),
+
+		agentClients: newClientDocuments(),
+		agentCalls:   newRequestLimiter(agentCallLimit, agentCallWindow),
 	}
 	if cfg.CommandAI.Enabled() {
 		s.assistant = commandai.New(cfg.CommandAI)
@@ -72,7 +81,9 @@ func New(cfg config.Config, st *store.Store, bot *discord.Bot, log *slog.Logger)
 		ErrorHandler:          s.handleError,
 	})
 	s.csp = contentSecurityPolicy(cfg.WebDir)
+	s.mcp = s.newMCPHandler()
 	s.routes()
+	s.handler = s.app.Handler()
 	return s
 }
 
@@ -84,6 +95,14 @@ func (s *Server) Listen() error { return s.app.Listen(s.cfg.HTTPAddr) }
 
 // Serve accepts connections on ln until Shutdown.
 func (s *Server) Serve(ln net.Listener) error { return s.app.Listener(ln) }
+
+// SetAgentClientHTTP replaces the client that fetches an AI agent's metadata document. The
+// default one refuses private addresses, which tests need.
+func (s *Server) SetAgentClientHTTP(client *http.Client) {
+	if client != nil {
+		s.agentClients.client = client
+	}
+}
 
 // SetHTTPClient replaces the client used for Discord OAuth and the signed-in user's servers.
 func (s *Server) SetHTTPClient(client *http.Client) {
@@ -134,9 +153,13 @@ func (s *Server) routes() {
 	s.app.Get("/auth/discord/callback", s.finishLogin)
 	s.app.Post("/auth/logout", s.requireSameOrigin, s.logout)
 
+	s.agentRoutes()
+
 	api := s.app.Group("/api", s.requireSession, s.requireSameOrigin)
 	api.Get("/me", s.me)
 	api.Get("/guilds", s.guilds)
+	api.Get("/agents", s.agents)
+	api.Delete("/agents/:agentID", s.disconnectAgent)
 	guild := api.Group("/guilds/:guildID", s.requireGuild)
 	guild.Get("/", s.bundle)
 	guild.Get("/profile", s.guildProfile)
@@ -231,7 +254,7 @@ func (s *Server) routes() {
 		})
 		s.app.Use(func(c *fiber.Ctx) error {
 			path := c.Path()
-			if strings.HasPrefix(path, "/api") || strings.HasPrefix(path, "/auth") || path == "/healthz" || path == "/readyz" {
+			if strings.HasPrefix(path, "/api") || strings.HasPrefix(path, "/auth") || strings.HasPrefix(path, "/oauth/") || strings.HasPrefix(path, "/.well-known/") || path == "/healthz" || path == "/readyz" {
 				return c.Next()
 			}
 			if c.Method() != fiber.MethodGet && c.Method() != fiber.MethodHead {
