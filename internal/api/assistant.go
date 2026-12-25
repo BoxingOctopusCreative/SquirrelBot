@@ -181,27 +181,29 @@ func (s *Server) assistantFailed(c *fiber.Ctx, err error) error {
 	return fail(c, fiber.StatusBadGateway, "The assistant could not answer.")
 }
 
-// assistantLimiter allows a fixed number of requests per server in a sliding window.
-type assistantLimiter struct {
-	mu   sync.Mutex
-	hits map[string][]time.Time
+// requestLimiter allows a fixed number of requests per key in a sliding window.
+type requestLimiter struct {
+	max    int
+	window time.Duration
+	mu     sync.Mutex
+	hits   map[string][]time.Time
 }
 
-func newAssistantLimiter() *assistantLimiter {
-	return &assistantLimiter{hits: map[string][]time.Time{}}
+func newRequestLimiter(max int, window time.Duration) *requestLimiter {
+	return &requestLimiter{max: max, window: window, hits: map[string][]time.Time{}}
 }
 
-func (l *assistantLimiter) allow(key string, now time.Time) bool {
+func (l *requestLimiter) allow(key string, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	cutoff := now.Add(-assistantWindow)
+	cutoff := now.Add(-l.window)
 	kept := l.hits[key][:0]
 	for _, t := range l.hits[key] {
 		if t.After(cutoff) {
 			kept = append(kept, t)
 		}
 	}
-	if len(kept) >= assistantRequests {
+	if len(kept) >= l.max {
 		l.hits[key] = kept
 		return false
 	}

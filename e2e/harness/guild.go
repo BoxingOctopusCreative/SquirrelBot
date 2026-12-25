@@ -31,6 +31,19 @@ type Guild struct {
 	// sessions, so the API's per-session guild cache stays separate too.
 	Cookie      string
 	GuestCookie string
+
+	owner, guest string
+}
+
+// DiscordAnswers makes the next Discord sign-ins those of g's owner, or of its guest.
+// Call the result to go back to the default guild's owner.
+func (s *Stack) DiscordAnswers(g *Guild, guest bool) (restore func()) {
+	access := g.owner
+	if guest {
+		access = g.guest
+	}
+	s.Discord.SetOAuth(access, "refresh")
+	return func() { s.Discord.SetOAuth(s.access, s.refresh) }
 }
 
 // defaultGuild is the fixed guild Start seeds. The dashboard specs use it by name.
@@ -68,6 +81,7 @@ func (s *Stack) NewGuild(ctx context.Context) (*Guild, error) {
 	if err != nil {
 		return nil, err
 	}
+	g.owner, g.guest = creds.access, creds.guest
 	s.Discord.AddToken(creds.access, ownerUser(), []discordmock.UserGuild{
 		{ID: g.ID, Name: g.Name, Owner: true, Permissions: "32"},
 	})

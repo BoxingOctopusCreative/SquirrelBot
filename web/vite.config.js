@@ -18,6 +18,9 @@ export default defineConfig({
 		proxy: {
 			'/api': api,
 			'/auth': api,
+			'/oauth': api,
+			'/mcp': api,
+			'/.well-known': api,
 			'/healthz': api,
 			'/readyz': api
 		}

@@ -31,6 +31,9 @@ import (
 type Options struct {
 	Addr      string
 	PublicURL string
+	// AgentClientHTTP fetches an AI agent's metadata document. The bot's own client only
+	// goes to public addresses.
+	AgentClientHTTP *http.Client
 }
 
 // Stack is a migrated database, a Discord stand-in, and the HTTP API.
@@ -44,6 +47,8 @@ type Stack struct {
 	pool        *pgxpool.Pool
 	store       *store.Store
 	sessionKey  []byte
+	access      string
+	refresh     string
 	close       func()
 }
 
@@ -139,6 +144,7 @@ func Start(ctx context.Context, opt Options) (*Stack, error) {
 		CommandAI:           commandAI,
 	}, st, bot, log)
 	server.SetHTTPClient(client)
+	server.SetAgentClientHTTP(opt.AgentClientHTTP)
 	go func() {
 		if err := server.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Error("e2e api", "err", err)
@@ -157,6 +163,7 @@ func Start(ctx context.Context, opt Options) (*Stack, error) {
 	stack.Discord = fake
 	stack.pool = pool
 	stack.store = st
+	stack.access, stack.refresh = creds.access, creds.refresh
 	stack.sessionKey = secretbox.Key(creds.session)
 	var poolRef *pgxpool.Pool = pool
 	stack.close = func() {
@@ -331,4 +338,16 @@ func (s *Stack) SavedMessages(ctx context.Context, guildID string) (int, error) 
 	var n int
 	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM message_cache WHERE guild_id = $1`, guildID).Scan(&n)
 	return n, err
+}
+
+// ExpireAgentRefresh ends the time in which an agent may repeat its last refresh.
+func (s *Stack) ExpireAgentRefresh(ctx context.Context) error {
+	_, err := s.pool.Exec(ctx, `UPDATE agent_connections SET refreshed_at = now() - interval '1 hour'`)
+	return err
+}
+
+// ExpireAgentAccess runs out every agent's access token.
+func (s *Stack) ExpireAgentAccess(ctx context.Context) error {
+	_, err := s.pool.Exec(ctx, `UPDATE agent_connections SET access_expires_at = now() - interval '1 minute'`)
+	return err
 }

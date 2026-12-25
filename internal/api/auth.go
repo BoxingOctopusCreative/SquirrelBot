@@ -116,6 +116,9 @@ func (s *Server) beginOAuth(c *fiber.Ctx, invite bool) error {
 }
 
 func (s *Server) finishLogin(c *fiber.Ctx) error {
+	if req, ok := s.agentSignIn(c); ok {
+		return s.finishAgentSignIn(c, req)
+	}
 	if c.Query("error") != "" {
 		return c.Redirect("/?error=denied", fiber.StatusFound)
 	}
@@ -182,7 +185,10 @@ func (s *Server) exchange(ctx context.Context, values url.Values) (tokenResponse
 	}
 	var tok tokenResponse
 	if err := json.Unmarshal(body, &tok); err != nil {
-		return tokenResponse{}, err
+		return tokenResponse{}, fmt.Errorf("discord token status %d: %w", res.StatusCode, err)
+	}
+	if res.StatusCode == http.StatusBadRequest || res.StatusCode == http.StatusUnauthorized {
+		return tokenResponse{}, fmt.Errorf("discord token status %d: %w", res.StatusCode, errUnauthorized)
 	}
 	if res.StatusCode >= 300 || tok.AccessToken == "" {
 		return tokenResponse{}, fmt.Errorf("discord token status %d", res.StatusCode)
@@ -263,7 +269,12 @@ func (s *Server) newSession(user discordUser, tok tokenResponse) (store.Session,
 }
 
 func (s *Server) requireSession(c *fiber.Ctx) error {
-	session, err := s.currentSession(c)
+	// A request that dispatch made for an agent arrives with its session already checked.
+	if session, ok := c.Locals(agentSessionKey{}).(store.Session); ok {
+		c.Locals("session", session)
+		return c.Next()
+	}
+	session, err := s.openSession(c.UserContext(), c.Cookies(sessionCookie))
 	if err != nil {
 		return fail(c, fiber.StatusUnauthorized, "Sign in again.")
 	}
@@ -271,52 +282,73 @@ func (s *Server) requireSession(c *fiber.Ctx) error {
 	return c.Next()
 }
 
-func (s *Server) currentSession(c *fiber.Ctx) (store.Session, error) {
-	id := c.Cookies(sessionCookie)
+// openSession loads a session with its Discord tokens decrypted, refreshing them when they
+// are about to run out. It returns errUnauthorized when the person has to sign in again,
+// and another error when something else went wrong and a retry could work.
+func (s *Server) openSession(ctx context.Context, id string) (store.Session, error) {
+	session, err := s.readSession(ctx, id)
+	if err != nil || !needsRefresh(session) {
+		return session, err
+	}
+	// Discord accepts each refresh token once, so parallel requests must not both use it.
+	unlock := s.access.lock(id)
+	defer unlock()
+	session, err = s.readSession(ctx, id)
+	if err != nil || !needsRefresh(session) {
+		return session, err
+	}
+	tok, err := s.exchange(ctx, url.Values{
+		"grant_type":    {"refresh_token"},
+		"refresh_token": {session.RefreshToken},
+	})
+	if err != nil {
+		if errors.Is(err, errUnauthorized) {
+			_ = s.store.DeleteSession(ctx, session.ID)
+			return store.Session{}, errUnauthorized
+		}
+		return store.Session{}, err
+	}
+	if tok.RefreshToken == "" {
+		tok.RefreshToken = session.RefreshToken
+	}
+	updated, err := s.newSession(discordUser{ID: session.UserID, Username: session.Username, Avatar: session.Avatar}, tok)
+	if err != nil {
+		return store.Session{}, err
+	}
+	updated.ID = session.ID
+	updated.ExpiresAt = session.ExpiresAt
+	if err := s.store.SaveSession(ctx, updated); err != nil {
+		return store.Session{}, err
+	}
+	updated.AccessToken = tok.AccessToken
+	updated.RefreshToken = tok.RefreshToken
+	return updated, nil
+}
+
+func needsRefresh(session store.Session) bool {
+	return time.Until(session.TokenExpiresAt) < 2*time.Minute && session.RefreshToken != ""
+}
+
+// readSession loads a session and decrypts its Discord tokens.
+func (s *Server) readSession(ctx context.Context, id string) (store.Session, error) {
 	if id == "" {
 		return store.Session{}, errUnauthorized
 	}
-	session, err := s.store.GetSession(c.UserContext(), id)
-	if err != nil {
+	session, err := s.store.GetSession(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
 		return store.Session{}, errUnauthorized
 	}
-	access, err := secretbox.Open(s.key, session.AccessToken)
 	if err != nil {
+		return store.Session{}, err
+	}
+	if session.AccessToken, err = secretbox.Open(s.key, session.AccessToken); err != nil {
 		return store.Session{}, errUnauthorized
 	}
-	refresh := ""
 	if session.RefreshToken != "" {
-		refresh, err = secretbox.Open(s.key, session.RefreshToken)
-		if err != nil {
+		if session.RefreshToken, err = secretbox.Open(s.key, session.RefreshToken); err != nil {
 			return store.Session{}, errUnauthorized
 		}
 	}
-	if time.Until(session.TokenExpiresAt) < 2*time.Minute && refresh != "" {
-		tok, err := s.exchange(c.UserContext(), url.Values{
-			"grant_type":    {"refresh_token"},
-			"refresh_token": {refresh},
-		})
-		if err != nil {
-			_ = s.store.DeleteSession(c.UserContext(), session.ID)
-			return store.Session{}, errUnauthorized
-		}
-		if tok.RefreshToken == "" {
-			tok.RefreshToken = refresh
-		}
-		updated, err := s.newSession(discordUser{ID: session.UserID, Username: session.Username, Avatar: session.Avatar}, tok)
-		if err != nil {
-			return store.Session{}, err
-		}
-		updated.ID = session.ID
-		updated.ExpiresAt = session.ExpiresAt
-		if err := s.store.SaveSession(c.UserContext(), updated); err != nil {
-			return store.Session{}, err
-		}
-		session = updated
-		access = tok.AccessToken
-	}
-	session.AccessToken = access
-	session.RefreshToken = refresh
 	return session, nil
 }
 

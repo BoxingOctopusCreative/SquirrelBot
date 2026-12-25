@@ -6,7 +6,7 @@ import (
 )
 
 func TestAssistantLimiter(t *testing.T) {
-	l := newAssistantLimiter()
+	l := newRequestLimiter(assistantRequests, assistantWindow)
 	now := time.Now()
 	for i := 0; i < assistantRequests; i++ {
 		if !l.allow("g", now) {

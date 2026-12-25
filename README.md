@@ -26,6 +26,14 @@ Three jobs get extra attention:
 - **Admin Firecall Access.** This feature allows admins to grant temporary privilege escalation from one role to another for a given block of time.
 - **Server application.** A new member must answer a questionnaire before the deadline. The first question is always "What is your age?". An answer below the minimum age removes them immediately. The default minimum is 18, and a server can set it from 13 to 120. Members who already have an exempt role are not removed, including people who were in the server before the application was turned on. Finishing the questionnaire sends the answers to a review channel and tags the mod role. A moderator approves or rejects it there, or from the Waiting list on the dashboard, which reads the answers from that review message. Approval clears the deadline and adds or removes the roles the server chose. Rejection removes them. The answers stay on that Discord message and are not saved in the database. If no review channel is set, the log channel is used. They get a direct message, an optional warning, and a case if they are removed.
 
+## AI agents
+
+SquirrelBot is also an MCP server, so an AI agent such as Claude can set it up for you. The address is `{PUBLIC_URL}/mcp`, and the AI Agents page in the dashboard shows it with steps to connect. Nothing needs to be configured: the bot serves it on the same port as the dashboard.
+
+The agent signs in with OAuth. You choose whether it can change settings or only view them, then sign in with Discord. It uses the redirect the dashboard already has. A tool call goes through the same routes and checks as the dashboard, so an agent can only open servers its person can open. There are no tools for messages, tickets, confessions, applications, cases, dashboard access, or firecall access. Each person gets 300 tool calls every 10 minutes. The bot logs each change with the tool, the server, and the person.
+
+An app identifies itself with a client metadata document or registers itself. An agent on someone else's servers has to reach `/mcp`, `/oauth/token`, `/oauth/register`, `/oauth/revoke`, and `/.well-known/`, so keep bot challenges and login pages off those paths if you put a proxy in front.
+
 ## Discord setup
 
 1. Create an application and a bot at the Discord developer portal.
