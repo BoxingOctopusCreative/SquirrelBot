@@ -75,7 +75,10 @@ func New(cfg config.Config, st *store.Store, bot *discord.Bot, log *slog.Logger)
 		s.assistant = commandai.New(cfg.CommandAI)
 	}
 	s.app = fiber.New(fiber.Config{
-		BodyLimit:             2 << 20,
+		BodyLimit: 2 << 20,
+		// Without this, Fiber reuses the memory behind c.Params and the like once a request
+		// ends, and a cache key made from one turns into some other request's text.
+		Immutable:             true,
 		DisableStartupMessage: true,
 		ServerHeader:          "squirrelbot",
 		ErrorHandler:          s.handleError,

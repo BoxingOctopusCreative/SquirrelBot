@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/bwmarrin/discordgo"
@@ -27,6 +28,8 @@ func TestSetupCheck(t *testing.T) {
 	}
 	check := func(feature string) map[string]any {
 		t.Helper()
+		// Discord would announce the changes this test makes to the mock.
+		stack.Bot.ForgetSetup(g.ID)
 		return run("check_setup", map[string]any{"feature": feature})
 	}
 	ready := func(feature string) map[string]any {
@@ -161,5 +164,42 @@ func TestSetupCheckStaysInItsServer(t *testing.T) {
 	channel := got["channels"].([]any)[0].(map[string]any)
 	if channel["found"] != false || channel["name"] != "" || !slices.Contains(got["problems"].([]any), any("The channel for the starboard is gone.")) {
 		t.Fatalf("check %s", body)
+	}
+}
+
+// Agents check every feature at once. Discord limits how often a server's channels and roles
+// can be read, so those checks share one look.
+func TestSetupChecksShareRequests(t *testing.T) {
+	g := newGuild(t)
+	features := []string{"announcements", "automod", "birthdays", "confessions", "general", "introductions", "levels", "logging",
+		"reaction_roles", "server_application", "starboard", "thread_cleanup", "tickets", "timed_purge", "welcome"}
+	roles := "GET guilds/" + g.ID + "/roles"
+	before := stack.Discord.Requests(roles)
+	var group sync.WaitGroup
+	for _, feature := range features {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			if status, body := call(t, http.MethodGet, "/api/guilds/"+g.ID+"/checks/"+feature, nil, g.Cookie); status != http.StatusOK {
+				t.Errorf("%s: %d %s", feature, status, body)
+			}
+		}()
+	}
+	group.Wait()
+	if got := stack.Discord.Requests(roles) - before; got != 1 {
+		t.Errorf("%d checks read the roles %d times, want 1", len(features), got)
+	}
+	// A channel made through the dashboard shows up in the next check.
+	status, body := call(t, http.MethodPost, "/api/guilds/"+g.ID+"/channels", map[string]any{"name": "stars", "purpose": "starboard"}, g.Cookie)
+	if status >= 300 {
+		t.Fatalf("create channel: %d %s", status, body)
+	}
+	id := asMap(t, body)["id"]
+	status, body = call(t, http.MethodPut, "/api/guilds/"+g.ID+"/starboard", map[string]any{"enabled": true, "channelId": id, "emoji": "⭐", "threshold": 3}, g.Cookie)
+	must(t, status, body, http.StatusOK)
+	status, body = call(t, http.MethodGet, "/api/guilds/"+g.ID+"/checks/starboard", nil, g.Cookie)
+	must(t, status, body, http.StatusOK)
+	if asMap(t, body)["ready"] != true {
+		t.Errorf("starboard %s", body)
 	}
 }
