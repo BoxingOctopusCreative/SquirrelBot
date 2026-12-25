@@ -16,7 +16,10 @@ function guidePreviews(guide: Guide): LinkPreview[] {
 	];
 }
 
-/** The first one is also used for every path that is not listed, such as the dashboard. */
+/**
+ * Every public page has to be listed. The server answers 404 for a page that is not here, and
+ * builds the sitemap from this list. The first one is also used for every path that is not listed, such as the dashboard.
+ */
 export const linkPreviews: LinkPreview[] = [
 	{
 		path: '/',
