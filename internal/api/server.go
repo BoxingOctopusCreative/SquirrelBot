@@ -163,6 +163,7 @@ func (s *Server) routes() {
 	guild := api.Group("/guilds/:guildID", s.requireGuild)
 	guild.Get("/", s.bundle)
 	guild.Get("/profile", s.guildProfile)
+	guild.Get("/checks/:feature", s.setupCheck)
 	guild.Put("/profile", s.putGuildProfile)
 	guild.Post("/profile", s.putGuildProfile)
 	guild.Patch("/", s.patchSettings)

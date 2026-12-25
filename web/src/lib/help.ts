@@ -70,10 +70,11 @@ const pages: GuidePage[] = [
 					},
 					{ heading: 'What an Agent Can Do', id: 'ai-agents-can' },
 					'It can turn features on and off, change their settings, choose the bot\'s mod and admin roles, create channels and roles, write and test commands, post panels, and send announcements.',
+					'It can also check its work in Discord: that a panel or announcement is there and what it says, how many members reacted, and that the bot has the channels, roles, and permissions a feature needs. Ask it to check when something seems broken.',
 					{ heading: 'What It Cannot Do', id: 'ai-agents-cannot' },
 					{
 						items: [
-							'Read messages, tickets, confessions, server applications, or cases.',
+							'Read what members write, or open tickets, confessions, server applications, or cases.',
 							'Warn, kick, ban, or time out a member itself.',
 							'Choose who can open the dashboard, or lend anyone a role with firecall.',
 							'Reset levels, read or remove birthdays, or change the bot\'s name and picture.'

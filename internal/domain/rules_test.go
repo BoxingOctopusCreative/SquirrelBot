@@ -136,3 +136,28 @@ func TestCanLendTier(t *testing.T) {
 		t.Fatal("unset bot roles match nobody")
 	}
 }
+
+func TestChannelPermissions(t *testing.T) {
+	const send = int64(1 << 11)
+	base := PermViewChannel | send
+	roles := []string{"role", "other"}
+	cases := []struct {
+		name       string
+		base       int64
+		overwrites []Overwrite
+		want       int64
+	}{
+		{"server-wide", base, nil, base},
+		{"someone else's overwrite", base, []Overwrite{{ID: "stranger", Deny: base}}, base},
+		{"everyone denied, role allowed", base, []Overwrite{{ID: "role", Allow: PermViewChannel}, {ID: "guild", Deny: PermViewChannel}}, base},
+		{"one role allows what another denies", base, []Overwrite{{ID: "role", Deny: send}, {ID: "other", Allow: send}}, base},
+		{"the member's own overwrite wins", base, []Overwrite{{ID: "me", Deny: send}, {ID: "role", Allow: send}}, PermViewChannel},
+		{"nothing works in a hidden channel", base, []Overwrite{{ID: "guild", Deny: PermViewChannel}}, 0},
+		{"administrator ignores overwrites", PermAdministrator, []Overwrite{{ID: "me", Deny: base}}, ^int64(0)},
+	}
+	for _, tc := range cases {
+		if got := ChannelPermissions(tc.base, "guild", "me", roles, tc.overwrites); got != tc.want {
+			t.Errorf("%s: got %b, want %b", tc.name, got, tc.want)
+		}
+	}
+}

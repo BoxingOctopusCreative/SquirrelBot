@@ -443,7 +443,7 @@ func TestAgentAccess(t *testing.T) {
 	}
 	names := toolNames(t, viewer)
 	for _, name := range names {
-		if !strings.HasPrefix(name, "get_") && !strings.HasPrefix(name, "list_") && name != "test_command" {
+		if !strings.HasPrefix(name, "get_") && !strings.HasPrefix(name, "list_") && name != "test_command" && name != "check_setup" {
 			t.Errorf("a view-only agent has %s", name)
 		}
 	}
@@ -668,6 +668,7 @@ func TestAgentTools(t *testing.T) {
 	on("thread_cleanup", true)
 	run("save_thread_cleanup", map[string]any{"channelId": g.GeneralChannelID, "idle": "7d", "action": "archive"})
 	settings("thread_cleanup")
+	run("check_setup", map[string]any{"feature": "thread_cleanup"})
 	run("remove_thread_cleanup", map[string]any{"channelId": g.GeneralChannelID})
 
 	used["get_command_guide"] = true

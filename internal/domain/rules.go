@@ -15,6 +15,7 @@ const (
 	PermAdministrator   int64 = 1 << 3
 	PermManageChannels  int64 = 1 << 4
 	PermManageGuild     int64 = 1 << 5
+	PermViewChannel     int64 = 1 << 10
 	PermManageMessages  int64 = 1 << 13
 	PermManageRoles     int64 = 1 << 28
 	PermManageThreads   int64 = 1 << 34
@@ -307,4 +308,40 @@ func ContainsID(ids []string, id string) bool {
 		}
 	}
 	return false
+}
+
+// Overwrite is a channel's own rule for one role or member.
+type Overwrite struct {
+	ID    string
+	Allow int64
+	Deny  int64
+}
+
+// ChannelPermissions works out what a member can do in a channel, the way Discord does: the
+// server-wide bits, then the overwrites for everyone, for the member's roles together, and
+// for the member. The everyone role has the server's id.
+func ChannelPermissions(base int64, guildID, userID string, roles []string, overwrites []Overwrite) int64 {
+	if base&PermAdministrator != 0 {
+		return ^int64(0)
+	}
+	var everyone, own Overwrite
+	var allow, deny int64
+	for _, item := range overwrites {
+		switch {
+		case item.ID == guildID:
+			everyone = item
+		case item.ID == userID:
+			own = item
+		case ContainsID(roles, item.ID):
+			allow |= item.Allow
+			deny |= item.Deny
+		}
+	}
+	bits := base&^everyone.Deny | everyone.Allow
+	bits = bits&^deny | allow
+	bits = bits&^own.Deny | own.Allow
+	if bits&PermViewChannel == 0 {
+		return 0
+	}
+	return bits
 }

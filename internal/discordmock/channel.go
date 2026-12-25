@@ -67,6 +67,16 @@ func (s *Server) channelRoute(w http.ResponseWriter, r *http.Request, parts []st
 		if ok && r.Method == http.MethodDelete && len(parts) == 6 && parts[5] != "@me" {
 			item.removedReactions = append(item.removedReactions, parts[4]+"|"+parts[5])
 		}
+		if ok && len(parts) == 6 && parts[5] == "@me" {
+			if item.reactions == nil {
+				item.reactions = map[string]int{}
+			}
+			if r.Method == http.MethodPut {
+				item.reactions[parts[4]] = 0
+			} else {
+				delete(item.reactions, parts[4])
+			}
+		}
 		s.mu.Unlock()
 		if !ok {
 			writeJSON(w, http.StatusNotFound, map[string]any{"message": "Unknown Message", "code": 10008})
@@ -183,7 +193,7 @@ func (s *Server) createMessage(w http.ResponseWriter, r *http.Request, channelID
 	s.mu.Lock()
 	customIDs, labels := componentFields(body.Components)
 	s.messages[id] = &messageState{
-		id: id, channelID: channelID, content: text, timestamp: now,
+		id: id, channelID: channelID, authorID: s.botIn(channelID), bot: true, content: text, timestamp: now,
 		mentionUsers: mentionUsers, mentionParse: mentionParse, customIDs: customIDs, labels: labels,
 		embeds: body.Embeds,
 	}
@@ -234,7 +244,7 @@ func (s *Server) createMultipartMessage(w http.ResponseWriter, r *http.Request, 
 	customIDs, labels := componentFields(components)
 	s.mu.Lock()
 	s.messages[id] = &messageState{
-		id: id, channelID: channelID, content: text, timestamp: now,
+		id: id, channelID: channelID, authorID: s.botIn(channelID), bot: true, content: text, timestamp: now,
 		customIDs: customIDs, labels: labels,
 	}
 	item := s.messages[id].json()
@@ -434,9 +444,30 @@ func collectLabels(value any, labels *[]string) {
 	}
 }
 
+// botIn returns the bot's id in the channel's server. The caller holds the lock.
+func (s *Server) botIn(channelID string) string {
+	channel := s.channels[channelID]
+	if channel == nil || s.guilds[channel.guildID] == nil {
+		return ""
+	}
+	for _, member := range s.guilds[channel.guildID].members {
+		if member.bot {
+			return member.id
+		}
+	}
+	return ""
+}
+
 func (c *channelState) json() map[string]any {
+	overwrites := []any{}
+	for id, bits := range c.overwrites {
+		overwrites = append(overwrites, map[string]any{
+			"id": id, "type": 0, "allow": strconv.FormatInt(bits.allow, 10), "deny": strconv.FormatInt(bits.deny, 10),
+		})
+	}
 	out := map[string]any{
-		"id": c.id, "guild_id": c.guildID, "name": c.name, "type": c.kind,
+		"permission_overwrites": overwrites,
+		"id":                    c.id, "guild_id": c.guildID, "name": c.name, "type": c.kind,
 		"parent_id": c.parentID, "rate_limit_per_user": c.rateLimit,
 	}
 	if c.thread != nil {
@@ -484,6 +515,23 @@ func (m *messageState) json() map[string]any {
 	}
 	if len(m.embeds) > 0 {
 		out["embeds"] = m.embeds
+	}
+	if len(m.labels) > 0 {
+		buttons := []any{}
+		for _, label := range m.labels {
+			buttons = append(buttons, map[string]any{"type": 2, "style": 1, "label": label, "custom_id": label})
+		}
+		out["components"] = []any{map[string]any{"type": 1, "components": buttons}}
+	}
+	if len(m.reactions) > 0 {
+		reactions := []any{}
+		for emoji, members := range m.reactions {
+			name, id, _ := strings.Cut(emoji, ":")
+			reactions = append(reactions, map[string]any{
+				"count": members + 1, "me": true, "emoji": map[string]any{"id": id, "name": name},
+			})
+		}
+		out["reactions"] = reactions
 	}
 	return out
 }
