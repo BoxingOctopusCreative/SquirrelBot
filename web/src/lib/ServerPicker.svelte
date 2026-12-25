@@ -91,12 +91,13 @@
 <style>
 	.picker {
 		position: relative;
+		min-width: 0;
 	}
 	.trigger {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.45rem;
-		max-width: 16rem;
+		max-width: min(16rem, 100%);
 		min-height: 2.75rem;
 		padding: 0.35rem 0.8rem 0.35rem 0.45rem;
 		border: 1px solid var(--color-line);

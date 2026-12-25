@@ -63,14 +63,15 @@
 <div class="grid gap-1.5">
 	<Label for={inputId}>{fieldLabel}</Label>
 	<div class="flex flex-wrap items-center gap-2">
-		<TextInput
-			id={inputId}
-			class="w-48"
-			bind:value={channelName}
-			maxlength={100}
-			placeholder={kind === 'category' ? 'Category name' : 'Channel name'}
-			disabled={busy}
-		/>
+		<div class="w-full sm:w-56">
+			<TextInput
+				id={inputId}
+				bind:value={channelName}
+				maxlength={100}
+				placeholder={kind === 'category' ? 'Category name' : 'Channel name'}
+				disabled={busy}
+			/>
+		</div>
 		<Button color="alternative" type="button" disabled={busy} onclick={create}>
 			{kind === 'category' ? 'Create Category' : 'Create Channel'}
 		</Button>
