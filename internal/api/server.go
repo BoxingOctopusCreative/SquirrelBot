@@ -260,12 +260,29 @@ func (s *Server) routes() {
 			if c.Method() != fiber.MethodGet && c.Method() != fiber.MethodHead {
 				return c.SendStatus(fiber.StatusNotFound)
 			}
+			if path == "/robots.txt" && pages.robots != nil {
+				c.Type("txt", "utf-8")
+				return c.Send(pages.robots)
+			}
+			if path == "/sitemap.xml" && pages.sitemap != nil {
+				c.Type("xml", "utf-8")
+				return c.Send(pages.sitemap)
+			}
 			page, own := pages.find(path)
 			if page == nil || (!own && root.has(path)) {
 				return handler(c)
 			}
-			c.Set(fiber.HeaderCacheControl, "public, max-age=3600")
 			c.Type("html", "utf-8")
+			if pages.missing(path) {
+				c.Set(fiber.HeaderCacheControl, "no-cache")
+				return c.Status(fiber.StatusNotFound).Send(page)
+			}
+			if inDashboard(path) {
+				// robots.txt does not block the dashboard, because some sites check it before
+				// they build a link preview. This keeps it out of search results instead.
+				c.Set("X-Robots-Tag", "noindex")
+			}
+			c.Set(fiber.HeaderCacheControl, "public, max-age=3600")
 			return c.Send(page)
 		})
 	}

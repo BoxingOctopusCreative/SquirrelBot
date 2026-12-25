@@ -12,8 +12,9 @@ import (
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/config"
 )
 
-// Discord and Bluesky read a page's preview from the HTML and do not run its scripts.
-func TestLinkPreviews(t *testing.T) {
+// previewServer serves a small build with two public pages.
+func previewServer(t *testing.T) *Server {
+	t.Helper()
 	dir := t.TempDir()
 	files := map[string]string{
 		"200.html":    "<html><head></head><body>dashboard</body></html>",
@@ -28,12 +29,16 @@ func TestLinkPreviews(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	server := New(config.Config{
+	return New(config.Config{
 		PublicURL:     "https://mod.example.com",
 		SessionSecret: "0123456789abcdef0123456789abcdef",
 		WebDir:        dir,
 	}, nil, nil, nil)
+}
 
+// Discord and Bluesky read a page's preview from the HTML and do not run its scripts.
+func TestLinkPreviews(t *testing.T) {
+	server := previewServer(t)
 	get := func(path string) string {
 		t.Helper()
 		res, err := server.app.Test(httptest.NewRequest(http.MethodGet, path, nil))
@@ -77,5 +82,58 @@ func TestLinkPreviews(t *testing.T) {
 	}
 	if body := get("/favicon.svg"); body != "icon" {
 		t.Errorf("favicon.svg: %q", body)
+	}
+}
+
+func TestSearchEngines(t *testing.T) {
+	server := previewServer(t)
+	get := func(path string) (*http.Response, string) {
+		t.Helper()
+		res, err := server.app.Test(httptest.NewRequest(http.MethodGet, path, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res, string(body)
+	}
+
+	for path, want := range map[string]int{
+		"/":               http.StatusOK,
+		"/help/server/":   http.StatusOK,
+		"/app":            http.StatusOK,
+		"/app/123/levels": http.StatusOK,
+		"/favicon.svg":    http.StatusOK,
+		"/nope":           http.StatusNotFound,
+		"/help/nope":      http.StatusNotFound,
+		"/apple":          http.StatusNotFound,
+	} {
+		res, body := get(path)
+		if res.StatusCode != want {
+			t.Errorf("%s: status %d, want %d", path, res.StatusCode, want)
+		}
+		// The dashboard draws the error page, so a missing page still needs the HTML.
+		if want == http.StatusNotFound && !strings.Contains(body, "dashboard") {
+			t.Errorf("%s: body %q", path, body)
+		}
+		if got, want := res.Header.Get("X-Robots-Tag") == "noindex", inDashboard(path); got != want {
+			t.Errorf("%s: noindex %v, want %v", path, got, want)
+		}
+	}
+
+	res, body := get("/robots.txt")
+	if !strings.HasPrefix(res.Header.Get("Content-Type"), "text/plain") || !strings.Contains(body, "Sitemap: https://mod.example.com/sitemap.xml") {
+		t.Errorf("robots.txt: %s %q", res.Header.Get("Content-Type"), body)
+	}
+	res, body = get("/sitemap.xml")
+	if !strings.Contains(res.Header.Get("Content-Type"), "xml") {
+		t.Errorf("sitemap.xml: %s", res.Header.Get("Content-Type"))
+	}
+	for _, loc := range []string{"https://mod.example.com/", "https://mod.example.com/help/server"} {
+		if !strings.Contains(body, "<loc>"+loc+"</loc>") {
+			t.Errorf("sitemap.xml is missing %s in %s", loc, body)
+		}
 	}
 }

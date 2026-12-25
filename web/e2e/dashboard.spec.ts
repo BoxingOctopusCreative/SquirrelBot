@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
 const session = {
@@ -37,9 +37,11 @@ test.describe('signed out', () => {
 
 	test('link previews use the title of the page they open', async ({ page, request }) => {
 		const previews: { path: string; title: string; description: string }[] = await (await request.get('/link-previews.json')).json();
-		expect(previews.map((preview) => preview.path)).toEqual(
-			expect.arrayContaining(['/', '/about', '/help', '/developer-guide', '/terms', '/privacy'])
-		);
+		// The server answers 404 for a public page with no preview, so a new one must be listed.
+		const routes = new URL('../src/routes/', import.meta.url);
+		const publicPages = readdirSync(routes).filter((name) => name !== 'app' && existsSync(new URL(`${name}/+page.svelte`, routes)));
+		expect(publicPages).toContain('about');
+		expect(previews.map((preview) => preview.path)).toEqual(expect.arrayContaining(['/', ...publicPages.map((name) => `/${name}`)]));
 		for (const { path, title, description } of previews) {
 			await page.goto(path);
 			await expect(page).toHaveTitle(path === '/' ? title : `${title} - SquirrelBot`);
