@@ -14,7 +14,7 @@
 		<Button href="/auth/discord/invite" class="mt-4">Add SquirrelBot to a Server</Button>
 	</main>
 {:else}
-	<main id="main" class="mx-auto max-w-5xl p-6" tabindex="-1">
+	<main id="main" class="mx-auto max-w-5xl px-4 py-5 sm:p-6" tabindex="-1">
 		<Heading tag="h1" class="mb-4 font-display text-3xl font-semibold">Servers</Heading>
 		<section class="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-3">
 			{#each data.guilds as guild (guild.id)}

@@ -290,10 +290,10 @@
 				</span>
 			</header>
 
-			<div class="flex flex-wrap items-center gap-2">
-				<label class="flex items-center gap-2 text-sm font-medium">
+			<div class="flex items-center gap-2">
+				<label class="flex min-w-0 items-center gap-2 text-sm font-medium max-sm:flex-1">
 					Model
-					<span class="min-w-56"><ChoiceSelect options={info.models.map((m) => ({ value: m.id, name: m.label }))} bind:value={model} /></span>
+					<span class="min-w-0 max-sm:flex-1 sm:min-w-56"><ChoiceSelect options={info.models.map((m) => ({ value: m.id, name: m.label }))} bind:value={model} /></span>
 				</label>
 				<details class="menu ms-auto" bind:open={menuOpen} bind:this={menuEl}>
 					<summary class="menu-button" aria-label="Chat options">⋯</summary>

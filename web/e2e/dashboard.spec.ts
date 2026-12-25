@@ -259,14 +259,30 @@ test.describe('signed out', () => {
 			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 		}
 		await page.goto('/help/community');
-		await toc.locator('a[href="#support-tickets"]').click();
+		const ticketsLink = toc.locator('a[href="#support-tickets"]');
+		await expect(ticketsLink).toBeHidden();
+		await toc.getByRole('button', { name: 'Contents' }).click();
+		await ticketsLink.click();
 		await expect(page.locator('#support-tickets')).toBeInViewport();
+		await expect(ticketsLink).toBeHidden();
 
 		await page.setViewportSize({ width: 1280, height: 800 });
 		await page.goto('/help/community');
 		await page.locator('#starboard').evaluate((heading) => heading.scrollIntoView({ block: 'start' }));
 		await expect(toc).toBeInViewport();
 		await expect(toc.locator('a[href="#starboard"]')).toHaveAttribute('aria-current', 'true');
+	});
+
+	test('public pages keep their links in a menu on a phone', async ({ page }) => {
+		await page.setViewportSize({ width: 375, height: 800 });
+		await page.goto('/help');
+		await expect(page.getByRole('link', { name: 'About' })).toBeHidden();
+		await page.getByRole('button', { name: 'Open Menu' }).click();
+		const menu = page.getByRole('dialog', { name: 'Menu' });
+		await expect(menu.getByRole('link', { name: 'Help' })).toHaveAttribute('aria-current', 'page');
+		await menu.getByRole('link', { name: 'About' }).click();
+		await expect(page).toHaveURL('/about');
+		await expect(menu).toBeHidden();
 	});
 
 	test('the dashboard sends an anonymous visitor home', async ({ page }) => {
@@ -354,6 +370,44 @@ test.describe('dashboard', () => {
 		}
 		await page.getByRole('link', { name: 'SquirrelBot' }).click();
 		await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	});
+
+	test('fits a phone and moves the menus behind one button', async ({ page }) => {
+		await page.setViewportSize({ width: 375, height: 800 });
+		await openGuild(page);
+		const menuButton = page.getByRole('button', { name: 'Open Menu' });
+		const menu = page.getByRole('dialog', { name: 'Menu' });
+		await expect(page.getByRole('button', { name: 'Sign Out' })).toBeHidden();
+		await menuButton.click();
+		await expect(menu.getByRole('button', { name: 'Sign Out' })).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(menu).toBeHidden();
+
+		await menuButton.click();
+		const labels = await menu.getByRole('navigation', { name: 'Server sections' }).getByRole('link').allInnerTexts();
+		await page.keyboard.press('Escape');
+		expect(labels.length).toBe(20);
+		for (const label of labels) {
+			await menuButton.click();
+			await menu.getByRole('link', { name: label, exact: true }).click();
+			await expect(menu).toBeHidden();
+			// The page itself, not a menu, is what a phone opens on.
+			const heading = page.getByRole('heading', { level: 1, name: label, exact: true });
+			await expect(heading).toBeVisible();
+			expect((await heading.boundingBox())!.y).toBeLessThan(200);
+			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+		}
+
+		await page.goto(page.url().replace(/commands$/, 'levels'));
+		await page.getByRole('button', { name: 'Show More' }).click();
+		await page.getByRole('button', { name: 'Show Less' }).click();
+		await expect(page.getByRole('button', { name: 'Show More' })).toBeVisible();
+
+		// Turning a tablet sideways brings the sidebar back, so the menu must not stay on top of it.
+		await menuButton.click();
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await expect(menu).toBeHidden();
+		await expect(page.getByRole('navigation', { name: 'Server sections' })).toBeVisible();
 	});
 
 	test('connects an AI agent and disconnects it', async ({ page, request }) => {

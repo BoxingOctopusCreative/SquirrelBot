@@ -39,7 +39,7 @@
 
 <svelte:head><title>AI Agents · SquirrelBot</title></svelte:head>
 
-<main id="main" class="mx-auto max-w-3xl p-6" tabindex="-1">
+<main id="main" class="mx-auto max-w-3xl px-4 py-5 sm:p-6" tabindex="-1">
 	<PageIntro title="AI Agents">
 		<P>Connect an AI agent, such as Claude, and ask it to set up SquirrelBot for you. It can only open the servers you can open here.</P>
 	</PageIntro>
