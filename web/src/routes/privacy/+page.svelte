@@ -11,7 +11,7 @@
 
 	<h2>AI Agents</h2>
 	<p>You can connect an AI agent, such as Claude, to SquirrelBot. It then acts as you, on the servers you can open in the dashboard. Each agent has its own Discord sign-in, so we store another pair of encrypted Discord tokens for it. We also store your Discord id, the app's name, the address it sent you back to, whether it can change settings, when you connected it, and when it was last used. The agent's own access tokens are saved only as hashes. When an agent makes a change, the operator's log records the tool, the server id, and your Discord id.</p>
-	<p>What the agent reads goes to the company that runs it, and that company's privacy policy covers it. That can include server, channel, and role names, saved settings, command scripts, and announcements with the name of who wrote them. An agent cannot read messages, tickets, confessions, applications, moderation cases, or birthdays.</p>
+	<p>What the agent reads goes to the company that runs it, and that company's privacy policy covers it. That can include server, channel, and role names, saved settings, command scripts, and announcements with the name of who wrote them. An agent can also check SquirrelBot's own panels and announcements in Discord: what they say, and how many members reacted, but not who. An agent cannot read members' messages, tickets, confessions, applications, moderation cases, or birthdays.</p>
 
 	<h2>Cookies</h2>
 	<p>The site sets three cookies, and no others. All are HttpOnly and SameSite Lax. They are marked Secure when the site is served over HTTPS.</p>

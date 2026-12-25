@@ -46,7 +46,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 {{else}}
 <p>It can view settings. It cannot change them.</p>
 {{end}}
-<p>It cannot read messages, tickets, confessions, or moderation cases, and it cannot choose who can open the dashboard or lend anyone a role with firecall.</p>
+<p>It cannot read members' messages, tickets, confessions, or moderation cases, and it cannot choose who can open the dashboard or lend anyone a role with firecall.</p>
 <p class="note">{{if .Host}}This request is from <strong>{{.Host}}</strong>.{{else}}The app chose the name shown above, and SquirrelBot cannot check it.{{end}} {{if .Local}}You go back to an app on this device next.{{else}}You go back to <strong>{{.Return}}</strong> next.{{end}} Only continue if you just started this from an app you trust.</p>
 <div class="actions">
 <button name="answer" value="deny">Cancel</button>

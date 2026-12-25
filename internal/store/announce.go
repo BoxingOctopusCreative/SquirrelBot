@@ -29,11 +29,11 @@ func (s *Store) CreateAnnouncement(ctx context.Context, a Announcement) (Announc
 	err := s.pool.QueryRow(ctx, `
 		INSERT INTO announcements (
 			guild_id, channel_id, author_id, author_name, title, body,
-			ping_role_id, scheduled_at, status
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			ping_role_id, scheduled_at, status, sent_at, message_id
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		RETURNING id, created_at`,
 		a.GuildID, a.ChannelID, a.AuthorID, a.AuthorName, a.Title, a.Body,
-		a.PingRoleID, a.ScheduledAt, a.Status,
+		a.PingRoleID, a.ScheduledAt, a.Status, a.SentAt, a.MessageID,
 	).Scan(&a.ID, &a.CreatedAt)
 	return a, err
 }

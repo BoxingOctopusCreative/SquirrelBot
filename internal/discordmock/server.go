@@ -154,6 +154,8 @@ type messageState struct {
 	embeds       []mockEmbed
 
 	removedReactions []string
+	// reactions holds the emoji the bot added and how many members added it too.
+	reactions map[string]int
 }
 
 type interactionState struct {
@@ -217,6 +219,43 @@ func (s *Server) AddRole(guildID, id, name string, position int, managed bool) {
 		return
 	}
 	guild.roles[id] = &roleState{id: id, name: name, position: position, managed: managed, permissions: "0"}
+}
+
+// SetRolePermissions gives a role server-wide permission bits. A new role has none.
+func (s *Server) SetRolePermissions(guildID, roleID string, bits int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if guild := s.guilds[guildID]; guild != nil && guild.roles[roleID] != nil {
+		guild.roles[roleID].permissions = strconv.FormatInt(bits, 10)
+	}
+}
+
+// SetOverwrite gives a role or member its own permissions in a channel.
+func (s *Server) SetOverwrite(channelID, id string, allow, deny int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if channel := s.channels[channelID]; channel != nil {
+		if channel.overwrites == nil {
+			channel.overwrites = map[string]permBits{}
+		}
+		channel.overwrites[id] = permBits{allow: allow, deny: deny}
+	}
+}
+
+// React adds members' reactions to a message that has one from the bot.
+func (s *Server) React(messageID, emoji string, members int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if item := s.messages[messageID]; item != nil && item.reactions != nil {
+		item.reactions[emoji] += members
+	}
+}
+
+// RemoveMessage deletes a message, as a moderator would in Discord.
+func (s *Server) RemoveMessage(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.messages, id)
 }
 
 // AddChannel stores a channel and returns its id.

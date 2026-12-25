@@ -172,6 +172,11 @@ type settingsArgs struct {
 	Feature string `json:"feature" jsonschema:"Which feature to read, named as in get_server_overview, or general or commands"`
 }
 
+type checkArgs struct {
+	serverArg
+	Feature string `json:"feature" jsonschema:"Which feature to check, named as in get_server_overview, or general"`
+}
+
 type commandNameArgs struct {
 	serverArg
 	Name string `json:"name" jsonschema:"The command's name, without the prefix"`
@@ -242,6 +247,12 @@ func (s *Server) addMCPReadTools(server *mcp.Server) {
 				return pick(settings, welcomeFields), nil
 			}
 			return settings, nil
+		})
+
+	addAgentTool(server, s, viewTool("check_setup", "Check Setup in Discord",
+		"Looks at Discord right now to confirm one feature works. Use it after you change or post something. It says whether the bot's posts are there and what they say, how many members reacted, whether channels and roles still exist, and which permissions are missing. ready is true when the feature is on and nothing would stop it. It reads only SquirrelBot's own panels and announcements, never what members write. Works for every feature except commands, which test_command covers."),
+		func(a agentCall, in checkArgs) (any, error) {
+			return a.api(http.MethodGet, a.guild+"/checks"+segment(in.Feature), nil)
 		})
 
 	addAgentTool(server, s, viewTool("list_channels_and_roles", "List Channels and Roles",
