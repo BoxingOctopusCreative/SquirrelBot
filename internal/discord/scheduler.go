@@ -25,6 +25,7 @@ func (b *Bot) scheduledJobs() []scheduledJob {
 	return []scheduledJob{
 		{"announcements", b.sendDueAnnouncements},
 		{"birthdays", b.sendDueBirthdays},
+		{"release notes", b.checkReleases},
 		{"purges", b.RunDuePurges},
 		{"message lifetimes", b.RunDueExpiries},
 		{"self-destruct", b.RunSelfDestructs},

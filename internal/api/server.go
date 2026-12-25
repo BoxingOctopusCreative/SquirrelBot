@@ -238,6 +238,7 @@ func (s *Server) routes() {
 	guild.Put("/birthdays", s.putBirthdays)
 	guild.Delete("/birthdays/:userID", s.deleteBirthday)
 	guild.Post("/birthdays/reset", s.resetBirthdays)
+	guild.Put("/release-notes", s.putReleaseNotes)
 	guild.Get("/members", s.searchMembers)
 
 	if info, err := os.Stat(s.cfg.WebDir); err == nil && info.IsDir() {

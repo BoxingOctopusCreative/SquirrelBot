@@ -254,7 +254,7 @@ const pages: GuidePage[] = [
 	{
 		slug: 'community',
 		title: 'Community',
-		intro: 'Announcements, reaction roles, levels, confessions, and support tickets.',
+		intro: 'Announcements, release notes, reaction roles, levels, confessions, and support tickets.',
 		functions: [
 			{
 				id: 'announcements',
@@ -269,6 +269,22 @@ const pages: GuidePage[] = [
 						]
 					},
 					shot('announcements', 'Announcements page for posting now, scheduling, and saved templates'),
+				]
+			},
+			{
+				id: 'release-notes',
+				title: 'Release Notes',
+				body: [
+					'When a new version of SquirrelBot comes out, the bot posts what changed in a channel you pick, and can ping a role.',
+					{
+						items: [
+							'It is off until you turn it on in the dashboard. The first post is for the next release.',
+							'Notes usually arrive within a few minutes of the release.',
+							'The role is pinged once for each release. Leave it as None to post without a ping.',
+							'If Discord refuses the post, the bot keeps trying until the release is a day old.'
+						]
+					},
+					shot('release-notes', 'Release notes settings for the channel and the role to ping'),
 				]
 			},
 			{

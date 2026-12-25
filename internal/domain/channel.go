@@ -50,6 +50,8 @@ func SetupPurpose(purpose string) (topic string, private bool, ok bool) {
 		return "Deleted messages, edits, joins, leaves, and bans.", true, true
 	case "announcements":
 		return "Posts from the mod team.", false, true
+	case "release-notes":
+		return "What changed in each new version of SquirrelBot.", false, true
 	case "roles":
 		return "Click a reaction to get a role.", false, true
 	case "starboard":

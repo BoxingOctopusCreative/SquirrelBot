@@ -614,6 +614,11 @@ func TestAgentTools(t *testing.T) {
 	run("update_birthdays", map[string]any{"message": "Cake for {user}"})
 	expect(settings("birthdays"), map[string]any{"enabled": true, "timezone": "America/Vancouver", "message": "Cake for {user}"})
 
+	run("update_release_notes", map[string]any{"channelId": g.AnnounceChannelID, "enabled": true})
+	run("update_release_notes", map[string]any{"roleId": role})
+	expect(settings("release_notes"), map[string]any{"enabled": true, "channelId": g.AnnounceChannelID, "roleId": role})
+	on("release_notes", false)
+
 	run("update_introductions", map[string]any{"enabled": true, "channelId": g.GeneralChannelID, "template": `**Name:** {{ "Name" | ask: "name" }}`})
 	on("introductions", false)
 	expect(settings("introductions"), map[string]any{"channelId": g.GeneralChannelID, "template": `**Name:** {{ "Name" | ask: "name" }}`})

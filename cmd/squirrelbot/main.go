@@ -13,6 +13,7 @@ import (
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/config"
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/db"
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/discord"
+	"github.com/BoxingOctopusCreative/SquirrelBot/internal/releases"
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/store"
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/version"
 )
@@ -52,6 +53,7 @@ func main() {
 	if cfg.AutomodAI.Enabled() {
 		bot.SetAutomodAI(automodai.New(cfg.AutomodAI))
 	}
+	bot.SetReleaseFeed(releases.New())
 	go bot.RunScheduler(ctx)
 
 	server := api.New(cfg, st, bot, log)

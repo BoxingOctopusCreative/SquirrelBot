@@ -31,6 +31,7 @@ export const serverSections = [
 		title: 'Community',
 		items: [
 			['/announcements', 'Announcements'],
+			['/release-notes', 'Release Notes'],
 			['/reactions', 'Reaction Roles'],
 			['/starboard', 'Starboard'],
 			['/levels', 'Levels'],
