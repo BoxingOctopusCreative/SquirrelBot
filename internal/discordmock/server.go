@@ -76,6 +76,7 @@ type Server struct {
 	channels     map[string]*channelState
 	messages     map[string]*messageState
 	interactions map[string]*interactionState
+	requests     map[string]int
 	tokensByID   map[string]string
 	nextID       int64
 }
@@ -160,6 +161,13 @@ type messageState struct {
 	reactions map[string]int
 }
 
+// Requests counts the calls to one route, such as "GET guilds/1/roles".
+func (s *Server) Requests(route string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.requests[route]
+}
+
 type interactionState struct {
 	id        string
 	content   string
@@ -183,6 +191,7 @@ func New() *Server {
 		messages:     map[string]*messageState{},
 		interactions: map[string]*interactionState{},
 		tokensByID:   map[string]string{},
+		requests:     map[string]int{},
 		nextID:       130000000000000000,
 	}
 }
@@ -567,6 +576,9 @@ func (s *Server) rest(w http.ResponseWriter, r *http.Request, parts []string) {
 		s.miss(w, r)
 		return
 	}
+	s.mu.Lock()
+	s.requests[r.Method+" "+strings.Join(parts, "/")]++
+	s.mu.Unlock()
 	switch parts[0] {
 	case "guilds":
 		s.guildRoute(w, r, parts[1:])

@@ -37,6 +37,7 @@ type Bot struct {
 	voices    *voiceRoster
 	automodAI automodClassifier
 	seen      *seenInteractions
+	setups    *setupCache
 	once      sync.Once
 
 	releases         releaseFeed
@@ -77,6 +78,7 @@ func New(token string, st *store.Store, log *slog.Logger) (*Bot, error) {
 		xp:      newXPGrants(),
 		voices:  newVoiceRoster(),
 		seen:    newSeenInteractions(),
+		setups:  &setupCache{items: map[string]*setupLoad{}},
 	}
 	// With SyncEvents off, discordgo runs every handler on its own goroutine, so a slow
 	// handler never holds the gateway read loop. Nothing recovers a panic there, though,
@@ -86,6 +88,7 @@ func New(token string, st *store.Store, log *slog.Logger) (*Bot, error) {
 	session.AddHandler(handle(bot, "guild create", bot.onGuildCreate))
 	session.AddHandler(handle(bot, "interaction", bot.onInteraction))
 	session.AddHandler(handle(bot, "gateway", bot.onGatewayEvent))
+	session.AddHandler(handle(bot, "setup change", bot.onSetupChange))
 	session.AddHandler(handle(bot, "message", bot.onMessage))
 	session.AddHandler(handle(bot, "member join", bot.onJoin))
 	session.AddHandler(handle(bot, "member leave", bot.onLeave))

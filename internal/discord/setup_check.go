@@ -113,6 +113,8 @@ var setupChecks = map[string]func(context.Context, *setupInspector) error{
 // CheckSetup looks at Discord to see whether a feature can do its job. It changes nothing,
 // and the only messages it reads are ones the bot posted for that feature.
 func (b *Bot) CheckSetup(ctx context.Context, guildID, feature string) (SetupCheck, error) {
+	ctx, cancel := context.WithTimeout(ctx, setupCheckTimeout)
+	defer cancel()
 	check, ok := setupChecks[feature]
 	if !ok {
 		return SetupCheck{}, domain.Invalid("There is no check for that feature.")
@@ -150,21 +152,13 @@ func (b *Bot) inspectSetup(ctx context.Context, guildID string) (*setupInspector
 	if err != nil {
 		return nil, err
 	}
-	channels, err := b.session.GuildChannels(guildID, discordgo.WithContext(ctx))
+	found, err := b.guildSetup(ctx, guildID)
 	if err != nil {
-		return nil, fmt.Errorf("read channels: %w", err)
+		return nil, err
 	}
-	roles, err := b.session.GuildRoles(guildID, discordgo.WithContext(ctx))
-	if err != nil {
-		return nil, fmt.Errorf("read roles: %w", err)
-	}
-	selfID := b.session.State.User.ID
-	member, err := b.session.GuildMember(guildID, selfID, discordgo.WithContext(ctx))
-	if err != nil {
-		return nil, fmt.Errorf("read own roles: %w", err)
-	}
+	channels, roles, member := found.channels, found.roles, found.member
 	in := &setupInspector{
-		bot: b, guild: guild, selfID: selfID, botRoles: member.Roles,
+		bot: b, guild: guild, selfID: b.session.State.User.ID, botRoles: member.Roles,
 		channels: map[string]*discordgo.Channel{}, roles: map[string]*discordgo.Role{}, positions: map[string]int{},
 		out: SetupCheck{
 			Problems: []string{}, Warnings: []string{}, Channels: []CheckChannel{}, Roles: []CheckRole{}, Posts: []CheckPost{},
@@ -524,7 +518,7 @@ func checkConfessions(ctx context.Context, in *setupInspector) error {
 		in.problem("There is no confessions room.")
 	}
 	for _, room := range rooms {
-		in.channel(room.Name+" confessions", room.ChannelID, true, permSend, permEmbed, permHistory)
+		in.channel("the "+room.Name+" room", room.ChannelID, true, permSend, permEmbed, permHistory)
 		in.staffChannel(room.Name+" reviews", room.ReviewChannelID, true, permSend, permEmbed)
 		in.staffChannel("the "+room.Name+" log", room.LogChannelID, false, permSend, permEmbed)
 		// The button moves to the newest approved confession, so its text stays out.

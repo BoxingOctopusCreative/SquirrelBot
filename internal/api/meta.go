@@ -192,6 +192,9 @@ func (s *Server) forgetGuildMeta(guildID string) {
 	s.meta.mu.Lock()
 	delete(s.meta.items, guildID)
 	s.meta.mu.Unlock()
+	if s.bot != nil {
+		s.bot.ForgetSetup(guildID)
+	}
 }
 
 func (s *Server) createSetupChannel(c *fiber.Ctx) error {
