@@ -66,7 +66,7 @@ test.describe('signed out', () => {
 
 		const groups = ['Server', 'Moderation', 'Members', 'Community', 'Commands', 'Run It Yourself'];
 		await expect(page.locator('.help-sections h2')).toHaveText(groups);
-		await expect(page.locator('.help-topics a')).toHaveCount(30);
+		await expect(page.locator('.help-topics a')).toHaveCount(31);
 		await page.locator('.help-topics').getByRole('link', { name: 'Levels', exact: true }).click();
 		await expect(page).toHaveURL('/help/community#levels');
 		await expect(page.locator('#levels')).toBeInViewport();
@@ -211,7 +211,7 @@ test.describe('signed out', () => {
 			server: ['server-profile', 'dashboard-access'],
 			moderation: ['moderation', 'automod', 'timed-channel-purge', 'thread-cleanup', 'logging', 'admin-firecall-access'],
 			members: ['welcome', 'introductions', 'server-application'],
-			community: ['announcements', 'reaction-roles', 'starboard', 'levels', 'confessions', 'support-tickets'],
+			community: ['announcements', 'release-notes', 'reaction-roles', 'starboard', 'levels', 'confessions', 'support-tickets'],
 			commands: ['commands', 'commands-first', 'commands-liquid', 'commands-assistant'],
 			'run-it-yourself': ['self-hosting', 'self-host-docker', 'self-host-compose', 'self-host-kubernetes', 'self-host-flux', 'work-on-the-bot']
 		};
@@ -351,6 +351,7 @@ test.describe('dashboard', () => {
 			['Logging', 'Logging'],
 			['Welcome', 'Welcome'],
 			['Introductions', 'Introductions'],
+			['Release Notes', 'Release Notes'],
 			['Reaction Roles', 'Reaction Roles'],
 			['Starboard', 'Starboard'],
 			['Levels', 'Levels'],
@@ -386,7 +387,7 @@ test.describe('dashboard', () => {
 		await menuButton.click();
 		const labels = await menu.getByRole('navigation', { name: 'Server sections' }).getByRole('link').allInnerTexts();
 		await page.keyboard.press('Escape');
-		expect(labels.length).toBe(20);
+		expect(labels.length).toBe(21);
 		for (const label of labels) {
 			await menuButton.click();
 			await menu.getByRole('link', { name: label, exact: true }).click();
@@ -719,6 +720,28 @@ test.describe('dashboard', () => {
 		await page.getByLabel('Stars required').fill('4');
 		await page.getByRole('button', { name: 'Save Starboard' }).click();
 		await expect(page.getByText('Saved.')).toBeVisible();
+	});
+
+	test('sets up release notes', async ({ page }) => {
+		await openGuild(page);
+		await page.getByRole('link', { name: 'Release Notes' }).click();
+		await expect(page.getByRole('heading', { name: 'Release Notes', exact: true })).toBeVisible();
+		const on = page.getByRole('checkbox', { name: 'Release notes on' });
+		await expect(on).not.toBeChecked();
+		await on.check();
+		await page.getByRole('button', { name: 'Save Release Notes' }).click();
+		await expect(page.getByText('Saved. Choose a channel')).toBeVisible();
+		await page.getByLabel('Release notes channel').selectOption({ label: '#announcements' });
+		await page.getByLabel('Role to ping').selectOption({ label: 'Members' });
+		await page.getByRole('button', { name: 'Save Release Notes' }).click();
+		await expect(page.getByText('Saved. Release notes updated.')).toBeVisible();
+		await page.reload();
+		await expect(on).toBeChecked();
+		await expect(page.getByLabel('Release notes channel').locator('option:checked')).toHaveText('#announcements');
+		await expect(page.getByLabel('Role to ping').locator('option:checked')).toHaveText('Members');
+		await on.uncheck();
+		await page.getByRole('button', { name: 'Save Release Notes' }).click();
+		await expect(page.getByText('Saved. Release notes updated.')).toBeVisible();
 	});
 
 	test('saves levels', async ({ page }) => {

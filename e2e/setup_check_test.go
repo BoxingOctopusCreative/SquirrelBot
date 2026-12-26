@@ -95,6 +95,14 @@ func TestSetupCheck(t *testing.T) {
 	stack.Discord.RemoveMessage(messageID)
 	broken("reaction_roles", "problems", "deleted from Discord")
 
+	run("update_release_notes", map[string]any{"enabled": true})
+	broken("release_notes", "problems", "No channel is chosen for release notes")
+	run("update_release_notes", map[string]any{"channelId": g.AnnounceChannelID, "roleId": g.MemberRoleID})
+	ready("release_notes")
+	stack.Discord.SetOverwrite(g.AnnounceChannelID, g.BotRoleID, 0, discordgo.PermissionMentionEveryone)
+	broken("release_notes", "problems", "Mention Everyone")
+	stack.Discord.SetOverwrite(g.AnnounceChannelID, g.BotRoleID, 0, 0)
+
 	category := run("create_channel", map[string]any{"name": "Tickets", "purpose": "ticket-category"})["id"]
 	run("update_tickets", map[string]any{"enabled": true, "panelChannelId": g.GeneralChannelID, "panelTitle": "Help", "panelBody": "Open one", "channels": []map[string]any{
 		{"name": "Support", "purpose": "Questions", "enabled": true, "categoryId": category, "supportRoleId": g.ModRoleID, "logChannelId": g.AnnounceChannelID},
@@ -137,7 +145,7 @@ func TestSetupCheck(t *testing.T) {
 	broken("automod", "problems", "Kick Members")
 
 	// The rest only have to answer. A new server has nothing set up for most of them.
-	for _, feature := range []string{"general", "welcome", "logging", "starboard", "levels", "birthdays", "server_application", "introductions", "timed_purge", "thread_cleanup"} {
+	for _, feature := range []string{"general", "welcome", "logging", "starboard", "levels", "birthdays", "release_notes", "server_application", "introductions", "timed_purge", "thread_cleanup"} {
 		if got := check(feature); got["feature"] != feature {
 			t.Errorf("%s: %v", feature, got)
 		}

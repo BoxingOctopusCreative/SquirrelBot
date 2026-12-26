@@ -38,6 +38,9 @@ type Bot struct {
 	automodAI automodClassifier
 	seen      *seenInteractions
 	once      sync.Once
+
+	releases         releaseFeed
+	nextReleaseCheck time.Time
 }
 
 func New(token string, st *store.Store, log *slog.Logger) (*Bot, error) {
