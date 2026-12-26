@@ -72,6 +72,7 @@ internal/
   discord/            gateway handlers, slash commands, scheduled jobs
   discordmock/        Discord stand-in for tests
   domain/             rules, parsing, and limits, with no I/O
+  releases/           client for the releases feed on GitHub
   script/             Lua sandbox for custom commands
   secretbox/          encryption for stored sign-in tokens
   store/              every SQL query
@@ -145,7 +146,7 @@ deploy/               Helm chart and Flux example`
 					diagram({
 						kind: 'boxes',
 						height: 424,
-						alt: 'Six layers of Go packages. From the top: cmd/squirrelbot, then api, then discord and config, then store and commandai, then script and automodai, then domain, db, secretbox, and version.',
+						alt: 'Six layers of Go packages. From the top: cmd/squirrelbot, then api, then discord and config, then store and commandai, then script, automodai, and releases, then domain, db, secretbox, and version.',
 						caption: 'If a change needs an import that points up, the code probably belongs in a lower package.',
 						groups: [
 							{ x: 8, y: 1, w: 624, h: 50, title: 'Start' },
@@ -162,8 +163,9 @@ deploy/               Helm chart and Flux example`
 							{ x: 330, y: 157, w: 200, h: 34, title: 'config' },
 							{ x: 110, y: 231, w: 200, h: 34, title: 'store' },
 							{ x: 330, y: 231, w: 200, h: 34, title: 'commandai' },
-							{ x: 110, y: 305, w: 200, h: 34, title: 'script' },
-							{ x: 330, y: 305, w: 200, h: 34, title: 'automodai' },
+							{ x: 84, y: 305, w: 144, h: 34, title: 'script' },
+							{ x: 248, y: 305, w: 144, h: 34, title: 'automodai' },
+							{ x: 412, y: 305, w: 144, h: 34, title: 'releases' },
 							{ x: 84, y: 379, w: 115, h: 34, title: 'domain' },
 							{ x: 219, y: 379, w: 115, h: 34, title: 'db' },
 							{ x: 354, y: 379, w: 115, h: 34, title: 'secretbox' },

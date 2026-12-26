@@ -105,6 +105,7 @@ export const databasePage: DeveloperPage = {
 				schema([
 					['`announcements`', '`id`', 'An announcement that was sent, failed, or is scheduled.'],
 					['`announcement_templates`', '`id`', 'A saved announcement.'],
+					['`release_note_configs`', '`guild_id`', 'Where release notes go, the role to ping, and `posted_through`, the publish time of the last release posted.'],
 					['`reaction_sets`', '`id`', 'A reaction role message.'],
 					['`reaction_roles`', '`id`', 'One emoji in a set, and the role it gives.'],
 					['`starboards`', '`guild_id`', 'Starboard settings.'],

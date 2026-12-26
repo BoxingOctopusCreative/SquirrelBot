@@ -84,6 +84,7 @@ var (
 	permChannels = permission{"Manage Channels", discordgo.PermissionManageChannels}
 	permRoles    = permission{"Manage Roles", discordgo.PermissionManageRoles}
 	permKick     = permission{"Kick Members", discordgo.PermissionKickMembers}
+	permMention  = permission{"Mention Everyone", discordgo.PermissionMentionEveryone}
 	permTimeout  = permission{"Timeout Members", discordgo.PermissionModerateMembers}
 )
 
@@ -98,6 +99,7 @@ var setupChecks = map[string]func(context.Context, *setupInspector) error{
 	"starboard":          checkStarboard,
 	"levels":             checkLevels,
 	"birthdays":          checkBirthdays,
+	"release_notes":      checkReleaseNotes,
 	"tickets":            checkTickets,
 	"server_application": checkApplication,
 	"introductions":      checkIntroductions,
@@ -430,6 +432,21 @@ func checkBirthdays(ctx context.Context, in *setupInspector) error {
 	}
 	in.out.On = cfg.Enabled
 	in.channel("birthday messages", cfg.ChannelID, true, permSend)
+	return nil
+}
+
+func checkReleaseNotes(ctx context.Context, in *setupInspector) error {
+	cfg, err := in.bot.store.GetReleaseNotes(ctx, in.guild.ID)
+	if err != nil {
+		return err
+	}
+	in.out.On = cfg.Enabled
+	needs := []permission{permSend, permEmbed}
+	// Discord lets the bot ping a role anyone can mention without the extra permission.
+	if role := in.namedRole("release pings", cfg.RoleID); role != nil && !role.Mentionable {
+		needs = append(needs, permMention)
+	}
+	in.channel("release notes", cfg.ChannelID, true, needs...)
 	return nil
 }
 

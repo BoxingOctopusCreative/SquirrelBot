@@ -42,6 +42,9 @@ func (s *Server) channelRoute(w http.ResponseWriter, r *http.Request, parts []st
 		return
 	}
 	if len(parts) == 2 && r.Method == http.MethodPost {
+		if s.rejectChannel(w, channelID) {
+			return
+		}
 		s.createMessage(w, r, channelID)
 		return
 	}
@@ -159,6 +162,7 @@ func (s *Server) createMessage(w http.ResponseWriter, r *http.Request, channelID
 		AllowedMentions *struct {
 			Parse []string `json:"parse"`
 			Users []string `json:"users"`
+			Roles []string `json:"roles"`
 		} `json:"allowed_mentions"`
 		Embeds     []mockEmbed     `json:"embeds"`
 		Components json.RawMessage `json:"components"`
@@ -185,16 +189,17 @@ func (s *Server) createMessage(w http.ResponseWriter, r *http.Request, channelID
 	}
 	now := time.Now().UTC()
 	id := s.messageID(now)
-	var mentionUsers, mentionParse []string
+	var mentionUsers, mentionRoles, mentionParse []string
 	if body.AllowedMentions != nil {
 		mentionUsers = append([]string{}, body.AllowedMentions.Users...)
+		mentionRoles = append([]string{}, body.AllowedMentions.Roles...)
 		mentionParse = append([]string{}, body.AllowedMentions.Parse...)
 	}
 	s.mu.Lock()
 	customIDs, labels := componentFields(body.Components)
 	s.messages[id] = &messageState{
 		id: id, channelID: channelID, authorID: s.botIn(channelID), bot: true, content: text, timestamp: now,
-		mentionUsers: mentionUsers, mentionParse: mentionParse, customIDs: customIDs, labels: labels,
+		mentionUsers: mentionUsers, mentionRoles: mentionRoles, mentionParse: mentionParse, customIDs: customIDs, labels: labels,
 		embeds: body.Embeds,
 	}
 	item := s.messages[id].json()
@@ -389,7 +394,7 @@ func (s *Server) messageCopies(channelID string) []Message {
 	for _, item := range items {
 		out = append(out, Message{
 			ID: item.id, ChannelID: item.channelID, AuthorID: item.authorID, Content: item.content,
-			MentionUsers: append([]string{}, item.mentionUsers...), MentionParse: append([]string{}, item.mentionParse...),
+			MentionUsers: append([]string{}, item.mentionUsers...), MentionRoles: append([]string{}, item.mentionRoles...), MentionParse: append([]string{}, item.mentionParse...),
 			CustomIDs: append([]string{}, item.customIDs...), Labels: append([]string{}, item.labels...),
 			RemovedReactions: append([]string{}, item.removedReactions...),
 		})

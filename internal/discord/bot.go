@@ -39,6 +39,9 @@ type Bot struct {
 	seen      *seenInteractions
 	setups    *setupCache
 	once      sync.Once
+
+	releases         releaseFeed
+	nextReleaseCheck time.Time
 }
 
 func New(token string, st *store.Store, log *slog.Logger) (*Bot, error) {

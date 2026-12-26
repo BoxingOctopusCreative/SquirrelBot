@@ -21,7 +21,7 @@ type switchArgs struct {
 type channelArgs struct {
 	serverArg
 	Name    string `json:"name" jsonschema:"2 to 100 characters. Spaces become hyphens, except in a category"`
-	Purpose string `json:"purpose" jsonschema:"One of: logging, announcements, roles, starboard, levels, confession-review, confessions, confession-log, application-review, ticket-panel, ticket-log, ticket-category. It sets the topic, and hides logging, review, and log channels from members. ticket-category makes a category"`
+	Purpose string `json:"purpose" jsonschema:"One of: logging, announcements, release-notes, roles, starboard, levels, confession-review, confessions, confession-log, application-review, ticket-panel, ticket-log, ticket-category. It sets the topic, and hides logging, review, and log channels from members. ticket-category makes a category"`
 }
 
 type roleArgs struct {
@@ -117,6 +117,13 @@ type birthdaysArgs struct {
 	ChannelID string `json:"channelId,omitempty" jsonschema:"Where birthday messages are posted"`
 	Message   string `json:"message,omitempty" jsonschema:"Can use {user} (a mention), {username}, and {age}. Blank uses the default"`
 	Timezone  string `json:"timezone,omitempty" jsonschema:"An IANA name such as America/Vancouver"`
+}
+
+type releaseNotesArgs struct {
+	serverArg
+	Enabled   bool   `json:"enabled,omitempty"`
+	ChannelID string `json:"channelId,omitempty" jsonschema:"Where release notes are posted"`
+	RoleID    string `json:"roleId,omitempty" jsonschema:"The role to ping with each release. Blank pings nobody"`
 }
 
 type introductionsArgs struct {
@@ -365,6 +372,8 @@ func (s *Server) addMCPWriteTools(server *mcp.Server) {
 		"Changes how members earn XP, level-up messages, and the roles given at each level."))
 	addSettingsTool[birthdaysArgs](server, s, "birthdays", editTool("update_birthdays", "Update Birthdays",
 		"Changes where and how birthdays are announced."))
+	addSettingsTool[releaseNotesArgs](server, s, "release_notes", editTool("update_release_notes", "Update Release Notes",
+		"Changes where SquirrelBot posts the notes for each new release of itself, and the role it pings. The first post is for the next release."))
 	addSettingsTool[introductionsArgs](server, s, "introductions", editTool("update_introductions", "Update Introductions",
 		"Changes the introductions channel and the questions in its form. Saving posts or refreshes the button members use."))
 	addSettingsTool[ticketsArgs](server, s, "tickets", editTool("update_tickets", "Update Support Tickets",

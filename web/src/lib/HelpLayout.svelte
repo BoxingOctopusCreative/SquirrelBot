@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import { onMount, type Snippet } from 'svelte';
 	import Legal from '#lib/Legal.svelte';
 
@@ -19,6 +20,8 @@
 	} = $props();
 
 	let current = $state('');
+	/** On phones the table of contents stays folded until the reader opens it. */
+	let contentsOpen = $state(false);
 	let sections: HTMLElement;
 
 	function headings(): HTMLElement[] {
@@ -28,6 +31,10 @@
 	function mark() {
 		const all = headings();
 		current = (all.findLast((heading) => heading.getBoundingClientRect().top <= 32) ?? all[0])?.id ?? '';
+	}
+
+	function foldAfterLink(event: MouseEvent) {
+		if (event.target instanceof Element && event.target.closest('a')) contentsOpen = false;
 	}
 
 	onMount(() => {
@@ -67,7 +74,21 @@
 	<div class="help-layout">
 		<div class="help-toc-col">
 			<nav class="help-toc" aria-label="Table of contents">
-				{@render contents(current)}
+				<button
+					type="button"
+					class="help-toc-toggle"
+					aria-expanded={contentsOpen}
+					aria-controls="help-toc-list"
+					onclick={() => (contentsOpen = !contentsOpen)}
+				>
+					Contents
+					<ChevronDown size={18} aria-hidden="true" />
+				</button>
+				<!-- A link jumps to its heading, so fold the list away once one is followed. -->
+				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+				<div id="help-toc-list" class={{ folded: !contentsOpen }} onclick={foldAfterLink}>
+					{@render contents(current)}
+				</div>
 			</nav>
 		</div>
 		<div class="help-sections" bind:this={sections}>

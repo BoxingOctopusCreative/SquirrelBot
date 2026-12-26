@@ -55,15 +55,16 @@
 <div class="grid gap-1.5">
 	<Label for={inputId}>Role name</Label>
 	<div class="flex flex-wrap items-center gap-2">
-		<TextInput
-			id={inputId}
-			class="w-48"
-			bind:value={roleName}
-			maxlength={100}
-			placeholder="Role name"
-			disabled={busy}
-			onkeydown={onKeydown}
-		/>
+		<div class="w-full sm:w-56">
+			<TextInput
+				id={inputId}
+				bind:value={roleName}
+				maxlength={100}
+				placeholder="Role name"
+				disabled={busy}
+				onkeydown={onKeydown}
+			/>
+		</div>
 		<Button color="alternative" type="button" disabled={busy} onclick={create}>Create Role</Button>
 	</div>
 	<Notice text={notice} />

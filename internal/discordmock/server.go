@@ -58,6 +58,7 @@ type Message struct {
 	AuthorID     string
 	Content      string
 	MentionUsers []string
+	MentionRoles []string
 	MentionParse []string
 	CustomIDs    []string
 	Labels       []string
@@ -149,6 +150,7 @@ type messageState struct {
 	bot          bool
 	pinned       bool
 	mentionUsers []string
+	mentionRoles []string
 	mentionParse []string
 	customIDs    []string
 	labels       []string

@@ -412,6 +412,48 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .legal-links.app-bar a { min-height: calc(2.5rem + 2px); }
 .legal-sep { color: var(--color-mist); }
 
+.help-toc-toggle {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+	background: var(--color-canopy);
+	border: 1px solid var(--color-line);
+	border-radius: 0.6rem;
+	color: var(--color-lichen);
+}
+.help-toc-toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
+@media (min-width: 768px) {
+	.help-toc-toggle { display: none; }
+}
+html:has(dialog[open]) { overflow: hidden; }
+@media (max-width: 1023px) {
+	/* The dashboard's top bar stays put here, so leave room for it above a focused or linked heading. */
+	html { scroll-padding-top: 4.5rem; }
+}
+@media (max-width: 767px) {
+	.login { min-height: 100dvh; grid-template-rows: auto 1fr; }
+	.login-copy { padding: 4.5rem 1.25rem 1.5rem; gap: 1rem; }
+	.login-aside { padding: 1.5rem 1.25rem 1rem; gap: 1.5rem; }
+	.login-theme { top: 0.75rem; right: 1rem; }
+	.login h1 { margin-top: 0; }
+	.login h1 img { width: min(70%, 16rem); }
+	.lede { font-size: 1.35rem; }
+	.legal-links { gap: 0 1rem; }
+	.legal-links .legal-credit { flex-basis: 100%; text-align: center; padding-block: 0.15rem; }
+	.legal-sep { display: none; }
+	.topbar { padding: 0.5rem 1rem; }
+	.topbar .brand img { width: 9.5rem; }
+	.main { padding: 1.25rem 1rem 2.5rem; }
+	.main h1 { font-size: 1.9rem; }
+	.legal-foot { padding: 1rem 1rem 1.5rem; overflow-wrap: anywhere; }
+	.help-toc-toggle + .folded { display: none; }
+	.help-toc ol { gap: 0; }
+	.help-toc-toggle + div { padding-top: 0.5rem; }
+	.help-toc a { display: flex; align-items: center; min-height: 2.75rem; }
+	.help-layout { gap: 0.5rem; }
+}
+
 @media (max-width: 860px) {
 	.workspace { grid-template-columns: 1fr; }
 	.metrics { grid-template-columns: 1fr; }
@@ -423,6 +465,11 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) {
 	* { scroll-behavior: auto !important; transition: none !important; }
 }
+}
+
+/* iPhones zoom the page when a field with smaller text than this gets focus. */
+@media (max-width: 1023px) and (pointer: coarse) {
+	:where(input:not([type='checkbox'], [type='radio']), select, textarea) { font-size: 1rem; }
 }
 
 /* Light mode keeps the app bars on the dark palette. */
