@@ -60,6 +60,7 @@ func (s *Server) guildChannels(w http.ResponseWriter, r *http.Request, guildID s
 			ParentID             string `json:"parent_id"`
 			PermissionOverwrites []struct {
 				ID    string      `json:"id"`
+				Type  int         `json:"type"`
 				Allow json.Number `json:"allow"`
 				Deny  json.Number `json:"deny"`
 			} `json:"permission_overwrites"`
@@ -70,7 +71,7 @@ func (s *Server) guildChannels(w http.ResponseWriter, r *http.Request, guildID s
 		for _, item := range body.PermissionOverwrites {
 			allow, _ := item.Allow.Int64()
 			deny, _ := item.Deny.Int64()
-			overwrites[item.ID] = permBits{allow: allow, deny: deny}
+			overwrites[item.ID] = permBits{member: item.Type == 1, allow: allow, deny: deny}
 		}
 		parentID := body.ParentID
 		// Overwrites on the create call leave the channel outside its category.

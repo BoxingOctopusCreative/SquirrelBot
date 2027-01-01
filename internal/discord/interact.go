@@ -162,6 +162,8 @@ func (b *Bot) routeCommand(s *discordgo.Session, i *discordgo.InteractionCreate)
 		b.threadCleanupCommand(s, i)
 	case "slowmode":
 		b.slowmode(s, i)
+	case "lock", "unlock", "archive", "unarchive":
+		b.channelLockCommand(s, i)
 	case "announce":
 		b.announce(s, i)
 	case "escalate":

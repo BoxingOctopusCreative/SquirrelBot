@@ -77,7 +77,8 @@ func SetupPurpose(purpose string) (topic string, private bool, ok bool) {
 
 // ClassifySetup describes a channel or category the dashboard can create.
 func ClassifySetup(purpose string) (kind, topic string, private, ok bool) {
-	if strings.EqualFold(strings.TrimSpace(purpose), "ticket-category") {
+	switch strings.ToLower(strings.TrimSpace(purpose)) {
+	case "ticket-category", "archive-category":
 		return "category", "", false, true
 	}
 	topic, private, ok = SetupPurpose(purpose)

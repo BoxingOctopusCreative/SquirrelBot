@@ -291,6 +291,7 @@ export type Bundle = {
 	confessionRooms: ConfessionRoom[];
 	tickets: TicketConfig;
 	birthdays: BirthdayConfig;
+	channelLocks: ChannelLockConfig;
 	releaseNotes: ReleaseNoteConfig;
 	managerRoleIds: string[];
 	manageServer: boolean;
@@ -403,6 +404,13 @@ export type BirthdayConfig = {
 	channelId: string;
 	message: string;
 	timezone: string;
+};
+
+export type ChannelLockConfig = {
+	guildId: string;
+	enabled: boolean;
+	allowedRoleIds: string[];
+	archiveCategoryId: string;
 };
 
 export type ReleaseNoteConfig = {

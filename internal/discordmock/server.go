@@ -4,6 +4,7 @@ package discordmock
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -121,6 +122,7 @@ type channelState struct {
 	parentID   string
 	rateLimit  int
 	forbidden  bool
+	editStatus int
 	overwrites map[string]permBits
 	// thread is set for a thread or forum post.
 	thread *threadState
@@ -137,8 +139,9 @@ type threadState struct {
 }
 
 type permBits struct {
-	allow int64
-	deny  int64
+	member bool
+	allow  int64
+	deny   int64
 }
 
 type messageState struct {
@@ -249,7 +252,41 @@ func (s *Server) SetOverwrite(channelID, id string, allow, deny int64) {
 		if channel.overwrites == nil {
 			channel.overwrites = map[string]permBits{}
 		}
-		channel.overwrites[id] = permBits{allow: allow, deny: deny}
+		guild := s.guilds[channel.guildID]
+		channel.overwrites[id] = permBits{member: guild != nil && guild.members[id] != nil, allow: allow, deny: deny}
+	}
+}
+
+// Overwrites describes every role and member permission set on a channel, by id.
+func (s *Server) Overwrites(channelID string) map[string]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[string]string{}
+	if channel := s.channels[channelID]; channel != nil {
+		for id, bits := range channel.overwrites {
+			out[id] = fmt.Sprintf("member %v allow %d deny %d", bits.member, bits.allow, bits.deny)
+		}
+	}
+	return out
+}
+
+// ParentID returns the category a channel is in, or nothing.
+func (s *Server) ParentID(channelID string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if channel := s.channels[channelID]; channel != nil {
+		return channel.parentID
+	}
+	return ""
+}
+
+// FailChannelEdits answers edits to a channel with an error status until it is set back
+// to 0. A 5xx answer comes after the edit is made, as when Discord's reply gets lost.
+func (s *Server) FailChannelEdits(channelID string, status int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if channel := s.channels[channelID]; channel != nil {
+		channel.editStatus = status
 	}
 }
 

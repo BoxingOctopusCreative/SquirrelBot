@@ -81,7 +81,9 @@ export const databasePage: DeveloperPage = {
 					['`channel_expiries`', '`guild_id, channel_id`', 'A message lifetime for a channel.'],
 					['`self_destruct_channels`', '`guild_id, channel_id`', 'A channel where each new post gets its own timer.'],
 					['`self_destruct_posts`', '`channel_id, message_id`', 'A post waiting to be deleted.'],
-					['`thread_cleanups`', '`guild_id, channel_id`', 'An idle thread rule for a channel or forum.']
+					['`thread_cleanups`', '`guild_id, channel_id`', 'An idle thread rule for a channel or forum.'],
+					['`channel_lock_configs`', '`guild_id`', 'The roles a lock leaves out, and the category for archived channels.'],
+					['`channel_locks`', '`guild_id, channel_id`', 'A locked or archived channel, with the permissions and category it had before.']
 				]),
 				{ heading: 'Members', id: 'database-members' },
 				schema([
@@ -218,6 +220,7 @@ export const databasePage: DeveloperPage = {
 						head: ['Table', 'How Long Rows Stay'],
 						rows: [
 							['`message_cache`', '30 days, or usually until the message is deleted. All of a server\'s rows go when it stops using delete and edit logs.'],
+							['`channel_locks`', 'Until the channel is unlocked or unarchived.'],
 							['`sessions`', 'Until they expire. That is 14 days after a dashboard sign-in, or 30 days after an AI agent last renewed its access.'],
 							['`agent_connections`', 'As long as the matching row in `sessions`.'],
 							['`level_events`', 'The last 100 per server.'],

@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/BoxingOctopusCreative/SquirrelBot/e2e/harness"
 	"github.com/bwmarrin/discordgo"
 )
 
@@ -97,6 +98,18 @@ func TestSetupCheck(t *testing.T) {
 	stack.Discord.AddRole(g.ID, g.MemberRoleID, "Members", 10, false)
 	stack.Discord.RemoveMessage(messageID)
 	broken("reaction_roles", "problems", "deleted from Discord")
+
+	run("update_channel_locks", map[string]any{"enabled": true})
+	broken("channel_locks", "warnings", "only administrators can talk")
+	broken("channel_locks", "warnings", "/archive does not work yet")
+	archive := run("create_channel", map[string]any{"name": "Archive", "purpose": "archive-category"})["id"]
+	run("update_channel_locks", map[string]any{"allowedRoleIds": []string{g.ModRoleID}, "archiveCategoryId": archive})
+	if warnings := ready("channel_locks")["warnings"].([]any); len(warnings) != 0 {
+		t.Fatalf("channel locks warnings %v", warnings)
+	}
+	stack.Discord.SetRolePermissions(g.ID, g.BotRoleID, discordgo.PermissionViewChannel|discordgo.PermissionManageChannels|discordgo.PermissionManageRoles)
+	broken("channel_locks", "problems", "Create Private Threads")
+	stack.Discord.SetRolePermissions(g.ID, g.BotRoleID, harness.InvitePermissions)
 
 	run("update_release_notes", map[string]any{"enabled": true})
 	broken("release_notes", "problems", "No channel is chosen for release notes")

@@ -1044,6 +1044,11 @@ func TestTicketLanes(t *testing.T) {
 	if !found || channel.ParentID != billingCategory {
 		t.Fatalf("parent %v %v", found, channel.ParentID)
 	}
+	saveChannelLocks(t, g, accountCategory, g.ModRoleID)
+	for _, name := range []string{"lock", "archive"} {
+		wantReply(t, lockReply(t, g, name, channelID), "Close the ticket instead")
+	}
+	wantReply(t, lockReply(t, g, "archive", g.GeneralChannelID), "ticket panel is in that channel")
 	view := int64(discordgo.PermissionViewChannel)
 	manage := int64(discordgo.PermissionManageChannels)
 	if !stack.Discord.Allows(channelID, g.MemberRoleID, view) || !stack.Discord.Allows(channelID, g.ModRoleID, view) || !stack.Discord.Allows(channelID, g.AdminRoleID, view) {

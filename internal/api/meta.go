@@ -108,6 +108,10 @@ func (s *Server) bundle(c *fiber.Ctx) error {
 	if err != nil {
 		return s.serverError(c, err, "Could not load birthdays.")
 	}
+	channelLocks, err := s.store.GetChannelLockConfig(ctx, guildID)
+	if err != nil {
+		return s.serverError(c, err, "Could not load channel lock settings.")
+	}
 	releaseNotes, err := s.store.GetReleaseNotes(ctx, guildID)
 	if err != nil {
 		return s.serverError(c, err, "Could not load release notes.")
@@ -126,6 +130,7 @@ func (s *Server) bundle(c *fiber.Ctx) error {
 		"confessionRooms": confessionRooms,
 		"tickets":         tickets,
 		"birthdays":       birthdays,
+		"channelLocks":    channelLocks,
 		"releaseNotes":    releaseNotes,
 		"managerRoleIds":  managerRoles, "manageServer": manageServer,
 	})

@@ -241,6 +241,7 @@ func (s *Server) routes() {
 	guild.Put("/birthdays", s.putBirthdays)
 	guild.Delete("/birthdays/:userID", s.deleteBirthday)
 	guild.Post("/birthdays/reset", s.resetBirthdays)
+	guild.Put("/channel-locks", s.putChannelLocks)
 	guild.Put("/release-notes", s.putReleaseNotes)
 	guild.Get("/members", s.searchMembers)
 

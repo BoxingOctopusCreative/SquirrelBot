@@ -56,8 +56,8 @@ var defaultGuild = Guild{
 }
 
 const (
-	// invitePermissions is what the bot asks for when someone adds it to a server.
-	invitePermissions = 1391905205334
+	// InvitePermissions is what the bot asks for when someone adds it to a server.
+	InvitePermissions = 1494984420438
 	// everyonePermissions is View Channel, Send Messages, and Read Message History.
 	everyonePermissions = 1<<10 | 1<<11 | 1<<16
 )
@@ -122,7 +122,7 @@ func seedGuild(mock *discordmock.Server, g Guild) {
 	mock.AddRole(g.ID, g.AdminRoleID, "Admins", 30, false)
 	mock.AddRole(g.ID, g.BotRoleID, "SquirrelBot", 50, true)
 	mock.SetRolePermissions(g.ID, g.ID, everyonePermissions)
-	mock.SetRolePermissions(g.ID, g.BotRoleID, invitePermissions)
+	mock.SetRolePermissions(g.ID, g.BotRoleID, InvitePermissions)
 	mock.AddChannel(g.ID, g.GeneralChannelID, "general", 0)
 	mock.AddChannel(g.ID, g.AnnounceChannelID, "announcements", 0)
 	mock.AddEmoji(g.ID, g.EmojiID, "acorn", false)

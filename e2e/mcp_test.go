@@ -619,6 +619,11 @@ func TestAgentTools(t *testing.T) {
 	expect(settings("release_notes"), map[string]any{"enabled": true, "channelId": g.AnnounceChannelID, "roleId": role})
 	on("release_notes", false)
 
+	run("update_channel_locks", map[string]any{"enabled": true, "archiveCategoryId": g.GeneralChannelID})
+	run("update_channel_locks", map[string]any{"allowedRoleIds": []string{role}})
+	expect(settings("channel_locks"), map[string]any{"enabled": true, "archiveCategoryId": g.GeneralChannelID, "allowedRoleIds": []string{role}})
+	on("channel_locks", false)
+
 	run("update_introductions", map[string]any{"enabled": true, "channelId": g.GeneralChannelID, "template": `**Name:** {{ "Name" | ask: "name" }}`})
 	on("introductions", false)
 	expect(settings("introductions"), map[string]any{"channelId": g.GeneralChannelID, "template": `**Name:** {{ "Name" | ask: "name" }}`})

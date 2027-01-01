@@ -21,7 +21,7 @@ type switchArgs struct {
 type channelArgs struct {
 	serverArg
 	Name    string `json:"name" jsonschema:"2 to 100 characters. Spaces become hyphens, except in a category"`
-	Purpose string `json:"purpose" jsonschema:"One of: logging, announcements, release-notes, roles, starboard, levels, confession-review, confessions, confession-log, application-review, ticket-panel, ticket-log, ticket-category. It sets the topic, and hides logging, review, and log channels from members. ticket-category makes a category"`
+	Purpose string `json:"purpose" jsonschema:"One of: logging, announcements, release-notes, roles, starboard, levels, confession-review, confessions, confession-log, application-review, ticket-panel, ticket-log, ticket-category, archive-category. It sets the topic, and hides logging, review, and log channels from members. ticket-category and archive-category make a category"`
 }
 
 type roleArgs struct {
@@ -117,6 +117,13 @@ type birthdaysArgs struct {
 	ChannelID string `json:"channelId,omitempty" jsonschema:"Where birthday messages are posted"`
 	Message   string `json:"message,omitempty" jsonschema:"Can use {user} (a mention), {username}, and {age}. Blank uses the default"`
 	Timezone  string `json:"timezone,omitempty" jsonschema:"An IANA name such as America/Vancouver"`
+}
+
+type channelLocksArgs struct {
+	serverArg
+	Enabled           bool     `json:"enabled,omitempty"`
+	AllowedRoleIDs    []string `json:"allowedRoleIds,omitempty" jsonschema:"Up to 25 roles that can still post, use threads, and react in a locked channel, and see an archived one"`
+	ArchiveCategoryID string   `json:"archiveCategoryId,omitempty" jsonschema:"The category /archive moves channels into"`
 }
 
 type releaseNotesArgs struct {
@@ -372,6 +379,8 @@ func (s *Server) addMCPWriteTools(server *mcp.Server) {
 		"Changes how members earn XP, level-up messages, and the roles given at each level."))
 	addSettingsTool[birthdaysArgs](server, s, "birthdays", editTool("update_birthdays", "Update Birthdays",
 		"Changes where and how birthdays are announced."))
+	addSettingsTool[channelLocksArgs](server, s, "channel_locks", editTool("update_channel_locks", "Update Channel Locks",
+		"Changes the /lock and /archive commands: whether they are on, the roles they leave out, and the archive category. It does not lock a channel."))
 	addSettingsTool[releaseNotesArgs](server, s, "release_notes", editTool("update_release_notes", "Update Release Notes",
 		"Changes where SquirrelBot posts the notes for each new release of itself, and the role it pings. The first post is for the next release."))
 	addSettingsTool[introductionsArgs](server, s, "introductions", editTool("update_introductions", "Update Introductions",

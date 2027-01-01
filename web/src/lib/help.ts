@@ -158,6 +158,33 @@ const pages: GuidePage[] = [
 				]
 			},
 			{
+				id: 'channel-locks',
+				title: 'Channel Locks',
+				body: [
+					'Close a channel with a command, and put it back later. Turn this on in the dashboard first, and choose the allowed roles and the archive category.',
+					{
+						items: [
+							'`/lock` stops everyone but the allowed roles from posting, using threads, or reacting. Everyone who could see the channel still can.',
+							'`/unlock` puts the permissions back the way they were.',
+							'`/archive` does what `/lock` does, hides the channel from everyone but the allowed roles, and moves it into the archive category.',
+							'`/unarchive` puts the channel back in its old category with its old permissions. A channel that was locked before stays locked.',
+							'Each command works on the channel you are in, or on one you pick. The mod role, the admin role, or anyone who can manage channels can use them.'
+						]
+					},
+					{
+						items: [
+							'To bring back an archived channel, a moderator has to see it. Add the mod role to the allowed roles, or leave it to an administrator.',
+							'Administrators can always see and post in every channel. Discord does not let a bot change that.',
+							'An allowed role can see every archived channel, including ones it could not see before.',
+							'Changes to the allowed roles reach a closed channel when you run `/lock` or `/archive` there again. Permissions you edit by hand while a channel is closed are lost when it opens.',
+							'Voice channels, single threads, and support tickets can\'t be locked. The channel with the ticket panel can be locked but not archived.',
+							'The bot needs Manage Channels, Manage Roles, and every permission it turns off: Send Messages, Add Reactions, Create Public Threads, Create Private Threads, and Send Messages in Threads. If it is missing one, add it to the server again from the dashboard.'
+						]
+					},
+					shot('channel-locks', 'Channel lock settings for the allowed roles and the archive category'),
+				]
+			},
+			{
 				id: 'logging',
 				title: 'Logging',
 				body: [
