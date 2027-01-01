@@ -22,6 +22,13 @@ func (s *Server) putChannelLocks(c *fiber.Ctx) error {
 	if !optionalID(body.ArchiveCategoryID) {
 		return fail(c, fiber.StatusBadRequest, "Pick a valid category.")
 	}
+	mutes, err := s.store.GetMuteConfig(c.UserContext(), body.GuildID)
+	if err != nil {
+		return s.serverError(c, err, "Could not load mute settings.")
+	}
+	if domain.ContainsID(body.AllowedRoleIDs, mutes.RoleID) {
+		return fail(c, fiber.StatusBadRequest, "The Muted role can't be an allowed role.")
+	}
 	if err := s.store.SaveChannelLockConfig(c.UserContext(), body); err != nil {
 		return s.serverError(c, err, "Could not save channel lock settings.")
 	}

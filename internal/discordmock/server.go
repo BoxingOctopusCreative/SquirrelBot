@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -94,6 +95,8 @@ type guildState struct {
 	roles   map[string]*roleState
 	members map[string]*memberState
 	emojis  []emojiState
+	// roleStatus is the error every role change gets. 0 lets them through.
+	roleStatus int
 }
 
 type roleState struct {
@@ -710,4 +713,41 @@ func readJSON(r *http.Request, dest any) bool {
 		return false
 	}
 	return json.NewDecoder(r.Body).Decode(dest) == nil
+}
+
+// FailRoleChanges makes giving and taking roles fail with a status until it is 0 again.
+func (s *Server) FailRoleChanges(guildID string, status int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if guild := s.guilds[guildID]; guild != nil {
+		guild.roleStatus = status
+	}
+}
+
+// RemoveMember takes a member out of a server.
+func (s *Server) RemoveMember(guildID, userID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if guild := s.guilds[guildID]; guild != nil {
+		delete(guild.members, userID)
+	}
+}
+
+// RemoveRole deletes a role from a server, its members and its channels.
+func (s *Server) RemoveRole(guildID, roleID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	guild := s.guilds[guildID]
+	if guild == nil {
+		return
+	}
+	delete(guild.roles, roleID)
+	for _, member := range guild.members {
+		member.roles = slices.DeleteFunc(member.roles, func(id string) bool { return id == roleID })
+	}
+	for _, channel := range s.channels {
+		if channel.guildID == guildID {
+			delete(channel.overwrites, roleID)
+		}
+	}
 }

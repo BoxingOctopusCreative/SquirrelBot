@@ -66,7 +66,7 @@ test.describe('signed out', () => {
 
 		const groups = ['Server', 'Moderation', 'Members', 'Community', 'Commands', 'Run It Yourself'];
 		await expect(page.locator('.help-sections h2')).toHaveText(groups);
-		await expect(page.locator('.help-topics a')).toHaveCount(32);
+		await expect(page.locator('.help-topics a')).toHaveCount(33);
 		await page.locator('.help-topics').getByRole('link', { name: 'Levels', exact: true }).click();
 		await expect(page).toHaveURL('/help/community#levels');
 		await expect(page.locator('#levels')).toBeInViewport();
@@ -209,7 +209,7 @@ test.describe('signed out', () => {
 	test('links to the old one-page help open the right page', async ({ page }) => {
 		const moved = {
 			server: ['server-profile', 'dashboard-access'],
-			moderation: ['moderation', 'automod', 'timed-channel-purge', 'thread-cleanup', 'channel-locks', 'logging', 'admin-firecall-access'],
+			moderation: ['moderation', 'automod', 'timed-channel-purge', 'thread-cleanup', 'channel-locks', 'mutes', 'logging', 'admin-firecall-access'],
 			members: ['welcome', 'introductions', 'server-application'],
 			community: ['announcements', 'release-notes', 'reaction-roles', 'starboard', 'levels', 'confessions', 'support-tickets'],
 			commands: ['commands', 'commands-first', 'commands-liquid', 'commands-assistant'],
@@ -349,6 +349,7 @@ test.describe('dashboard', () => {
 			['Timed Channel Purge', 'Timed Channel Purge'],
 			['Thread Cleanup', 'Thread Cleanup'],
 			['Channel Locks', 'Channel Locks'],
+			['Mutes', 'Mutes'],
 			['Logging', 'Logging'],
 			['Welcome', 'Welcome'],
 			['Introductions', 'Introductions'],
@@ -388,7 +389,7 @@ test.describe('dashboard', () => {
 		await menuButton.click();
 		const labels = await menu.getByRole('navigation', { name: 'Server sections' }).getByRole('link').allInnerTexts();
 		await page.keyboard.press('Escape');
-		expect(labels.length).toBe(22);
+		expect(labels.length).toBe(23);
 		for (const label of labels) {
 			await menuButton.click();
 			await menu.getByRole('link', { name: label, exact: true }).click();
@@ -742,6 +743,24 @@ test.describe('dashboard', () => {
 		await expect(on).toBeChecked();
 		await expect(page.getByLabel('Archive category').locator('option:checked')).toHaveText('archive');
 		await expect(page.getByLabel('Allowed roles').locator('option:checked')).toHaveText('Mods');
+	});
+
+	test('sets up mutes', async ({ page }) => {
+		await openGuild(page);
+		await page.getByRole('link', { name: 'Mutes' }).click();
+		await expect(page.getByRole('heading', { name: 'Mutes', exact: true })).toBeVisible();
+		const on = page.getByRole('checkbox', { name: 'Mutes on' });
+		await expect(on).not.toBeChecked();
+		await on.check();
+		await page.getByRole('button', { name: 'Save Mutes' }).click();
+		await expect(page.getByText('Saved. Choose a Muted role')).toBeVisible();
+		await page.getByRole('button', { name: 'Create Role' }).click();
+		await expect(page.getByLabel('Muted role').locator('option:checked')).toHaveText('Muted');
+		await page.getByRole('button', { name: 'Save Mutes' }).click();
+		await expect(page.getByText('Saved. Mutes updated.')).toBeVisible();
+		await page.reload();
+		await expect(on).toBeChecked();
+		await expect(page.getByLabel('Muted role').locator('option:checked')).toHaveText('Muted');
 	});
 
 	test('sets up release notes', async ({ page }) => {

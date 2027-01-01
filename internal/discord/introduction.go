@@ -63,6 +63,10 @@ func (b *Bot) openIntroduction(s *discordgo.Session, i *discordgo.InteractionCre
 		return
 	}
 	userID := interactionUserID(i)
+	if b.mutedIn(ctx, i.GuildID, userID, cfg.ChannelID) {
+		_ = respondEphemeral(s, i, "You are muted, so you can't post an introduction right now.")
+		return
+	}
 	pages := domain.IntroductionPages(blanks)
 	if len(pages) == 0 {
 		if err := b.publishIntroduction(ctx, s, cfg, userID, map[string]string{}); err != nil {
@@ -125,6 +129,10 @@ func (b *Bot) submitIntroFromGateway(s *discordgo.Session, interaction *discordg
 		return
 	}
 	userID := interactionUserID(i)
+	if b.mutedIn(ctx, i.GuildID, userID, cfg.ChannelID) {
+		_ = respondEphemeral(s, i, "You are muted, so you can't post an introduction right now.")
+		return
+	}
 	pages := domain.IntroductionPages(blanks)
 	if page < 0 || page >= len(pages) {
 		_ = respondEphemeral(s, i, "Start again from the button in the channel.")
@@ -423,6 +431,7 @@ func (b *Bot) createIntroChannel(guildID, name string) (*discordgo.Channel, erro
 		}
 		return nil, domain.Upstream("Discord refused that channel.")
 	}
+	b.syncMuteChannel(guildID, channel.ID)
 	return channel, nil
 }
 
@@ -437,6 +446,7 @@ func (b *Bot) syncIntroChannel(channelID, guildID, name string) error {
 	if err != nil {
 		return domain.Upstream("Discord refused that channel.")
 	}
+	b.syncMuteChannel(guildID, channelID)
 	return nil
 }
 

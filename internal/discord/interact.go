@@ -154,6 +154,10 @@ func (b *Bot) routeCommand(s *discordgo.Session, i *discordgo.InteractionCreate)
 		b.moderate(s, i, "timeout")
 	case "untimeout":
 		b.moderate(s, i, "untimeout")
+	case "mute":
+		b.muteCommand(s, i)
+	case "unmute":
+		b.unmuteCommand(s, i)
 	case "cases":
 		b.cases(s, i)
 	case "purge":

@@ -111,6 +111,16 @@ func TestSetupCheck(t *testing.T) {
 	broken("channel_locks", "problems", "Create Private Threads")
 	stack.Discord.SetRolePermissions(g.ID, g.BotRoleID, harness.InvitePermissions)
 
+	run("update_mutes", map[string]any{"enabled": true})
+	broken("mutes", "warnings", "only works with a channel")
+	stack.Discord.AddRole(g.ID, "555555555555555593", "Muted", 5, false)
+	run("update_mutes", map[string]any{"roleId": "555555555555555593"})
+	waitUntil(t, func() bool { return len(ready("mutes")["warnings"].([]any)) == 0 })
+	stack.Discord.SetOverwrite(g.GeneralChannelID, "555555555555555593", 0, 0)
+	broken("mutes", "warnings", "Talking is not turned off for the Muted role in general")
+	stack.Discord.AddRole(g.ID, "555555555555555593", "Muted", 90, false)
+	broken("mutes", "problems", "Move SquirrelBot's role above Muted")
+
 	run("update_release_notes", map[string]any{"enabled": true})
 	broken("release_notes", "problems", "No channel is chosen for release notes")
 	run("update_release_notes", map[string]any{"channelId": g.AnnounceChannelID, "roleId": g.MemberRoleID})

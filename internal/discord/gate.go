@@ -345,6 +345,7 @@ func (b *Bot) onJoin(s *discordgo.Session, event *discordgo.GuildMemberAdd) {
 	if event.User == nil || event.User.Bot {
 		return
 	}
+	b.goSafe("keep muted", func() { b.keepMuted(event.GuildID, event.User.ID, true) })
 	ctx, cancel := contextTimeout()
 	defer cancel()
 	guild, err := b.touchGuild(ctx, event.GuildID)
@@ -433,6 +434,7 @@ func (b *Bot) onMemberUpdate(s *discordgo.Session, event *discordgo.GuildMemberU
 	if event.Member == nil || event.Member.User == nil || event.Member.User.Bot {
 		return
 	}
+	b.goSafe("keep muted", func() { b.keepMuted(event.GuildID, event.Member.User.ID, false) })
 	ctx, cancel := contextTimeout()
 	defer cancel()
 	gate, err := b.store.GetGate(ctx, event.GuildID)

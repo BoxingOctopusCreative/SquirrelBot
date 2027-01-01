@@ -81,6 +81,7 @@ func (b *Bot) createTicketChannel(guildID string, lane store.TicketChannel, item
 		return "", errors.New(channelCreateError(err))
 	}
 	if lane.CategoryID == "" {
+		b.syncMuteChannel(guildID, channel.ID)
 		return channel.ID, nil
 	}
 	placed, err := b.session.ChannelEditComplex(channel.ID, &discordgo.ChannelEdit{ParentID: lane.CategoryID})
@@ -91,6 +92,7 @@ func (b *Bot) createTicketChannel(guildID string, lane store.TicketChannel, item
 		}
 		return "", errors.New("Discord refused to put that ticket in its category.")
 	}
+	b.syncMuteChannel(guildID, channel.ID)
 	return channel.ID, nil
 }
 
@@ -167,6 +169,7 @@ func (b *Bot) applyTicketAccess(channelID, guildID string, lane store.TicketChan
 		return err
 	}
 	_, err = b.session.ChannelEditComplex(channelID, &discordgo.ChannelEdit{PermissionOverwrites: overwrites})
+	b.syncMuteChannel(guildID, channelID)
 	return err
 }
 
@@ -174,13 +177,13 @@ func (b *Bot) applyTicketAccess(channelID, guildID string, lane store.TicketChan
 // Discord copies the destination category's permissions onto the channel, which
 // can remove the bot's permission to see it. The click then never arrives.
 func (b *Bot) onChannelUpdate(_ *discordgo.Session, event *discordgo.ChannelUpdate) {
-	if event == nil || event.Channel == nil || event.GuildID == "" || event.BeforeUpdate == nil {
+	if event == nil || event.Channel == nil || event.GuildID == "" {
 		return
 	}
-	if event.BeforeUpdate.ParentID == event.ParentID {
-		return
+	if event.BeforeUpdate != nil && event.BeforeUpdate.ParentID != event.ParentID {
+		b.keepMovedChannel(event.Channel)
 	}
-	b.keepMovedChannel(event.Channel)
+	b.muteChannelEvent(event.Channel)
 }
 
 func (b *Bot) keepMovedChannel(channel *discordgo.Channel) {
@@ -237,6 +240,7 @@ func (b *Bot) ensureBotChannelAccess(channel *discordgo.Channel) error {
 		ParentID:             parent,
 		PermissionOverwrites: withBotChannelAccess(current.PermissionOverwrites, roleID),
 	})
+	b.syncMuteChannel(channel.GuildID, channel.ID)
 	return err
 }
 
@@ -249,6 +253,7 @@ func (b *Bot) restoreTicketChannel(channel *discordgo.Channel, cfg store.TicketC
 		ParentID:             channel.ParentID,
 		PermissionOverwrites: overwrites,
 	})
+	b.syncMuteChannel(channel.GuildID, channel.ID)
 	return err
 }
 

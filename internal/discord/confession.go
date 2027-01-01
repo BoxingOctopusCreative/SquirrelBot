@@ -109,6 +109,10 @@ func (b *Bot) beginConfession(s *discordgo.Session, i *discordgo.InteractionCrea
 		editReply(s, i, problem)
 		return store.ConfessionRoom{}, false
 	}
+	if b.mutedIn(ctx, i.GuildID, i.Member.User.ID, i.ChannelID, room.ChannelID) {
+		editReply(s, i, "You are muted, so you can't send a confession right now.")
+		return store.ConfessionRoom{}, false
+	}
 	waiting, err := b.store.CountPendingConfessions(ctx, i.GuildID, i.Member.User.ID)
 	if err != nil {
 		b.log.Error("confession count", "guild", i.GuildID, "err", err)

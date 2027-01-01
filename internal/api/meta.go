@@ -112,6 +112,10 @@ func (s *Server) bundle(c *fiber.Ctx) error {
 	if err != nil {
 		return s.serverError(c, err, "Could not load channel lock settings.")
 	}
+	mutes, err := s.store.GetMuteConfig(ctx, guildID)
+	if err != nil {
+		return s.serverError(c, err, "Could not load mute settings.")
+	}
 	releaseNotes, err := s.store.GetReleaseNotes(ctx, guildID)
 	if err != nil {
 		return s.serverError(c, err, "Could not load release notes.")
@@ -131,6 +135,7 @@ func (s *Server) bundle(c *fiber.Ctx) error {
 		"tickets":         tickets,
 		"birthdays":       birthdays,
 		"channelLocks":    channelLocks,
+		"mutes":           mutes,
 		"releaseNotes":    releaseNotes,
 		"managerRoleIds":  managerRoles, "manageServer": manageServer,
 	})

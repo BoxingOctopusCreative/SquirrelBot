@@ -624,6 +624,12 @@ func TestAgentTools(t *testing.T) {
 	expect(settings("channel_locks"), map[string]any{"enabled": true, "archiveCategoryId": g.GeneralChannelID, "allowedRoleIds": []string{role}})
 	on("channel_locks", false)
 
+	mutedRole, _ := run("create_role", map[string]any{"name": "Agent muted"})["id"].(string)
+	run("update_mutes", map[string]any{"roleId": mutedRole})
+	run("update_mutes", map[string]any{"enabled": true})
+	expect(settings("mutes"), map[string]any{"enabled": true, "roleId": mutedRole})
+	on("mutes", false)
+
 	run("update_introductions", map[string]any{"enabled": true, "channelId": g.GeneralChannelID, "template": `**Name:** {{ "Name" | ask: "name" }}`})
 	on("introductions", false)
 	expect(settings("introductions"), map[string]any{"channelId": g.GeneralChannelID, "template": `**Name:** {{ "Name" | ask: "name" }}`})

@@ -218,6 +218,10 @@ func (s *Server) memberRole(w http.ResponseWriter, r *http.Request, guildID, use
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Unknown Member", "code": 10007})
 		return
 	}
+	if status := s.guilds[guildID].roleStatus; status != 0 {
+		writeJSON(w, status, map[string]any{"message": "Could not change roles"})
+		return
+	}
 	if r.Method == http.MethodPut {
 		if !contains(member.roles, roleID) {
 			member.roles = append(member.roles, roleID)

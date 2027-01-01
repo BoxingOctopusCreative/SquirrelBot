@@ -97,7 +97,7 @@ const pages: GuidePage[] = [
 					'Each action records a case. A case names the action, the member, who did it, and the reason.',
 					{
 						items: [
-							'`/warn`, `/kick`, `/ban`, and `/timeout`. A moderator runs these.',
+							'`/warn`, `/kick`, `/ban`, `/timeout`, and `/mute`. A moderator runs these.',
 							'`/untimeout` ends a timeout.',
 							'`/cases` shows a member\'s recent cases.',
 							'`/purge` deletes up to 100 messages from the last 14 days. Someone who can manage messages can run it.',
@@ -182,6 +182,37 @@ const pages: GuidePage[] = [
 						]
 					},
 					shot('channel-locks', 'Channel lock settings for the allowed roles and the archive category'),
+				]
+			},
+			{
+				id: 'mutes',
+				title: 'Mutes',
+				body: [
+					'Stop one member, or up to 10 at once, from posting, using threads, or reacting. Turn this on in the dashboard first, and choose or create a Muted role.',
+					{
+						items: [
+							'`/mute user: reason:` mutes across the server. The bot gives the member the Muted role.',
+							'Add `channel:` to mute them in one channel and its threads. They can still talk everywhere else.',
+							'Add `duration:`, such as `30m`, `2h`, or `7d`, to end it on its own. It can be from 1 minute to 366 days. Without one, it lasts until `/unmute`.',
+							'Add `user2:` to `user10:` to mute more members. The reply says who was muted and who was not.',
+							'`/unmute user:` ends the mute across the server. Add `channel:` to end the one in that channel. The two are separate, and the reply says if another mute is still on.',
+							'The mod role, the admin role, or anyone who can time out members can use both commands.'
+						]
+					},
+					{
+						items: [
+							'Muting someone again in the same place replaces the end time and the reason. Leaving out the duration then makes it last until `/unmute`.',
+							'A mute holds in channels where another role, or the member\'s own permissions, would let them talk. Those permissions come back when it ends.',
+							'A mute stays on through `/lock`, `/unlock`, `/archive`, and `/unarchive`, and when the member leaves and comes back. The time keeps running while they are away.',
+							'Muted members can\'t use the bot to post a confession or an introduction. They can still open a support ticket, but they can\'t type in it until the mute ends.',
+							'If the bot can\'t change a channel, the reply names it. If Discord is having trouble when a mute ends, the bot keeps trying.',
+							'Administrators can\'t be muted, because Discord lets them talk everywhere. A mute does not stop anyone from speaking in voice channels.',
+							'Use `/mute` rather than giving someone the role by hand. The bot does not track a role given by hand, and channels that let another role talk will still let them talk.',
+							'If you switch to a different Muted role, delete the old one.',
+							'The bot needs Manage Roles, Manage Channels, and every permission it turns off, the same as channel locks.'
+						]
+					},
+					shot('mutes', 'Mute settings for turning mutes on and choosing the Muted role'),
 				]
 			},
 			{
