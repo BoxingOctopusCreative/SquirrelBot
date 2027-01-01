@@ -32,6 +32,7 @@ func (b *Bot) scheduledJobs() []scheduledJob {
 		{"thread cleanup", b.RunDueThreadCleanups},
 		{"voice xp", b.awardVoiceXP},
 		{"escalations", b.expireEscalations},
+		{"mutes", b.RunDueMutes},
 		{"command timers", b.sendDueCommandTimers},
 		{"gate warnings", b.warnGate},
 		{"gate kicks", b.kickGate},

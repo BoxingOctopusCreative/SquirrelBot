@@ -22,6 +22,8 @@ var channelLockGuards sync.Map
 
 var errNotMoved = errors.New("Discord changed the permissions but did not move the channel. Run the command again.")
 
+var errMutesNotSaved = errors.New(lockStoreFailure)
+
 const lockStoreFailure = "I could not read or save this channel's lock. Nothing changed. Try again."
 
 func (b *Bot) channelLockCommand(s *discordgo.Session, i *discordgo.InteractionCreate) {
@@ -36,10 +38,7 @@ func (b *Bot) channelLockCommand(s *discordgo.Session, i *discordgo.InteractionC
 	if picked := optionChannel(i, "channel"); picked != nil {
 		channelID = picked.ID
 	}
-	value, _ := channelLockGuards.LoadOrStore(channelID, &sync.Mutex{})
-	guard := value.(*sync.Mutex)
-	guard.Lock()
-	defer guard.Unlock()
+	defer lockGuard(&channelLockGuards, channelID)()
 
 	ctx, cancel := contextTimeout()
 	defer cancel()
@@ -92,6 +91,8 @@ type channelLockJob struct {
 	rules    []domain.ChannelRule
 	saved    store.ChannelLock
 	hasSaved bool
+	// mutes puts mutes back on top of every change. rules and saved never have them.
+	mutes *mutePass
 }
 
 func (b *Bot) loadChannelLock(ctx context.Context, i *discordgo.InteractionCreate, channelID string) (*channelLockJob, error) {
@@ -119,7 +120,6 @@ func (b *Bot) loadChannelLock(ctx context.Context, i *discordgo.InteractionCreat
 	default:
 		return nil, errors.New("I can lock and archive text channels, announcement channels, and forums.")
 	}
-	job.rules = channelRules(job.channel)
 
 	roles, err := b.session.GuildRoles(i.GuildID, discordgo.WithContext(ctx))
 	if err != nil {
@@ -147,7 +147,12 @@ func (b *Bot) loadChannelLock(ctx context.Context, i *discordgo.InteractionCreat
 		return nil, errors.New("You can only do that to a channel you can see.")
 	}
 
-	if job.cfg, err = b.store.GetChannelLockConfig(ctx, i.GuildID); err == nil {
+	if job.mutes, err = b.newMutePass(ctx, i.GuildID); err == nil {
+		job.mutes.setRoles(roles)
+		job.rules = domain.StripMutes(channelRules(job.channel), job.mutes.priors[channelID])
+		job.cfg, err = b.store.GetChannelLockConfig(ctx, i.GuildID)
+	}
+	if err == nil {
 		job.tickets, err = b.store.GetTicketConfig(ctx, i.GuildID)
 	}
 	if err == nil {
@@ -205,7 +210,7 @@ func (j *channelLockJob) lock(archive bool) (string, error) {
 	}
 	if err := j.edit(j.lockedRules(next, archive), parent); err != nil {
 		// Without an answer from Discord the change may have happened, so the saved state has to stay.
-		if status := statusOf(err); status >= 400 && status < 500 {
+		if status := statusOf(err); status >= 400 && status < 500 || errors.Is(err, errMutesNotSaved) {
 			j.rollBack()
 		}
 		return "", j.explain(err)
@@ -344,7 +349,7 @@ func missingLockPermissions(names []string) error {
 
 func (j *channelLockJob) explain(err error) error {
 	j.bot.log.Warn("channel lock", "guild", j.guildID, "channel", j.channel.ID, "err", err)
-	if errors.Is(err, errNotMoved) {
+	if errors.Is(err, errNotMoved) || errors.Is(err, errMutesNotSaved) {
 		return err
 	}
 	var rest *discordgo.RESTError
@@ -370,6 +375,38 @@ func (j *channelLockJob) explain(err error) error {
 // channel with the wrong permissions. A nil parent leaves the category alone. discordgo
 // drops an empty list and an empty parent, and both mean something here.
 func (j *channelLockJob) edit(rules []domain.ChannelRule, parent *string) error {
+	old := j.mutes.priors[j.channel.ID]
+	rules, next := j.mutes.plan(j.channel, rules, j.mutes.mutes, old)
+	if !samePriors(old, next) {
+		if err := j.bot.store.SaveMutePriors(j.ctx, j.guildID, j.channel.ID, mergePriors(old, next)); err != nil {
+			return errMutesNotSaved
+		}
+	}
+	err := j.write(rules, parent)
+	status := statusOf(err)
+	refused := status >= 400 && status < 500
+	// Without an answer from Discord both stay saved, and the next check sorts it out.
+	unsure := err != nil && !refused && !errors.Is(err, errNotMoved)
+	ctx, cancel := contextTimeout()
+	defer cancel()
+	var saveErr error
+	switch {
+	case unsure:
+		saveErr = j.bot.store.RecheckMutes(ctx, j.guildID)
+	case !samePriors(old, next):
+		keep := next
+		if refused {
+			keep = old
+		}
+		saveErr = j.bot.store.SaveMutePriors(ctx, j.guildID, j.channel.ID, keep)
+	}
+	if saveErr != nil {
+		j.bot.log.Error("channel lock mutes", "guild", j.guildID, "channel", j.channel.ID, "err", saveErr)
+	}
+	return err
+}
+
+func (j *channelLockJob) write(rules []domain.ChannelRule, parent *string) error {
 	overwrites := make([]*discordgo.PermissionOverwrite, 0, len(rules))
 	for _, rule := range rules {
 		kind := discordgo.PermissionOverwriteTypeRole

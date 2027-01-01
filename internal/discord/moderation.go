@@ -208,7 +208,7 @@ func colorFor(kind string) int {
 	switch kind {
 	case "ban", "kick", "gate_kick":
 		return colorBerry
-	case "timeout", "warn":
+	case "timeout", "warn", "mute":
 		return colorCopper
 	default:
 		return colorMist

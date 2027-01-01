@@ -102,6 +102,9 @@ func New(token string, st *store.Store, log *slog.Logger) (*Bot, error) {
 	session.AddHandler(handle(bot, "reaction remove all", bot.onReactionRemoveAll))
 	session.AddHandler(handle(bot, "voice state", bot.onVoiceState))
 	session.AddHandler(handle(bot, "channel update", bot.onChannelUpdate))
+	session.AddHandler(handle(bot, "channel create", bot.onChannelCreate))
+	session.AddHandler(handle(bot, "channel delete", bot.onChannelDelete))
+	session.AddHandler(handle(bot, "role delete", bot.onRoleDelete))
 	return bot, nil
 }
 
@@ -203,6 +206,36 @@ func (b *Bot) HandleMemberRemove(event *discordgo.GuildMemberRemove) {
 	b.onLeave(b.session, event)
 }
 
+// HandleMemberAdd runs the join handler for one member.
+func (b *Bot) HandleMemberAdd(event *discordgo.GuildMemberAdd) {
+	b.onJoin(b.session, event)
+}
+
+// HandleMemberUpdate runs the handler for a member whose roles changed.
+func (b *Bot) HandleMemberUpdate(event *discordgo.GuildMemberUpdate) {
+	b.onMemberUpdate(b.session, event)
+}
+
+// HandleChannelCreate runs the handler for a new channel.
+func (b *Bot) HandleChannelCreate(event *discordgo.ChannelCreate) {
+	b.onChannelCreate(b.session, event)
+}
+
+// HandleChannelUpdate runs the handler for a changed channel.
+func (b *Bot) HandleChannelUpdate(event *discordgo.ChannelUpdate) {
+	b.onChannelUpdate(b.session, event)
+}
+
+// HandleChannelDelete runs the handler for a deleted channel.
+func (b *Bot) HandleChannelDelete(event *discordgo.ChannelDelete) {
+	b.onChannelDelete(b.session, event)
+}
+
+// HandleRoleDelete runs the handler for a deleted role.
+func (b *Bot) HandleRoleDelete(event *discordgo.GuildRoleDelete) {
+	b.onRoleDelete(b.session, event)
+}
+
 func (b *Bot) registerCommands(s *discordgo.Session, appID string) error {
 	body, err := commandPayload()
 	if err != nil {
@@ -217,6 +250,12 @@ func (b *Bot) onReady(s *discordgo.Session, r *discordgo.Ready) {
 	b.ready.Store(true)
 	b.goSafe("restore intro buttons", func() { b.RestoreIntroButtons(context.Background()) })
 	b.goSafe("restore confession buttons", func() { b.RestoreConfessionButtons(context.Background()) })
+	// Anything may have changed while the bot was away.
+	b.goSafe("queue mutes", func() {
+		if err := b.store.RecheckMutes(context.Background(), ""); err != nil {
+			b.log.Error("queue mutes", "err", err)
+		}
+	})
 	b.once.Do(func() {
 		if err := b.registerCommands(s, r.User.ID); err != nil {
 			b.log.Error("register commands", "err", err)

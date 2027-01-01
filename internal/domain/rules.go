@@ -329,6 +329,16 @@ func ChannelPermissions(base int64, guildID, userID string, roles []string, over
 	if base&PermAdministrator != 0 {
 		return ^int64(0)
 	}
+	bits := RawChannelPermissions(base, guildID, userID, roles, overwrites)
+	if bits&PermViewChannel == 0 {
+		return 0
+	}
+	return bits
+}
+
+// RawChannelPermissions is ChannelPermissions for someone without Administrator, before
+// Discord takes everything away from a member who can't see the channel.
+func RawChannelPermissions(base int64, guildID, userID string, roles []string, overwrites []Overwrite) int64 {
 	var everyone, own Overwrite
 	var allow, deny int64
 	for _, item := range overwrites {
@@ -344,9 +354,5 @@ func ChannelPermissions(base int64, guildID, userID string, roles []string, over
 	}
 	bits := base&^everyone.Deny | everyone.Allow
 	bits = bits&^deny | allow
-	bits = bits&^own.Deny | own.Allow
-	if bits&PermViewChannel == 0 {
-		return 0
-	}
-	return bits
+	return bits&^own.Deny | own.Allow
 }

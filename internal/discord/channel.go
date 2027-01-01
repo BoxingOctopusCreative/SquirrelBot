@@ -40,6 +40,7 @@ func (b *Bot) EnsureTextChannel(guildID string, spec domain.SetupChannel, staffR
 		}
 		return "", "", false, domain.Upstream("Discord refused that channel.")
 	}
+	b.syncMuteChannel(guildID, channel.ID)
 	return channel.ID, channel.Name, true, nil
 }
 
@@ -66,6 +67,7 @@ func (b *Bot) EnsureCategory(guildID, name string) (id, nameOut string, created 
 		}
 		return "", "", false, errors.New("Discord refused that category.")
 	}
+	b.syncMuteChannel(guildID, channel.ID)
 	return channel.ID, channel.Name, true, nil
 }
 

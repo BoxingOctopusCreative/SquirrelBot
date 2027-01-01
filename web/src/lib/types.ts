@@ -292,6 +292,7 @@ export type Bundle = {
 	tickets: TicketConfig;
 	birthdays: BirthdayConfig;
 	channelLocks: ChannelLockConfig;
+	mutes: MuteConfig;
 	releaseNotes: ReleaseNoteConfig;
 	managerRoleIds: string[];
 	manageServer: boolean;
@@ -411,6 +412,12 @@ export type ChannelLockConfig = {
 	enabled: boolean;
 	allowedRoleIds: string[];
 	archiveCategoryId: string;
+};
+
+export type MuteConfig = {
+	guildId: string;
+	enabled: boolean;
+	roleId: string;
 };
 
 export type ReleaseNoteConfig = {

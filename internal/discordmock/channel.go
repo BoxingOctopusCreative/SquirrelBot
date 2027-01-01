@@ -30,6 +30,10 @@ func (s *Server) channelRoute(w http.ResponseWriter, r *http.Request, parts []st
 		s.archivedThreads(w, channelID, parts[3] == "private", r.URL.Query())
 		return
 	}
+	if len(parts) == 3 && parts[1] == "permissions" {
+		s.channelPermission(w, r, channelID, parts[2])
+		return
+	}
 	if parts[1] != "messages" {
 		s.miss(w, r)
 		return
@@ -170,6 +174,52 @@ func (s *Server) oneChannel(w http.ResponseWriter, r *http.Request, channelID st
 	default:
 		s.miss(w, r)
 	}
+}
+
+func (s *Server) channelPermission(w http.ResponseWriter, r *http.Request, channelID, id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	channel := s.channels[channelID]
+	if channel == nil {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Unknown Channel", "code": 10003})
+		return
+	}
+	if channel.editStatus >= 400 && channel.editStatus < 500 {
+		writeJSON(w, channel.editStatus, map[string]any{"message": "Missing Permissions", "code": 50013})
+		return
+	}
+	switch r.Method {
+	case http.MethodPut:
+		var body struct {
+			Type  int         `json:"type"`
+			Allow json.Number `json:"allow"`
+			Deny  json.Number `json:"deny"`
+		}
+		if !readJSON(r, &body) {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"message": "Invalid Form Body"})
+			return
+		}
+		allow, _ := body.Allow.Int64()
+		deny, _ := body.Deny.Int64()
+		if channel.overwrites == nil {
+			channel.overwrites = map[string]permBits{}
+		}
+		channel.overwrites[id] = permBits{member: body.Type == 1, allow: allow, deny: deny}
+	case http.MethodDelete:
+		if _, ok := channel.overwrites[id]; !ok {
+			writeJSON(w, http.StatusNotFound, map[string]any{"message": "Unknown Overwrite", "code": 10009})
+			return
+		}
+		delete(channel.overwrites, id)
+	default:
+		s.miss(w, r)
+		return
+	}
+	if channel.editStatus >= 500 {
+		writeJSON(w, channel.editStatus, map[string]any{"message": "Internal Server Error"})
+		return
+	}
+	writeJSON(w, http.StatusNoContent, nil)
 }
 
 func (s *Server) createMessage(w http.ResponseWriter, r *http.Request, channelID string) {

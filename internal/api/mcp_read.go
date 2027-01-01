@@ -58,6 +58,7 @@ var features = map[string]feature{
 	"levels":             {read: inBundle("levels"), flag: "enabled", save: saveAt(http.MethodPut, "/levels")},
 	"birthdays":          {read: inBundle("birthdays"), flag: "enabled", save: saveAt(http.MethodPut, "/birthdays")},
 	"channel_locks":      {read: inBundle("channelLocks"), flag: "enabled", save: saveAt(http.MethodPut, "/channel-locks")},
+	"mutes":              {read: inBundle("mutes"), flag: "enabled", save: saveAt(http.MethodPut, "/mutes")},
 	"release_notes":      {read: inBundle("releaseNotes"), flag: "enabled", save: saveAt(http.MethodPut, "/release-notes")},
 	"tickets":            {read: inBundle("tickets"), flag: "enabled", save: saveAt(http.MethodPut, "/tickets")},
 	"server_application": {read: inBundle("gate"), flag: "active", save: saveAt(http.MethodPut, "/gate")},

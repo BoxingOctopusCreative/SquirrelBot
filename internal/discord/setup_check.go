@@ -103,6 +103,7 @@ var setupChecks = map[string]func(context.Context, *setupInspector) error{
 	"levels":             checkLevels,
 	"birthdays":          checkBirthdays,
 	"channel_locks":      checkChannelLocks,
+	"mutes":              checkMutes,
 	"release_notes":      checkReleaseNotes,
 	"tickets":            checkTickets,
 	"server_application": checkApplication,
@@ -457,6 +458,46 @@ func checkChannelLocks(ctx context.Context, in *setupInspector) error {
 		in.out.Warnings = append(in.out.Warnings, "No archive category is chosen, so /archive does not work yet.")
 	}
 	in.channel("archived channels", cfg.ArchiveCategoryID, false, permChannels)
+	return nil
+}
+
+func checkMutes(ctx context.Context, in *setupInspector) error {
+	cfg, err := in.bot.store.GetMuteConfig(ctx, in.guild.ID)
+	if err != nil {
+		return err
+	}
+	in.out.On = cfg.Enabled
+	in.serverWide(permChannels, permRoles)
+	in.serverWide(lockPermissions...)
+	if cfg.RoleID == "" {
+		in.out.Warnings = append(in.out.Warnings, "No Muted role is chosen, so /mute only works with a channel.")
+		return nil
+	}
+	in.givenRole("muted members", cfg.RoleID)
+	if !cfg.Enabled || in.roles[cfg.RoleID] == nil {
+		return nil
+	}
+	var open []string
+	for _, channel := range in.channels {
+		if channel.Type == discordgo.ChannelTypeGuildCategory || channel.IsThread() {
+			continue
+		}
+		if !slices.ContainsFunc(channelRules(channel), func(rule domain.ChannelRule) bool {
+			return rule.ID == cfg.RoleID && rule.Deny&domain.ChannelLockPerms == domain.ChannelLockPerms
+		}) {
+			open = append(open, channel.Name)
+		}
+	}
+	if len(open) > 0 {
+		slices.Sort(open)
+		names, rest := open, ""
+		if len(open) > 5 {
+			names, rest = open[:5], fmt.Sprintf(" and %d more", len(open)-5)
+		}
+		in.out.Warnings = append(in.out.Warnings, fmt.Sprintf(
+			"Talking is not turned off for the Muted role in %s%s. Check that SquirrelBot can see each one and has Manage Roles there, then save Mutes again.",
+			strings.Join(names, ", "), rest))
+	}
 	return nil
 }
 

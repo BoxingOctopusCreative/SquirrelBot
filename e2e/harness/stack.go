@@ -250,6 +250,33 @@ func (s *Stack) MakeBacklogDue(ctx context.Context, guildID, channelID string) e
 	return nil
 }
 
+// MakeMutesDue runs out a guild's timed mutes in one channel, or across the server.
+func (s *Stack) MakeMutesDue(ctx context.Context, guildID, channelID string) error {
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE mutes SET ends_at = now() - interval '1 minute'
+		WHERE guild_id = $1 AND channel_id = $2 AND ends_at IS NOT NULL AND ended_at IS NULL`, guildID, channelID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return errors.New("no timed mute")
+	}
+	return nil
+}
+
+// MakeMuteChecksDue runs out the wait before the bot tries again on a mute.
+func (s *Stack) MakeMuteChecksDue(ctx context.Context, guildID string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE mutes SET sync_at = now() WHERE guild_id = $1 AND sync_at IS NOT NULL`, guildID)
+	return err
+}
+
+// MuteRows counts a guild's mutes and the permissions saved for them.
+func (s *Stack) MuteRows(ctx context.Context, guildID string) (mutes, priors int, err error) {
+	err = s.pool.QueryRow(ctx, `
+		SELECT (SELECT count(*) FROM mutes WHERE guild_id = $1), (SELECT count(*) FROM mute_overwrites WHERE guild_id = $1)`, guildID).Scan(&mutes, &priors)
+	return mutes, priors, err
+}
+
 // Restart runs the recovery the bot does at startup.
 func (s *Stack) Restart(ctx context.Context) error {
 	return store.New(s.pool).RecoverStuckWork(ctx)

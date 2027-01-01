@@ -3,6 +3,7 @@ package discord
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 
 	"github.com/BoxingOctopusCreative/SquirrelBot/internal/domain"
 	"github.com/bwmarrin/discordgo"
@@ -48,6 +49,13 @@ func commandDefs() []*discordgo.ApplicationCommand {
 			Name: name, Description: desc, DMPermission: &dm, Options: options,
 		}
 	}
+	moreUsers := func(verb string) []*discordgo.ApplicationCommandOption {
+		var out []*discordgo.ApplicationCommandOption
+		for number := 2; number <= domain.MaxMuteMembers; number++ {
+			out = append(out, user(fmt.Sprintf("user%d", number), "Another member to "+verb, false))
+		}
+		return out
+	}
 	return []*discordgo.ApplicationCommand{
 		cmd("warn", "Warn a member and record a case",
 			user("user", "Member to warn", true),
@@ -66,6 +74,19 @@ func commandDefs() []*discordgo.ApplicationCommand {
 		cmd("untimeout", "Remove a member's timeout",
 			user("user", "Member to restore", true),
 			text("reason", "Why you are ending the timeout", false)),
+		cmd("mute", "Stop members from posting, using threads, or reacting, in one channel or everywhere",
+			append([]*discordgo.ApplicationCommandOption{
+				user("user", "Member to mute", true),
+				text("reason", "Why you are muting them", true),
+				text("duration", "How long, such as 30m, 2h, or 7d. Leave empty to mute until /unmute", false),
+				anyChannel("Channel to mute them in. Leave empty for the whole server", false),
+			}, moreUsers("mute")...)...),
+		cmd("unmute", "End a mute in one channel or across the server",
+			append([]*discordgo.ApplicationCommandOption{
+				user("user", "Member to unmute", true),
+				text("reason", "Why you are ending the mute", false),
+				anyChannel("Channel to unmute them in. Leave empty for the mute across the server", false),
+			}, moreUsers("unmute")...)...),
 		cmd("cases", "Show recent cases for a member",
 			user("user", "Member to look up", true)),
 		cmd("purge", "Delete recent messages in this channel",

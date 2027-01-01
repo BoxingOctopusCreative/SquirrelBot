@@ -83,7 +83,10 @@ export const databasePage: DeveloperPage = {
 					['`self_destruct_posts`', '`channel_id, message_id`', 'A post waiting to be deleted.'],
 					['`thread_cleanups`', '`guild_id, channel_id`', 'An idle thread rule for a channel or forum.'],
 					['`channel_lock_configs`', '`guild_id`', 'The roles a lock leaves out, and the category for archived channels.'],
-					['`channel_locks`', '`guild_id, channel_id`', 'A locked or archived channel, with the permissions and category it had before.']
+					['`channel_locks`', '`guild_id, channel_id`', 'A locked or archived channel, with the permissions and category it had before.'],
+					['`mute_configs`', '`guild_id`', 'Whether mutes are on, and the Muted role.'],
+					['`mutes`', '`id`', 'A member muted across the server, or in one channel when `channel_id` is set.'],
+					['`mute_overwrites`', '`channel_id, user_id`', 'What a muted member\'s own permissions in a channel were before.']
 				]),
 				{ heading: 'Members', id: 'database-members' },
 				schema([
@@ -221,6 +224,8 @@ export const databasePage: DeveloperPage = {
 						rows: [
 							['`message_cache`', '30 days, or usually until the message is deleted. All of a server\'s rows go when it stops using delete and edit logs.'],
 							['`channel_locks`', 'Until the channel is unlocked or unarchived.'],
+							['`mutes`', 'Until the mute ends and Discord has put everything back.'],
+							['`mute_overwrites`', 'Until the member\'s permissions in that channel are put back.'],
 							['`sessions`', 'Until they expire. That is 14 days after a dashboard sign-in, or 30 days after an AI agent last renewed its access.'],
 							['`agent_connections`', 'As long as the matching row in `sessions`.'],
 							['`level_events`', 'The last 100 per server.'],

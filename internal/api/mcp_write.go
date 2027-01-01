@@ -126,6 +126,12 @@ type channelLocksArgs struct {
 	ArchiveCategoryID string   `json:"archiveCategoryId,omitempty" jsonschema:"The category /archive moves channels into"`
 }
 
+type mutesArgs struct {
+	serverArg
+	Enabled bool   `json:"enabled,omitempty"`
+	RoleID  string `json:"roleId,omitempty" jsonschema:"The Muted role, given to members muted across the server. It must be below SquirrelBot's role"`
+}
+
 type releaseNotesArgs struct {
 	serverArg
 	Enabled   bool   `json:"enabled,omitempty"`
@@ -381,6 +387,8 @@ func (s *Server) addMCPWriteTools(server *mcp.Server) {
 		"Changes where and how birthdays are announced."))
 	addSettingsTool[channelLocksArgs](server, s, "channel_locks", editTool("update_channel_locks", "Update Channel Locks",
 		"Changes the /lock and /archive commands: whether they are on, the roles they leave out, and the archive category. It does not lock a channel."))
+	addSettingsTool[mutesArgs](server, s, "mutes", editTool("update_mutes", "Update Mutes",
+		"Changes the /mute command: whether it is on, and the Muted role. Saving turns off talking for that role in every channel. It does not mute anyone."))
 	addSettingsTool[releaseNotesArgs](server, s, "release_notes", editTool("update_release_notes", "Update Release Notes",
 		"Changes where SquirrelBot posts the notes for each new release of itself, and the role it pings. The first post is for the next release."))
 	addSettingsTool[introductionsArgs](server, s, "introductions", editTool("update_introductions", "Update Introductions",
