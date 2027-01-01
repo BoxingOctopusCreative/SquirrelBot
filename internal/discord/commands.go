@@ -22,9 +22,9 @@ func commandDefs() []*discordgo.ApplicationCommand {
 			ChannelTypes: []discordgo.ChannelType{discordgo.ChannelTypeGuildText, discordgo.ChannelTypeGuildNews},
 		}
 	}
-	threadChannel := func(desc string) *discordgo.ApplicationCommandOption {
+	anyChannel := func(desc string, required bool) *discordgo.ApplicationCommandOption {
 		return &discordgo.ApplicationCommandOption{
-			Type: discordgo.ApplicationCommandOptionChannel, Name: "channel", Description: desc, Required: true,
+			Type: discordgo.ApplicationCommandOptionChannel, Name: "channel", Description: desc, Required: required,
 			ChannelTypes: []discordgo.ChannelType{
 				discordgo.ChannelTypeGuildText, discordgo.ChannelTypeGuildNews, discordgo.ChannelTypeGuildForum, discordgo.ChannelTypeGuildMedia,
 			},
@@ -72,9 +72,17 @@ func commandDefs() []*discordgo.ApplicationCommand {
 			integer("count", "How many messages, up to 100", true, 1, 100)),
 		cmd("slowmode", "Set how slowly people can talk in this channel",
 			integer("seconds", "Seconds between messages. 0 turns slowmode off", true, 0, 21600)),
+		cmd("lock", "Let only the allowed roles post, use threads, or react in a channel",
+			anyChannel("Channel to lock. Leave empty for this one", false)),
+		cmd("unlock", "Put a locked channel's permissions back the way they were",
+			anyChannel("Channel to unlock. Leave empty for this one", false)),
+		cmd("archive", "Lock a channel, hide it from all but the allowed roles, and move it to the archive",
+			anyChannel("Channel to archive. Leave empty for this one", false)),
+		cmd("unarchive", "Put an archived channel back where it was, with the permissions it had",
+			anyChannel("Channel to bring back. Leave empty for this one", false)),
 		cmd("thread-cleanup", "Archive, close, or delete threads and forum posts nobody uses",
 			sub("set", "Clean up idle threads in a channel or forum",
-				threadChannel("Channel or forum to watch"),
+				anyChannel("Channel or forum to watch", true),
 				&discordgo.ApplicationCommandOption{
 					Type: discordgo.ApplicationCommandOptionString, Name: "idle",
 					Description: "How long without a message, such as 36h, 7d, or 2w", Required: true, MaxLength: 20,
@@ -88,7 +96,7 @@ func commandDefs() []*discordgo.ApplicationCommand {
 					},
 				}),
 			sub("remove", "Stop cleaning up a channel or forum",
-				threadChannel("Channel or forum to leave alone")),
+				anyChannel("Channel or forum to leave alone", true)),
 			sub("list", "Show the channels with thread cleanup")),
 		cmd("announce", "Post or schedule a mod team announcement",
 			channel("channel", "Where to post it", true),

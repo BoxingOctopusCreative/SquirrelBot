@@ -15,6 +15,7 @@ export const serverSections = [
 			['/automod', 'Automod'],
 			['/purges', 'Timed Channel Purge'],
 			['/threads', 'Thread Cleanup'],
+			['/channel-locks', 'Channel Locks'],
 			['/logging', 'Logging'],
 			['/escalations', 'Admin Firecall Access']
 		]

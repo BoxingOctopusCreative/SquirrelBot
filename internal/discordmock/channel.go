@@ -111,12 +111,17 @@ func (s *Server) oneChannel(w http.ResponseWriter, r *http.Request, channelID st
 			patchThread(w, r, channel)
 			return
 		}
+		if channel.editStatus >= 400 && channel.editStatus < 500 {
+			writeJSON(w, channel.editStatus, map[string]any{"message": "Missing Permissions", "code": 50013})
+			return
+		}
 		var body struct {
-			Name             string  `json:"name"`
-			ParentID         *string `json:"parent_id"`
-			RateLimitPerUser *int    `json:"rate_limit_per_user"`
+			Name             string          `json:"name"`
+			ParentID         json.RawMessage `json:"parent_id"`
+			RateLimitPerUser *int            `json:"rate_limit_per_user"`
 			Overwrites       *[]struct {
 				ID    string      `json:"id"`
+				Type  int         `json:"type"`
 				Allow json.Number `json:"allow"`
 				Deny  json.Number `json:"deny"`
 			} `json:"permission_overwrites"`
@@ -126,7 +131,19 @@ func (s *Server) oneChannel(w http.ResponseWriter, r *http.Request, channelID st
 				channel.name = body.Name
 			}
 			if body.ParentID != nil {
-				channel.parentID = *body.ParentID
+				var parentID string
+				_ = json.Unmarshal(body.ParentID, &parentID)
+				children := 0
+				for _, other := range s.channels {
+					if parentID != "" && other.parentID == parentID && other != channel {
+						children++
+					}
+				}
+				if children >= 50 {
+					writeJSON(w, http.StatusBadRequest, map[string]any{"message": "Maximum number of channels in category reached (50)", "code": 30013})
+					return
+				}
+				channel.parentID = parentID
 			}
 			if body.RateLimitPerUser != nil {
 				channel.rateLimit = *body.RateLimitPerUser
@@ -136,10 +153,14 @@ func (s *Server) oneChannel(w http.ResponseWriter, r *http.Request, channelID st
 				for _, item := range *body.Overwrites {
 					allow, _ := item.Allow.Int64()
 					deny, _ := item.Deny.Int64()
-					overwrites[item.ID] = permBits{allow: allow, deny: deny}
+					overwrites[item.ID] = permBits{member: item.Type == 1, allow: allow, deny: deny}
 				}
 				channel.overwrites = overwrites
 			}
+		}
+		if channel.editStatus >= 500 {
+			writeJSON(w, channel.editStatus, map[string]any{"message": "Internal Server Error"})
+			return
 		}
 		writeJSON(w, http.StatusOK, channel.json())
 	case http.MethodDelete:
@@ -466,8 +487,12 @@ func (s *Server) botIn(channelID string) string {
 func (c *channelState) json() map[string]any {
 	overwrites := []any{}
 	for id, bits := range c.overwrites {
+		kind := 0
+		if bits.member {
+			kind = 1
+		}
 		overwrites = append(overwrites, map[string]any{
-			"id": id, "type": 0, "allow": strconv.FormatInt(bits.allow, 10), "deny": strconv.FormatInt(bits.deny, 10),
+			"id": id, "type": kind, "allow": strconv.FormatInt(bits.allow, 10), "deny": strconv.FormatInt(bits.deny, 10),
 		})
 	}
 	out := map[string]any{

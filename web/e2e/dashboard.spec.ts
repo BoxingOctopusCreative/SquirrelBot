@@ -66,7 +66,7 @@ test.describe('signed out', () => {
 
 		const groups = ['Server', 'Moderation', 'Members', 'Community', 'Commands', 'Run It Yourself'];
 		await expect(page.locator('.help-sections h2')).toHaveText(groups);
-		await expect(page.locator('.help-topics a')).toHaveCount(31);
+		await expect(page.locator('.help-topics a')).toHaveCount(32);
 		await page.locator('.help-topics').getByRole('link', { name: 'Levels', exact: true }).click();
 		await expect(page).toHaveURL('/help/community#levels');
 		await expect(page.locator('#levels')).toBeInViewport();
@@ -79,7 +79,7 @@ test.describe('signed out', () => {
 			await expect(page).toHaveTitle(`${group} - Help - SquirrelBot`);
 			await expect(help).toHaveAttribute('aria-current', 'true');
 			await expect(page.locator('.help-function :is(p, li)').filter({ hasText: '`' })).toHaveCount(0);
-			expect(await page.locator('body').innerText()).not.toContain('1391905205334');
+			expect(await page.locator('body').innerText()).not.toContain('1494984420438');
 			const toc = page.getByRole('navigation', { name: 'Table of contents' });
 			await expect(toc.getByRole('link', { name: group, exact: true })).toHaveAttribute('aria-current', 'page');
 			const hrefs = await toc.locator('a[href^="#"]').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
@@ -209,7 +209,7 @@ test.describe('signed out', () => {
 	test('links to the old one-page help open the right page', async ({ page }) => {
 		const moved = {
 			server: ['server-profile', 'dashboard-access'],
-			moderation: ['moderation', 'automod', 'timed-channel-purge', 'thread-cleanup', 'logging', 'admin-firecall-access'],
+			moderation: ['moderation', 'automod', 'timed-channel-purge', 'thread-cleanup', 'channel-locks', 'logging', 'admin-firecall-access'],
 			members: ['welcome', 'introductions', 'server-application'],
 			community: ['announcements', 'release-notes', 'reaction-roles', 'starboard', 'levels', 'confessions', 'support-tickets'],
 			commands: ['commands', 'commands-first', 'commands-liquid', 'commands-assistant'],
@@ -348,6 +348,7 @@ test.describe('dashboard', () => {
 			['Automod', 'Automod'],
 			['Timed Channel Purge', 'Timed Channel Purge'],
 			['Thread Cleanup', 'Thread Cleanup'],
+			['Channel Locks', 'Channel Locks'],
 			['Logging', 'Logging'],
 			['Welcome', 'Welcome'],
 			['Introductions', 'Introductions'],
@@ -387,7 +388,7 @@ test.describe('dashboard', () => {
 		await menuButton.click();
 		const labels = await menu.getByRole('navigation', { name: 'Server sections' }).getByRole('link').allInnerTexts();
 		await page.keyboard.press('Escape');
-		expect(labels.length).toBe(21);
+		expect(labels.length).toBe(22);
 		for (const label of labels) {
 			await menuButton.click();
 			await menu.getByRole('link', { name: label, exact: true }).click();
@@ -720,6 +721,27 @@ test.describe('dashboard', () => {
 		await page.getByLabel('Stars required').fill('4');
 		await page.getByRole('button', { name: 'Save Starboard' }).click();
 		await expect(page.getByText('Saved.')).toBeVisible();
+	});
+
+	test('sets up channel locks', async ({ page }) => {
+		await openGuild(page);
+		await page.getByRole('link', { name: 'Channel Locks' }).click();
+		await expect(page.getByRole('heading', { name: 'Channel Locks', exact: true })).toBeVisible();
+		const on = page.getByRole('checkbox', { name: 'Channel locks on' });
+		await expect(on).not.toBeChecked();
+		await on.check();
+		await page.getByRole('button', { name: 'Save Channel Locks' }).click();
+		await expect(page.getByText('Saved. Choose an archive category')).toBeVisible();
+		await page.getByLabel('Allowed roles').selectOption({ label: 'Mods' });
+		await page.getByLabel('Category name').fill('archive');
+		await page.getByRole('button', { name: 'Create Category' }).click();
+		await expect(page.getByLabel('Archive category').locator('option:checked')).toHaveText('archive');
+		await page.getByRole('button', { name: 'Save Channel Locks' }).click();
+		await expect(page.getByText('Saved. Channel locks updated.')).toBeVisible();
+		await page.reload();
+		await expect(on).toBeChecked();
+		await expect(page.getByLabel('Archive category').locator('option:checked')).toHaveText('archive');
+		await expect(page.getByLabel('Allowed roles').locator('option:checked')).toHaveText('Mods');
 	});
 
 	test('sets up release notes', async ({ page }) => {

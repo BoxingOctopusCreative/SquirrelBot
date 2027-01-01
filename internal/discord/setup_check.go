@@ -74,18 +74,21 @@ type permission struct {
 }
 
 var (
-	permView     = permission{"View Channel", discordgo.PermissionViewChannel}
-	permSend     = permission{"Send Messages", discordgo.PermissionSendMessages}
-	permEmbed    = permission{"Embed Links", discordgo.PermissionEmbedLinks}
-	permHistory  = permission{"Read Message History", discordgo.PermissionReadMessageHistory}
-	permReact    = permission{"Add Reactions", discordgo.PermissionAddReactions}
-	permMessages = permission{"Manage Messages", discordgo.PermissionManageMessages}
-	permThreads  = permission{"Manage Threads", discordgo.PermissionManageThreads}
-	permChannels = permission{"Manage Channels", discordgo.PermissionManageChannels}
-	permRoles    = permission{"Manage Roles", discordgo.PermissionManageRoles}
-	permKick     = permission{"Kick Members", discordgo.PermissionKickMembers}
-	permMention  = permission{"Mention Everyone", discordgo.PermissionMentionEveryone}
-	permTimeout  = permission{"Timeout Members", discordgo.PermissionModerateMembers}
+	permView           = permission{"View Channel", discordgo.PermissionViewChannel}
+	permSend           = permission{"Send Messages", discordgo.PermissionSendMessages}
+	permEmbed          = permission{"Embed Links", discordgo.PermissionEmbedLinks}
+	permHistory        = permission{"Read Message History", discordgo.PermissionReadMessageHistory}
+	permReact          = permission{"Add Reactions", discordgo.PermissionAddReactions}
+	permMessages       = permission{"Manage Messages", discordgo.PermissionManageMessages}
+	permThreads        = permission{"Manage Threads", discordgo.PermissionManageThreads}
+	permPublicThreads  = permission{"Create Public Threads", discordgo.PermissionCreatePublicThreads}
+	permPrivateThreads = permission{"Create Private Threads", discordgo.PermissionCreatePrivateThreads}
+	permSendThreads    = permission{"Send Messages in Threads", discordgo.PermissionSendMessagesInThreads}
+	permChannels       = permission{"Manage Channels", discordgo.PermissionManageChannels}
+	permRoles          = permission{"Manage Roles", discordgo.PermissionManageRoles}
+	permKick           = permission{"Kick Members", discordgo.PermissionKickMembers}
+	permMention        = permission{"Mention Everyone", discordgo.PermissionMentionEveryone}
+	permTimeout        = permission{"Timeout Members", discordgo.PermissionModerateMembers}
 )
 
 // maxCheckedAnnouncements keeps a check to a few requests to Discord.
@@ -99,6 +102,7 @@ var setupChecks = map[string]func(context.Context, *setupInspector) error{
 	"starboard":          checkStarboard,
 	"levels":             checkLevels,
 	"birthdays":          checkBirthdays,
+	"channel_locks":      checkChannelLocks,
 	"release_notes":      checkReleaseNotes,
 	"tickets":            checkTickets,
 	"server_application": checkApplication,
@@ -432,6 +436,27 @@ func checkBirthdays(ctx context.Context, in *setupInspector) error {
 	}
 	in.out.On = cfg.Enabled
 	in.channel("birthday messages", cfg.ChannelID, true, permSend)
+	return nil
+}
+
+func checkChannelLocks(ctx context.Context, in *setupInspector) error {
+	cfg, err := in.bot.store.GetChannelLockConfig(ctx, in.guild.ID)
+	if err != nil {
+		return err
+	}
+	in.out.On = cfg.Enabled
+	in.serverWide(permChannels, permRoles)
+	in.serverWide(lockPermissions...)
+	for _, id := range cfg.AllowedRoleIDs {
+		in.namedRole("locked channels", id)
+	}
+	if len(cfg.AllowedRoleIDs) == 0 {
+		in.out.Warnings = append(in.out.Warnings, "No roles are chosen, so only administrators can talk in a locked channel or see an archived one.")
+	}
+	if cfg.ArchiveCategoryID == "" {
+		in.out.Warnings = append(in.out.Warnings, "No archive category is chosen, so /archive does not work yet.")
+	}
+	in.channel("archived channels", cfg.ArchiveCategoryID, false, permChannels)
 	return nil
 }
 

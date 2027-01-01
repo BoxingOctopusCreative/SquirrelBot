@@ -10,16 +10,21 @@ import (
 )
 
 const (
-	PermKickMembers     int64 = 1 << 1
-	PermBanMembers      int64 = 1 << 2
-	PermAdministrator   int64 = 1 << 3
-	PermManageChannels  int64 = 1 << 4
-	PermManageGuild     int64 = 1 << 5
-	PermViewChannel     int64 = 1 << 10
-	PermManageMessages  int64 = 1 << 13
-	PermManageRoles     int64 = 1 << 28
-	PermManageThreads   int64 = 1 << 34
-	PermModerateMembers int64 = 1 << 40
+	PermKickMembers          int64 = 1 << 1
+	PermBanMembers           int64 = 1 << 2
+	PermAdministrator        int64 = 1 << 3
+	PermManageChannels       int64 = 1 << 4
+	PermManageGuild          int64 = 1 << 5
+	PermAddReactions         int64 = 1 << 6
+	PermViewChannel          int64 = 1 << 10
+	PermSendMessages         int64 = 1 << 11
+	PermManageMessages       int64 = 1 << 13
+	PermManageRoles          int64 = 1 << 28
+	PermManageThreads        int64 = 1 << 34
+	PermCreatePublicThreads  int64 = 1 << 35
+	PermCreatePrivateThreads int64 = 1 << 36
+	PermSendInThreads        int64 = 1 << 38
+	PermModerateMembers      int64 = 1 << 40
 )
 
 const (
